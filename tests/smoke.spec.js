@@ -378,6 +378,18 @@ test('PDF z zaszytymi danymi: przenieś → wczytaj z powrotem (v1.4)', async ({
   expect(file.suggestedFilename()).toMatch(/\.pdf$/)
   const pdfPath = await file.path()
 
+  // Nazwa MUSI odróżniać plik roboczy od dokumentu dla klienta (v1.8). Do v1.7
+  // oba nazywały się identycznie — nadpisywały się w jednym folderze, a
+  // archiwizacja w folderze projektu nie miała czego odsiać.
+  expect(file.suggestedFilename()).toMatch(/-ED\.pdf$/)
+  const dlPlain = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Zapisz PDF na urządzenie/ }).click()
+  const skipPlain = page.getByRole('button', { name: 'Pobierz mimo to' })
+  if (await skipPlain.isVisible({ timeout: 2_000 }).catch(() => false)) await skipPlain.click()
+  const plainName = (await dlPlain).suggestedFilename()
+  expect(plainName).toMatch(/^RPT-99-321-2026-08-24\.pdf$/)   // czysty numer = do archiwum
+  expect(plainName).not.toMatch(/-ED\.pdf$/)
+
   // Plik jest prawdziwym PDF-em z czytelnym tekstem — czyli nadal dokumentem.
   const buf = await fs.readFile(pdfPath)
   expect(buf.subarray(0, 5).toString('latin1')).toBe('%PDF-')

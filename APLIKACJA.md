@@ -1,6 +1,6 @@
 # Raporty SURE — dokumentacja aplikacji
 
-> Aktualny, kompletny opis aplikacji. Stan na **v1.7**.
+> Aktualny, kompletny opis aplikacji. Stan na **v1.8**.
 > Plik utrzymywany ręcznie — przy większych zmianach aktualizuj odpowiednią sekcję.
 
 **Live:** https://lukaszcecelon-bit.github.io/suresolutions-report-app/
@@ -431,6 +431,13 @@ z detalami.
 **Ograniczenia, o których trzeba wiedzieć:**
 - **Zwykły „Zapisz PDF" danych NIE niesie** — do przenoszenia służy przycisk
   „Przenieś". Import mówi to wprost, gdy trafi na PDF bez danych.
+- **Nazwa odróżnia plik roboczy od dokumentu** (v1.8): plik z danymi ma sufiks
+  `-ED` (do edycji), czysty dokument zostaje samym numerem raportu. Do v1.7 oba
+  nazywały się identycznie — nadpisywały się w jednym folderze, a archiwizacja
+  w folderze projektu nie miała czego odsiać (patrz §14, archiwizacja). Znacznik
+  siedzi też we właściwościach PDF (`keywords: suresync-transfer`) na wypadek
+  zmiany nazwy po drodze. Import rozpoznaje paczkę po sygnaturze i zawartości,
+  nie po nazwie — zmiana nazwy niczego nie psuje.
 - Narzędzia, które **przepisują** PDF (drukowanie do PDF, kompresory, część
   komunikatorów), wyrzucą załącznik. Poczta i Teams przepuszczają plik bez zmian.
 - To **przeniesienie, nie synchronizacja** — przy równoległej edycji wygrywa
@@ -757,7 +764,16 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.7.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.8.** Skrót ostatnich zmian:
+- **v1.8** — **nazwa odróżnia plik roboczy od dokumentu dla klienta**: „Przenieś
+  na inne urządzenie" daje plik z sufiksem `-ED` (+ znacznik
+  w `keywords` PDF-a). Do v1.7 plik z danymi i czysty dokument nazywały się
+  identycznie, więc nadpisywały się w jednym folderze; przy planowanej
+  archiwizacji w folderze projektu (przepływ nad skrzynką pocztową) nie było
+  czym odsiać wersji roboczych od dokumentów wychodzących do klienta. Reguła
+  archiwizacji ma być LISTĄ DOZWOLONYCH (prefiks numeru raportu + `.pdf`, bez
+  `-ED`), nie listą zakazanych — nowy typ eksportu ma być domyślnie
+  ignorowany. Import działa po sygnaturze, nie po nazwie.
 - **v1.7** — **„💾 Zapisz do Plików" dla pliku z danymi**: na iPhonie Teams nie
   przyjmuje pliku podanego wprost z przeglądarki, ale przyjmuje ten zapisany na
   dysku (udostępnianie z aplikacji Pliki działa). „🔄 Przenieś na inne

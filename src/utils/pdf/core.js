@@ -777,6 +777,12 @@ export async function renderReportToBlob(drawFn, { attach } = {}) {
   if (attach) {
     const { attachFileToPdf } = await import('../pdfAttachment.js')
     attachFileToPdf(doc, attach)
+    // Znacznik pliku roboczego także we WŁAŚCIWOŚCIACH pliku — druga linia
+    // obrony dla archiwizacji, gdy ktoś zmieni nazwę pliku po drodze.
+    doc.setProperties({
+      title: 'Raport SURE — plik roboczy z danymi do edycji',
+      keywords: 'suresync-transfer, plik roboczy, nie archiwizowac',
+    })
   }
   const logo = await getLogoDataUrl()
   const ctx = makeCtx(doc, autoTable, logo)
@@ -832,7 +838,20 @@ export function makeReportGenerators(collectMedia, drawPdf, baseName) {
           description: 'Dane raportu do edycji w aplikacji Raporty SURE',
         },
       })
-      return { blob: pdfBlob, filename: name + '.pdf' }
+      // ZNACZNIK `-ED` W NAZWIE (v1.8) — plik roboczy (ED = do edycji) MUSI dać
+      // się odróżnić od dokumentu, który idzie do klienta:
+      // 1. do v1.7 oba nazywały się identycznie, więc zapisane w jednym
+      //    folderze nadpisywały się wzajemnie,
+      // 2. archiwizacja w folderze projektu (przepływ Power Automate nad
+      //    skrzynką) dopuszcza WYŁĄCZNIE nazwy bez tego znacznika — plik
+      //    z danymi to wersja robocza w obiegu, nie dokument do archiwum,
+      // 3. odbiorca widzi w Teamsie/mailu, co dostał, bez otwierania.
+      // Sufiks, nie prefiks: numer raportu zostaje na początku nazwy (sortowanie
+      // i szukanie), a po prefiksie typu w numerze są WYŁĄCZNIE cyfry, więc
+      // litery na końcu są jednoznaczne — reguła archiwizacji może użyć
+      // twardego `endsWith('-ED.pdf')`. Import rozpoznaje paczkę po sygnaturze
+      // `%PDF-` i zawartości, nie po nazwie, więc nic po tamtej stronie nie psuje.
+      return { blob: pdfBlob, filename: name + '-ED.pdf' }
     },
   }
 }
