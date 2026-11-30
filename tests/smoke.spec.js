@@ -1021,3 +1021,143 @@ test('W6: przejście apki w tło zapisuje oczekującą zmianę od razu (v1.10)',
   })
   expect(saved).toBe('77-777')
 })
+
+// =====================================================================
+// Audyt diffu v1.9+v1.10 (Codex, 2026-11-30) — poprawki v1.11, Z1–Z4.
+// =====================================================================
+
+// Zapis raportów zaczyna padać, gdy w sessionStorage jest flaga (np. pełna pamięć).
+const failReportWritesWhen = (page, flag) => page.addInitScript((f) => {
+  const orig = Storage.prototype.setItem
+  Storage.prototype.setItem = function (k, v) {
+    if (sessionStorage.getItem(f) && String(k).startsWith('suresolutions.report.v2:')) {
+      throw new Error('symulowany błąd zapisu')
+    }
+    return orig.call(this, k, v)
+  }
+}, flag)
+
+// Sprzątanie mediów przy starcie odpala dopiero po `ms` (zamiast w bezczynności).
+const delayStartupGc = (page, ms) => page.addInitScript((d) => {
+  window.requestIdleCallback = (fn) => setTimeout(fn, d)
+  window.cancelIdleCallback = (h) => clearTimeout(h)
+}, ms)
+
+test('Z1: „Nadpisz" nie podmienia zdjęcia wspólnego z innym raportem (v1.11)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_z1')])
+  const jpg = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 30, g: 160, b: 60 } } }).jpeg().toBuffer()
+  await page.goto('/#/service/r_z1')
+  await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpg })
+  await expect(page.getByRole('button', { name: 'Usuń zdjęcie' })).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => !!firstImage(await readReport(page, 'r_z1'))).toBe(true)
+  const img = firstImage(await readReport(page, 'r_z1'))
+
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Przenieś na inne urządzenie/ }).click()
+  const pdfPath = await (await dl).path()
+
+  // Stan sprzed v1.9: inny raport dzieli id zdjęcia i ma pod nim INNĄ treść.
+  await page.goto('/#/reports')
+  await page.evaluate((m) => {
+    const r = JSON.parse(localStorage.getItem('suresolutions.report.v2:r_z1'))
+    localStorage.setItem('suresolutions.report.v2:r_inny', JSON.stringify({
+      ...r, id: 'r_inny', header: { ...r.header, reportNumber: 'RPT-inny' },
+      actions: [{ id: 'a1', description: 'Inny', media: [m] }],
+    }))
+  }, img)
+  await idb(page, 'put', { store: 'images', entries: [[img.photoId, 'LOKALNE']] })
+  await page.reload()
+
+  await page.locator('input[type="file"]').first().setInputFiles(pdfPath)
+  await page.getByRole('button', { name: /Nadpisz/ }).first().click({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Importuj' }).click()
+  await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+
+  // Zdjęcie innego raportu nietknięte; nadpisany raport dostał własne id.
+  expect(await idb(page, 'size', { store: 'images', key: img.photoId })).toBe('LOKALNE'.length)
+  const after = firstImage(await readReport(page, 'r_z1'))
+  expect(after.photoId).not.toBe(img.photoId)
+  expect(await idb(page, 'keys', { store: 'images' })).toContain(after.photoId)
+  expect(firstImage(await readReport(page, 'r_inny')).photoId).toBe(img.photoId)
+})
+
+test('Z2: sprzątanie nie kasuje zdjęć, gdy zapis raportu padł (v1.11)', async ({ page }) => {
+  const day = 24 * 60 * 60 * 1000
+  const oldP = `p_${(Date.now() - 30 * day).toString(36)}_z2000001`
+  await seedReports(page, [serviceReport('r_z2', { actions: [
+    { id: 'a1', description: 'Zostaje', media: [] },
+    { id: 'a2', description: 'Ze zdjęciem', media: [{ id: 'm1', kind: 'image', photoId: oldP, filename: 'x.jpg', description: '' }] },
+  ] })])
+  await delayStartupGc(page, 6000)
+  await failReportWritesWhen(page, 'z2.fail')
+  const gc = page.waitForEvent('console', { predicate: (m) => m.text().includes('[GC]'), timeout: 30_000 })
+  await page.goto('/#/service/r_z2')
+  await idb(page, 'put', { store: 'images', entries: [[oldP, 'x']] })
+
+  // Usunięcie czynności ze zdjęciem przy pełnej pamięci: na dysku zostaje
+  // wersja ze zdjęciem, w RAM — bez. GC nie może brać referencji z RAM.
+  await page.evaluate(() => sessionStorage.setItem('z2.fail', '1'))
+  await page.getByRole('button', { name: 'Usuń czynność' }).nth(1).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click()
+  await expect(page.getByText('NIE ZAPISANO')).toBeVisible()
+
+  expect((await gc).text()).toContain('pominięte')
+  expect(await idb(page, 'keys', { store: 'images' })).toContain(oldP)
+  // Na dysku nadal wersja ze zdjęciem — i zdjęcie wciąż jest w IndexedDB.
+  expect((await readReport(page, 'r_z2')).actions[1].media[0].photoId).toBe(oldP)
+})
+
+test('Z3: sprzątanie wstrzymuje się, gdy trwa import mediów (v1.11)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_z3')])
+  const jpg = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 90, g: 30, b: 160 } } }).jpeg().toBuffer()
+  await page.goto('/#/service/r_z3')
+  await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpg })
+  await expect(page.getByRole('button', { name: 'Usuń zdjęcie' })).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => !!firstImage(await readReport(page, 'r_z3'))).toBe(true)
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Przenieś na inne urządzenie/ }).click()
+  const pdfPath = await (await dl).path()
+
+  // Drugie urządzenie: inny raport (żeby GC w ogóle ruszył), import wolny —
+  // odczyt zdjęcia z paczki trwa 8 s, a GC startuje po 4 s, w trakcie importu.
+  await page.goto('/#/reports')
+  await page.evaluate(() => {
+    sessionStorage.setItem('z3.second', '1')
+    localStorage.removeItem('suresolutions.report.v2:r_z3')
+  })
+  await seedReports(page, [serviceReport('r_inny3')])
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('z3.second')) return
+    localStorage.removeItem('suresolutions.report.v2:r_z3')   // seed z początku testu
+    const orig = FileReader.prototype.readAsDataURL
+    FileReader.prototype.readAsDataURL = function (b) { setTimeout(() => orig.call(this, b), 8000) }
+  })
+  await delayStartupGc(page, 4000)
+  const gc = page.waitForEvent('console', { predicate: (m) => m.text().includes('[GC]'), timeout: 30_000 })
+  await page.reload()
+  await page.locator('input[type="file"]').first().setInputFiles(pdfPath)
+  await page.getByRole('button', { name: 'Importuj' }).click({ timeout: 30_000 })
+  expect((await gc).text()).toContain('zapis mediów w toku')
+  await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+})
+
+test('Z4: przeładowanie po nieudanym zapisie pyta, zamiast kasować zmiany (v1.11)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_z4')])
+  await failReportWritesWhen(page, 'z4.fail')
+  await page.goto('/#/service/r_z4')
+  const field = page.locator('input.field-input').first()
+  await expect(field).toBeVisible()
+  await page.evaluate(() => sessionStorage.setItem('z4.fail', '1'))
+  await field.fill('99-404')
+  await expect(page.getByText('NIE ZAPISANO')).toBeVisible()
+
+  // „Wymuś odświeżenie" → pytanie o niezapisane zmiany; „Anuluj" = bez przeładowania.
+  let asked = ''
+  page.once('dialog', (d) => { asked = d.message(); d.dismiss() })
+  // Baner błędu zapisu przykrywa nagłówek — klik zdarzeniem, jak po zamknięciu banera.
+  await page.getByRole('button', { name: 'Sprawdź aktualizacje' }).dispatchEvent('click')
+  await page.getByRole('dialog').getByRole('button', { name: 'Wymuś odświeżenie' }).click({ timeout: 30_000 })
+  await expect.poll(() => asked).toContain('NIE udało się zapisać')
+  await page.waitForTimeout(500)
+  await expect(field).toHaveValue('99-404')
+})

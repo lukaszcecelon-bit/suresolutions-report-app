@@ -162,6 +162,30 @@ export function loadAll() {
 // Zapis raportu z wynikiem (v1.9, K4): { ok, report, error }. Wcześniej błąd
 // zapisu był połykany, a autosave i import i tak meldowały sukces — zmiany żyły
 // tylko w pamięci RAM i ginęły po zamknięciu aplikacji.
+// Raporty, których OSTATNI zapis padł (v1.11, audyt Z2/Z4): cache w RAM ma
+// wtedy inną wersję niż dysk. Sprzątanie mediów i przeładowanie aplikacji muszą
+// o tym wiedzieć — inaczej GC kasuje zdjęcia wersji z dysku, a reload gubi zmiany.
+const unsavedIds = new Set()
+export function hasUnsavedReports() {
+  return unsavedIds.size > 0
+}
+
+// Blokada zapisu mediów (v1.11, audyt Z3): import zapisuje bloby pod id z
+// paczki (mogą być starsze niż 7 dni), a raport dopiero po nich. GC, który
+// zebrał referencje przed importem, uznałby je za sieroty.
+let mediaWrites = 0
+let mediaEpoch = 0
+export async function withMediaWriteLock(fn) {
+  mediaWrites++
+  mediaEpoch++
+  try {
+    return await fn()
+  } finally {
+    mediaWrites--
+    mediaEpoch++
+  }
+}
+
 export function saveReport(report) {
   const next = { ...report, schemaVersion: SCHEMA_VERSION, updatedAt: new Date().toISOString() }
   loadAll()
@@ -174,8 +198,10 @@ export function saveReport(report) {
   }
   try {
     localStorage.setItem(reportKey(next.id), JSON.stringify(next))
+    unsavedIds.delete(next.id)
     return { ok: true, report: next, error: null }
   } catch (e) {
+    unsavedIds.add(next.id)
     // Quota / tryb prywatny: dane zostają w cache (sesja działa dalej,
     // eksport paczki wciąż możliwy) — nie wywracamy UI wyjątkiem z autosave.
     console.error('Zapis raportu do localStorage nie powiódł się', e)
@@ -236,9 +262,17 @@ export async function sweepOrphanedMedia({ now = Date.now() } = {}) {
   if (diskHealth.failed) return { skipped: 'odczyt bazy raportów nie powiódł się' }
   if (diskHealth.corrupt > 0) return { skipped: `uszkodzone wpisy raportów: ${diskHealth.corrupt}` }
   if (reports.length === 0) return { skipped: 'brak raportów' }
+  // Z2: wersja w RAM ≠ wersja na dysku → referencje niepewne.
+  if (unsavedIds.size > 0) return { skipped: `niezapisane raporty: ${unsavedIds.size}` }
+  // Z3: import w toku albo zakończony w trakcie zbierania referencji → przerwij.
+  if (mediaWrites > 0) return { skipped: 'zapis mediów w toku' }
+  const epoch = mediaEpoch
   const ref = { photos: new Set(), originals: new Set(), videos: new Set() }
   for (const r of reports) collectMediaIds(r, ref)
   const keys = await listAllMediaKeys()
+  if (mediaWrites > 0 || mediaEpoch !== epoch || unsavedIds.size > 0) {
+    return { skipped: 'zapis mediów albo raportu w trakcie sprzątania' }
+  }
   const oldEnough = (k) => {
     const t = mediaIdTimestamp(k)
     return t !== null && now - t >= SWEEP_MIN_AGE_MS
@@ -290,6 +324,7 @@ export function remove(id) {
   }
   loadAll()
   cache = cache.filter((r) => r.id !== id)
+  unsavedIds.delete(id)
   try { localStorage.removeItem(reportKey(id)) } catch {}
 }
 

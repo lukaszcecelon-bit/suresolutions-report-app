@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { flushPendingSaves } from '../../utils/useAutoSave.js'
+import { hasUnsavedReports } from '../../utils/storage.js'
 
 // Single owner of the PWA service-worker registration. Exposes:
 //   - needRefresh / offlineReady — banner state, consumed by <UpdatePrompt>
@@ -20,6 +21,19 @@ const SWContext = createContext({
   checkForUpdate: async () => false,
   forceUpdate: async () => {},
 })
+
+// Zapis oczekujących zmian przed KAŻDYM przeładowaniem (W6). Gdy zapis padł
+// (v1.11, audyt Z4: pełna pamięć), zmiany żyją tylko w RAM — reload by je
+// skasował. Wtedy pytamy; „Anuluj" zostawia aplikację otwartą, żeby zrobić backup.
+function flushBeforeReload() {
+  flushPendingSaves()
+  if (!hasUnsavedReports()) return true
+  return window.confirm(
+    'Ostatnich zmian w raporcie NIE udało się zapisać (pamięć urządzenia). ' +
+    'Przeładowanie je usunie.\n\nAnuluj → zrób backup (eksport paczki) i zwolnij miejsce.\n' +
+    'OK → przeładuj mimo to.'
+  )
+}
 
 // Pobierz rejestrację SW — z ref (szybka ścieżka) albo z API (gdy ref pusty,
 // np. tuż po starcie lub po przywróceniu z tła na telefonie).
@@ -80,7 +94,7 @@ export function SWProvider({ children }) {
   // bywa POMIJANE, więc dokładamy zapasowy reload po 2,5 s (jeśli strona wciąż
   // żyje = pierwszy reload nie zaszedł).
   const updateNow = async () => {
-    flushPendingSaves() // W6: nie trać ostatniego wpisu przy przeładowaniu
+    if (!flushBeforeReload()) return // W6 + Z4: zapis przed przeładowaniem
     try { await updateServiceWorker(true) } catch (e) { console.warn('updateNow failed', e) }
     setTimeout(() => { try { window.location.reload() } catch {} }, 2500)
   }
@@ -118,7 +132,7 @@ export function SWProvider({ children }) {
   // SW nie ma już z czego serwować → index.html i JS lecą z sieci (świeże).
   // Dane użytkownika są w IndexedDB (nie w Cache API), więc NIE giną.
   const forceUpdate = async () => {
-    flushPendingSaves() // W6
+    if (!flushBeforeReload()) return // W6 + Z4
     try {
       const r = await getRegistration(regRef)
       if (r) {

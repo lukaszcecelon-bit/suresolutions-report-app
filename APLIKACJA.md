@@ -141,6 +141,11 @@ przepadła po cichu:
 - **Backup anulowany w oknie udostępniania nie stempluje znacznika** (W1).
 - **Usuwanie zbiorcze działa tylko na widocznych**; zmiana filtra zdejmuje
   zaznaczenie z ukrytych (W2).
+- **v1.11 (audyt diffu v1.9+v1.10):** „Nadpisz" daje nowe id mediom, które
+  wskazuje też inny lokalny raport (Z1); GC pomija sprzątanie, gdy któryś
+  zapis raportu padł (`hasUnsavedReports()`, Z2) albo trwa import
+  (`withMediaWriteLock`, Z3); przeładowanie (aktualizacja, „Wymuś
+  odświeżenie") po nieudanym zapisie pyta, zamiast kasować zmiany z RAM (Z4).
 
 ### Ustawienia — `localStorage` `suresolutions.settings.v1`
 - `sharepointSubfolder` (domyślnie `08. Notesy`), e-mail zakupowca

@@ -22,7 +22,7 @@ import {
   replaceImage, replaceOriginal, replaceVideo,
 } from './imageStore.js'
 import { downsampleBlobToDataUrl, dataUrlToBlob } from './imageScale.js'
-import { collectMediaIds, loadAll, saveReport, newId } from './storage.js'
+import { collectMediaIds, loadAll, saveReport, newId, withMediaWriteLock } from './storage.js'
 import { isPdfFile, extractPackageFromPdf } from './pdfAttachment.js'
 import { slugify } from './text.js'
 import { setLastBackupAt } from './settings.js'
@@ -352,7 +352,13 @@ function remapMediaIds(value, maps) {
 //   - 'copy'      → media pod NOWYMI id (K1): kopia nie dzieli zdjęć z oryginałem,
 //                   więc usunięcie jednej nie zabiera zdjęć drugiej. Brakujący
 //                   w paczce plik (np. wideo w 'lite') kopiujemy z lokalnej bazy.
-export async function importPackage(zip, payload, resolutions = {}, manifest = null) {
+// Cały import pod blokadą zapisu mediów (v1.11, Z3) — sprzątanie przy starcie
+// nie skasuje blobów zapisanych przed raportem, który je wskazuje.
+export function importPackage(zip, payload, resolutions = {}, manifest = null) {
+  return withMediaWriteLock(() => importPackageUnlocked(zip, payload, resolutions, manifest))
+}
+
+async function importPackageUnlocked(zip, payload, resolutions, manifest) {
   const incoming = payload.mode === 'single' ? [payload.report] : payload.reports
   const existing = loadAll()
   const existingById = new Map(existing.map((r) => [r.id, r]))
@@ -430,20 +436,32 @@ export async function importPackage(zip, payload, resolutions = {}, manifest = n
       const local = lite && ids.originals.size > 0
         ? await getOriginals(Array.from(ids.originals))
         : new Map()
+      // Z1 (v1.11): id wskazywane też przez INNY lokalny raport (wspólne id po
+      // imporcie „Kopia" sprzed v1.9) → plik z paczki idzie pod nowe id, żeby
+      // nie podmienić zdjęcia tamtemu raportowi (np. pominiętemu w tym imporcie).
+      const others = { photos: new Set(), originals: new Set(), videos: new Set() }
+      for (const o of loadAll()) if (o.id !== r.id) collectMediaIds(o, others)
+      const maps = { photos: new Map(), originals: new Map(), videos: new Map() }
+      const target = (kind, prefix, id) => {
+        if (!others[kind].has(id)) return id
+        const nid = newMediaId(prefix)
+        maps[kind].set(id, nid)
+        return nid
+      }
       for (const id of ids.photos) {
         const f = pkg.photos.get(id)
-        if (f) await replaceImage(id, await blobToDataUrl(await zip.files[f].async('blob')))
+        if (f) await replaceImage(target('photos', 'p', id), await blobToDataUrl(await zip.files[f].async('blob')))
       }
       for (const id of ids.originals) {
         const f = pkg.originals.get(id)
         if (!f || local.has(id)) continue   // lite nie psuje pełnego oryginału
-        await replaceOriginal(id, await zip.files[f].async('blob'))
+        await replaceOriginal(target('originals', 'o', id), await zip.files[f].async('blob'))
       }
       for (const id of ids.videos) {
         const f = pkg.videos.get(id)
-        if (f) await replaceVideo(id, await zip.files[f].async('blob'))
+        if (f) await replaceVideo(target('videos', 'v', id), await zip.files[f].async('blob'))
       }
-      toSave = r
+      toSave = remapMediaIds(r, maps)
     }
 
     const res = saveReport(toSave)
