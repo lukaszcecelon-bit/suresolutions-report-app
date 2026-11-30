@@ -6,7 +6,11 @@ import { useEffect, useRef, useState } from 'react'
 // `unsaved` = świeży, pusty szkic, którego jeszcze NIE ma w bazie (v1.2).
 // Mówimy to wprost, bo brak jakiejkolwiek informacji zostawiał wątpliwość,
 // czy raport już gdzieś wisi.
-export default function AutoSaveIndicator({ savedAt, unsaved = false }) {
+//
+// `failed` = ostatni zapis się NIE powiódł (v1.9, K4). Wtedy nigdy nie
+// pokazujemy „Zapisano" — wcześniej wskaźnik świecił się na zielono przez
+// godzinę, choć nic nie trafiało do pamięci urządzenia.
+export default function AutoSaveIndicator({ savedAt, unsaved = false, failed = false }) {
   const [highlight, setHighlight] = useState(false)
   const firstRef = useRef(true)
 
@@ -17,6 +21,18 @@ export default function AutoSaveIndicator({ savedAt, unsaved = false }) {
     const t = setTimeout(() => setHighlight(false), 1500)
     return () => clearTimeout(t)
   }, [savedAt])
+
+  if (failed) {
+    return (
+      <span
+        role="status"
+        className="text-xs font-bold text-red-600 dark:text-red-400 whitespace-nowrap"
+        title="Zmiany są tylko w pamięci aplikacji — zamknięcie jej teraz je skasuje. Zrób backup i zwolnij miejsce."
+      >
+        ⚠ NIE ZAPISANO
+      </span>
+    )
+  }
 
   if (!savedAt) {
     if (!unsaved) return null

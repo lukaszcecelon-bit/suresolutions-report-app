@@ -1,6 +1,6 @@
 # Raporty SURE — dokumentacja aplikacji
 
-> Aktualny, kompletny opis aplikacji. Stan na **v1.8**.
+> Aktualny, kompletny opis aplikacji. Stan na **v1.9**.
 > Plik utrzymywany ręcznie — przy większych zmianach aktualizuj odpowiednią sekcję.
 
 **Live:** https://lukaszcecelon-bit.github.io/suresolutions-report-app/
@@ -125,6 +125,22 @@ przepadła po cichu:
   raportach; `editBaseId` też jest liczony jako referencja).
 - Wspólny `backupAllReports()` (buduje paczkę + udostępnia/pobiera + stempluje
   znacznik); nazwa backupu z godziną (koniec kolizji kilku kopii tego samego dnia).
+
+### Ochrona przed utratą danych (v1.9, przegląd `PRZEGLAD-2026-11-30.md`)
+- **Usunięcie zdjęcia/filmu pyta o potwierdzenie** (K5); ✕ i ✎ mają 44 px.
+- **Usunięcie raportu kasuje tylko media, których nie używa inny raport** (K1).
+- **Import zapisuje media dopiero po decyzji** (K2): „Pomiń" nie rusza niczego,
+  „Nadpisz" plikiem `lite` nie podmienia pełnego oryginału pomniejszonym,
+  „Kopia" dostaje zdjęcia pod nowymi id (brakujące w paczce kopiuje z bazy).
+- **Sprzątanie mediów (GC) wstrzymuje się**, gdy któryś wpis raportu jest
+  uszkodzony, odczyt bazy padł albo baza jest pusta; blob młodszy niż 7 dni
+  (wiek z id) albo o nieznanym wieku zostaje (K3). Konsola: `[GC] …`.
+- **Nieudany zapis jest widoczny** (K4): `saveReport()` zwraca `{ok}`; wskaźnik
+  pokazuje „⚠ NIE ZAPISANO", czerwony baner pojawia się przy każdym błędzie
+  zapisu (nie tylko quota), a import zgłasza błąd zamiast „Zaimportowano".
+- **Backup anulowany w oknie udostępniania nie stempluje znacznika** (W1).
+- **Usuwanie zbiorcze działa tylko na widocznych**; zmiana filtra zdejmuje
+  zaznaczenie z ukrytych (W2).
 
 ### Ustawienia — `localStorage` `suresolutions.settings.v1`
 - `sharepointSubfolder` (domyślnie `08. Notesy`), e-mail zakupowca

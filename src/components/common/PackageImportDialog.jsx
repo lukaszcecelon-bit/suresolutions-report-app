@@ -97,7 +97,7 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
   const handleImport = async () => {
     setState('importing')
     try {
-      const res = await importPackage(zipRef, payload, resolutions)
+      const res = await importPackage(zipRef, payload, resolutions, manifest)
       setResult(res)
       setState('done')
     } catch (e) {

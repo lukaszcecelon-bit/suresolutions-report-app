@@ -29,13 +29,13 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
   const [preview, setPreview] = useState(null) // { blob, filename } | null
 
   // Debounced auto-save (300ms idle) — keeps typing smooth without losing data
-  const savedAt = useAutoSave(report)
+  const { savedAt, saveFailed } = useAutoSave(report)
 
   const locked = report.status === 'completed' && !unlocked
 
   // Szkic bez treści — jeszcze NIE ma go w bazie (patrz useAutoSave). Strona
   // pokazuje to zamiast mylącego „Zapisano".
-  const unsaved = !savedAt && isBlankReport(report)
+  const unsaved = !savedAt && !saveFailed && isBlankReport(report)
 
   // Wyjście ze świeżego raportu bez zostawiania po sobie wpisu. Pusty szkic
   // odrzucamy bez pytania (nie ma czego stracić); przy wpisanych danych pytamy.
@@ -175,7 +175,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
   const closePreview = () => setPreview(null)
 
   return {
-    toast, confirm, savedAt, unsaved, discardDraft,
+    toast, confirm, savedAt, saveFailed, unsaved, discardDraft,
     downloading, sending, previewing, preview,
     locked, unlock,
     finishReport, sendToDevice, downloadPdf, downloadPackage, sharePdf, sharePackage,

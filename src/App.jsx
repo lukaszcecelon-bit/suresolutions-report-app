@@ -103,14 +103,18 @@ function AppShell() {
 
   // Sprzątanie osieroconych blobów w IndexedDB raz na starcie (bezczynnie).
   // Usuwanie zdjęć/rekordów wewnątrz raportu kasuje tylko referencję w JSON, nie
-  // blob — bez tego martwe zdjęcia narastają. Bezpieczne: wszystkie raporty są
-  // już w localStorage, więc zbiór referencji jest kompletny.
+  // blob — bez tego martwe zdjęcia narastają. Sprzątanie samo się wstrzymuje,
+  // gdy zbiór referencji nie jest pewny (uszkodzony wpis, pusta baza) — v1.9, K3.
   useEffect(() => {
     const run = () => {
       sweepOrphanedMedia()
         .then((r) => {
-          if (r && (r.images || r.originals || r.videos || r.medium)) {
+          if (r && r.skipped) {
+            console.info('[GC] sprzątanie pominięte:', r.skipped)
+          } else if (r && (r.images || r.originals || r.videos || r.medium)) {
             console.info('[GC] osierocone bloby usunięte:', r)
+          } else {
+            console.info('[GC] brak osieroconych blobów')
           }
         })
         .catch((e) => console.warn('[GC] sweep nie powiódł się', e))

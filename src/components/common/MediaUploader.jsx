@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { compressImageBlob } from '../../utils/imageCompressor.js'
 import { newId } from '../../utils/storage.js'
-import { useToast } from './Toast.jsx'
+import { useToast, useConfirm } from './Toast.jsx'
 import {
   putImage, getImages, deleteImage, replaceImage,
   putVideo, deleteVideo,
@@ -23,6 +23,7 @@ function fmtSize(bytes) {
 
 export default function MediaUploader({ media = [], onChange, photoOnly = false }) {
   const toast = useToast()
+  const confirm = useConfirm()
   const photoCamInput = useRef(null)
   const videoCamInput = useRef(null)
   const galleryInput = useRef(null)
@@ -176,6 +177,20 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     }
   }
 
+  // Usunięcie zdjęcia/filmu tylko po potwierdzeniu (v1.9, K5). Wcześniej jeden
+  // tap w ✕ (32 px, tuż obok ✎) kasował plik z IndexedDB bez odwrotu — w
+  // rękawicach na hali to realna utrata zdjęcia.
+  const confirmRemove = async (m) => {
+    const video = m.kind === 'video'
+    const ok = await confirm(
+      video
+        ? 'Usunąć ten film z raportu? Plik zostanie skasowany z urządzenia. Tej operacji nie można cofnąć.'
+        : 'Usunąć to zdjęcie z raportu? Plik zostanie skasowany z urządzenia. Tej operacji nie można cofnąć.',
+      { title: video ? 'Usuń film' : 'Usuń zdjęcie', confirmLabel: 'Usuń', variant: 'danger' },
+    )
+    if (ok) removeItem(m.id)
+  }
+
   const handleFiles = async (files) => {
     if (!files || files.length === 0) return
     setBusy(true)
@@ -302,12 +317,12 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
                 <div className="absolute top-1 left-1 bg-black/60 text-white text-xs px-1.5 py-0.5 rounded z-10">
                   Zdj. {i + 1}
                 </div>
-                <div className="absolute top-1 right-1 flex gap-1 z-10">
+                <div className="absolute top-1 right-1 flex gap-3 z-10">
                   {m.photoId && url && (
                     <button
                       type="button"
                       onClick={() => openAnnotator(m)}
-                      className="btn-icon-sm bg-sure-blue hover:bg-blue-700 focus:ring-blue-500/40 text-sm"
+                      className="btn-icon bg-sure-blue hover:bg-blue-700 focus:ring-blue-500/40 text-base"
                       aria-label="Edytuj zdjęcie (adnotacje)"
                       title="Adnotacje"
                     >
@@ -316,8 +331,8 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
                   )}
                   <button
                     type="button"
-                    onClick={() => removeItem(m.id)}
-                    className="btn-icon-sm bg-red-600 hover:bg-red-700 focus:ring-red-500/40 text-sm"
+                    onClick={() => confirmRemove(m)}
+                    className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40 text-base"
                     aria-label="Usuń zdjęcie"
                   >
                     ✕
@@ -380,8 +395,8 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
               </div>
               <button
                 type="button"
-                onClick={() => removeItem(m.id)}
-                className="btn-icon-sm bg-red-600 hover:bg-red-700 focus:ring-red-500/40 text-sm flex-shrink-0"
+                onClick={() => confirmRemove(m)}
+                className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40 text-base flex-shrink-0"
                 aria-label="Usuń wideo"
               >
                 ✕

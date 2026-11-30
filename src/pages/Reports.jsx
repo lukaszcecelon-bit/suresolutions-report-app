@@ -159,8 +159,9 @@ export default function Reports({ navigate }) {
     try {
       // Wspólny helper — buduje paczkę, udostępnia/pobiera i stempluje znacznik
       // ostatniego backupu (napędza przypomnienie na pulpicie).
-      await backupAllReports()
-      toast.success('Backup gotowy')
+      const n = await backupAllReports()
+      if (n === null) toast.info('Backup anulowany — kopia nie powstała')
+      else toast.success('Backup gotowy')
     } catch (e) {
       toast.error('Błąd backupu: ' + (e.message || e))
     } finally {
@@ -306,14 +307,17 @@ export default function Reports({ navigate }) {
       setBackupBusy(false)
     }
   }
-  const handleBulkDelete = async () => {
-    const n = selectedIds.size
+  // Usuwa TYLKO zaznaczone i widoczne (v1.9, W2) — tak samo jak eksport.
+  // Wcześniej zaznaczenie ukryte filtrem też szło do kosza razem ze zdjęciami.
+  const handleBulkDelete = async (list) => {
+    const ids = list.filter((r) => selectedIds.has(r.id)).map((r) => r.id)
+    const n = ids.length
     if (n === 0) return
     const ok = await confirm(`Usunąć ${n} zaznaczonych raportów (wraz ze zdjęciami)? Tej operacji nie można cofnąć.`, {
       title: 'Usuwanie zbiorcze', variant: 'danger', confirmLabel: `Usuń (${n})`,
     })
     if (!ok) return
-    for (const id of selectedIds) remove(id)
+    for (const id of ids) remove(id)
     setSelectedIds(new Set())
     setSelectMode(false)
     refresh()
@@ -393,6 +397,20 @@ export default function Reports({ navigate }) {
       return true
     })
   }, [sorted, segment, query, typeFilter, statusFilter, categoryFilter, severityFilter])
+
+  // Zmiana filtra/wyszukiwania zdejmuje zaznaczenie z raportów, które zniknęły
+  // z listy (v1.9, W2) — licznik „N zazn." mówi wtedy prawdę o tym, co widać
+  // i co pójdzie do eksportu albo kosza.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev
+      const visible = new Set(filtered.map((r) => r.id))
+      let changed = false
+      const next = new Set()
+      for (const id of prev) { if (visible.has(id)) next.add(id); else changed = true }
+      return changed ? next : prev
+    })
+  }, [filtered])
 
   const toggleFilter = (set, setter, key) => {
     const next = new Set(set)
@@ -864,7 +882,7 @@ export default function Reports({ navigate }) {
                   {xlsxBusy ? '⏳ Arkusz…' : '📊 Rejestr'}
                 </button>
                 <button
-                  onClick={handleBulkDelete}
+                  onClick={() => handleBulkDelete(filtered)}
                   disabled={selectedIds.size === 0}
                   className="btn-sm bg-red-600 text-white hover:bg-red-700 disabled:opacity-40"
                 >

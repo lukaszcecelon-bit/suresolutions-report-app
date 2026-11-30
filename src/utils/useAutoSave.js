@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { upsert, getById } from './storage.js'
+import { saveReport, getById } from './storage.js'
 import { isBlankReport } from './reportFields.js'
 
 // Debounced auto-save for report state.
@@ -16,10 +16,12 @@ import { isBlankReport } from './reportFields.js'
 //   - Skips the very first effect (mount) so loading a saved report doesn't
 //     immediately re-write it.
 //
-// Returns: timestamp (ms) of the most recent successful save, suitable for
-// feeding into <AutoSaveIndicator savedAt={...} />.
+// Returns: { savedAt, saveFailed } — savedAt = timestamp (ms) ostatniego UDANEGO
+// zapisu, saveFailed = ostatni zapis się nie powiódł (v1.9, K4). Oba idą do
+// <AutoSaveIndicator />, który wtedy pokazuje „NIE ZAPISANO" zamiast „Zapisano".
 export function useAutoSave(report, { debounceMs = 300 } = {}) {
   const [savedAt, setSavedAt] = useState(null)
+  const [saveFailed, setSaveFailed] = useState(false)
   const isFirst = useRef(true)
   const reportRef = useRef(report)
   // „Brudny" = raport zmienił się PO zamontowaniu (realna edycja użytkownika).
@@ -46,10 +48,16 @@ export function useAutoSave(report, { debounceMs = 300 } = {}) {
     if (!savedOnceRef.current && isBlankReport(report)) return
     dirtyRef.current = true
     const t = setTimeout(() => {
-      upsert(report)
-      savedOnceRef.current = true
-      dirtyRef.current = false
-      setSavedAt(Date.now())
+      const res = saveReport(report)
+      if (res.ok) {
+        savedOnceRef.current = true
+        dirtyRef.current = false
+        setSaveFailed(false)
+        setSavedAt(Date.now())
+      } else {
+        // Zostaje „brudny" → kolejna edycja albo wyjście ponowią zapis.
+        setSaveFailed(true)
+      }
     }, debounceMs)
     return () => clearTimeout(t)
   }, [report, debounceMs])
@@ -57,8 +65,8 @@ export function useAutoSave(report, { debounceMs = 300 } = {}) {
   // Final flush on unmount — tylko gdy jest niezapisana zmiana (pending debounce),
   // żeby nie bumpować updatedAt przy samym podejrzeniu raportu.
   useEffect(() => () => {
-    if (dirtyRef.current) upsert(reportRef.current)
+    if (dirtyRef.current) saveReport(reportRef.current)
   }, [])
 
-  return savedAt
+  return { savedAt, saveFailed }
 }

@@ -94,9 +94,15 @@ function migrateLegacyKey() {
   }
 }
 
+// Stan ostatniego odczytu bazy z dysku (v1.9, K3). Sprzątanie mediów MUSI
+// wiedzieć, czy zbiór referencji jest kompletny: wpis, którego nie da się
+// odczytać, nadal „trzyma" swoje zdjęcia — tylko nie umiemy ich policzyć.
+let diskHealth = { corrupt: 0, failed: false }
+
 function readAllFromDisk() {
   migrateLegacyKey()
   const out = []
+  const health = { corrupt: 0, failed: false }
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)
@@ -104,9 +110,16 @@ function readAllFromDisk() {
       try {
         const r = JSON.parse(localStorage.getItem(k))
         if (r && r.id) out.push(migrateReport(r))
-      } catch {} // pojedynczy uszkodzony wpis nie blokuje reszty bazy
+        else health.corrupt++
+      } catch {
+        // pojedynczy uszkodzony wpis nie blokuje reszty bazy — ale liczymy go
+        health.corrupt++
+      }
     }
-  } catch {}
+  } catch {
+    health.failed = true
+  }
+  diskHealth = health
   return out
 }
 
@@ -145,7 +158,10 @@ export function loadAll() {
   return cache
 }
 
-export function upsert(report) {
+// Zapis raportu z wynikiem (v1.9, K4): { ok, report, error }. Wcześniej błąd
+// zapisu był połykany, a autosave i import i tak meldowały sukces — zmiany żyły
+// tylko w pamięci RAM i ginęły po zamknięciu aplikacji.
+export function saveReport(report) {
   const next = { ...report, schemaVersion: SCHEMA_VERSION, updatedAt: new Date().toISOString() }
   loadAll()
   const idx = cache.findIndex((r) => r.id === next.id)
@@ -157,18 +173,28 @@ export function upsert(report) {
   }
   try {
     localStorage.setItem(reportKey(next.id), JSON.stringify(next))
+    return { ok: true, report: next, error: null }
   } catch (e) {
     // Quota / tryb prywatny: dane zostają w cache (sesja działa dalej,
     // eksport paczki wciąż możliwy) — nie wywracamy UI wyjątkiem z autosave.
     console.error('Zapis raportu do localStorage nie powiódł się', e)
-    // KRYTYCZNE: przy przepełnieniu pamięci autosave „udawał sukces", a zmiany
-    // ginęły po reloadzie (żyły tylko w cache RAM). Sygnalizujemy to globalnie —
-    // baner nakłania do backupu i zwolnienia miejsca, zanim praca przepadnie.
-    if (isQuotaError(e) && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('suresolutions:storage-full'))
+    // Sygnał globalny przy KAŻDYM błędzie zapisu (nie tylko quota) — baner
+    // nakłania do backupu, zanim praca przepadnie.
+    if (typeof window !== 'undefined') {
+      const quota = isQuotaError(e)
+      window.dispatchEvent(new CustomEvent('suresolutions:save-failed', {
+        detail: { quota, message: (e && e.message) || String(e) },
+      }))
+      if (quota) window.dispatchEvent(new CustomEvent('suresolutions:storage-full'))
     }
+    return { ok: false, report: next, error: e }
   }
-  return next
+}
+
+// Zgodność wstecz: zwraca sam raport. Kto musi wiedzieć, czy zapis się udał
+// (autosave, import), woła saveReport().
+export function upsert(report) {
+  return saveReport(report).report
 }
 
 // Rozpoznanie błędu przepełnienia pamięci (różne nazwy/kody w przeglądarkach).
@@ -180,20 +206,47 @@ function isQuotaError(e) {
   )
 }
 
+// Margines wieku sprzątania (v1.9, K3): blob młodszy niż 7 dni nie jest
+// kasowany, nawet gdy żaden raport go nie wskazuje — np. zdjęcie zapisane,
+// a raport jeszcze nie (autosave w toku, błąd zapisu, przerwany import).
+export const SWEEP_MIN_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
+// Czas utworzenia z id bloba: `p_<czas base36>_<losowe>` (imageStore.genId).
+// Id w innym kształcie → null = wiek nieznany → nie kasujemy.
+export function mediaIdTimestamp(id) {
+  const m = /^[a-z]+_([0-9a-z]+)_[0-9a-z]+$/i.exec(String(id || ''))
+  if (!m) return null
+  const t = parseInt(m[1], 36)
+  // Poniżej 2020 r. to nie znacznik czasu, tylko przypadkowy człon id.
+  return Number.isFinite(t) && t >= 1577836800000 ? t : null
+}
+
 // GC osieroconych blobów w IndexedDB. Usuwanie pojedynczego zdjęcia/rekordu w
 // raporcie kasuje tylko referencję w JSON, nie blob — z czasem narasta martwy
 // balast. Zbieramy wszystkie ID faktycznie używane przez raporty i kasujemy
-// resztę. Bezpieczne przy starcie: wszystkie raporty są już w localStorage
-// (autosave), więc referencje są kompletne. Zwraca licznik skasowanych.
-export async function sweepOrphanedMedia() {
+// resztę — ALE tylko gdy zbiór referencji jest pewny (v1.9, K3):
+//   - któryś wpis raportu nie dał się odczytać → przerwij (jego zdjęcia
+//     wyglądałyby na sieroty, a wpis może dać się naprawić),
+//   - odczyt localStorage padł albo baza jest pusta → przerwij,
+//   - blob młodszy niż SWEEP_MIN_AGE_MS albo o nieznanym wieku → zostaw.
+// Zwraca licznik skasowanych albo { skipped: '<powód>' }.
+export async function sweepOrphanedMedia({ now = Date.now() } = {}) {
+  const reports = loadAll()
+  if (diskHealth.failed) return { skipped: 'odczyt bazy raportów nie powiódł się' }
+  if (diskHealth.corrupt > 0) return { skipped: `uszkodzone wpisy raportów: ${diskHealth.corrupt}` }
+  if (reports.length === 0) return { skipped: 'brak raportów' }
   const ref = { photos: new Set(), originals: new Set(), videos: new Set() }
-  for (const r of loadAll()) collectMediaIds(r, ref)
+  for (const r of reports) collectMediaIds(r, ref)
   const keys = await listAllMediaKeys()
-  const orphanImages = keys.images.filter((k) => !ref.photos.has(k))
-  const orphanOriginals = keys.originals.filter((k) => !ref.originals.has(k))
-  const orphanVideos = keys.videos.filter((k) => !ref.videos.has(k))
+  const oldEnough = (k) => {
+    const t = mediaIdTimestamp(k)
+    return t !== null && now - t >= SWEEP_MIN_AGE_MS
+  }
+  const orphanImages = keys.images.filter((k) => !ref.photos.has(k) && oldEnough(k))
+  const orphanOriginals = keys.originals.filter((k) => !ref.originals.has(k) && oldEnough(k))
+  const orphanVideos = keys.videos.filter((k) => !ref.videos.has(k) && oldEnough(k))
   // medium jest kluczowane originalId → osierocone gdy jego oryginał nie jest używany
-  const orphanMedium = keys.medium.filter((k) => !ref.originals.has(k))
+  const orphanMedium = keys.medium.filter((k) => !ref.originals.has(k) && oldEnough(k))
   await Promise.all([
     orphanImages.length ? deleteImages(orphanImages) : null,
     orphanOriginals.length ? deleteOriginals(orphanOriginals) : null,
@@ -212,18 +265,26 @@ export function getById(id) {
   return loadAll().find((r) => r.id === id) || null
 }
 
+// Usuwa raport i jego media — ale TYLKO te, których nie wskazuje żaden inny
+// raport (v1.9, K1). Kopia z importu albo stara wersja mogła dzielić id zdjęć
+// z oryginałem; skasowanie kopii zabierało oryginałowi wszystkie zdjęcia.
 export function remove(id) {
   const report = getById(id)
   if (report) {
     const m = collectMediaIds(report)
-    if (m.photos.size > 0) {
-      deleteImages(Array.from(m.photos)).catch((e) => console.warn('photo cleanup failed', e))
+    const others = { photos: new Set(), originals: new Set(), videos: new Set() }
+    for (const r of loadAll()) if (r.id !== id) collectMediaIds(r, others)
+    const photos = Array.from(m.photos).filter((x) => !others.photos.has(x))
+    const originals = Array.from(m.originals).filter((x) => !others.originals.has(x))
+    const videos = Array.from(m.videos).filter((x) => !others.videos.has(x))
+    if (photos.length > 0) {
+      deleteImages(photos).catch((e) => console.warn('photo cleanup failed', e))
     }
-    if (m.originals.size > 0) {
-      deleteOriginals(Array.from(m.originals)).catch((e) => console.warn('original cleanup failed', e))
+    if (originals.length > 0) {
+      deleteOriginals(originals).catch((e) => console.warn('original cleanup failed', e))
     }
-    if (m.videos.size > 0) {
-      deleteVideos(Array.from(m.videos)).catch((e) => console.warn('video cleanup failed', e))
+    if (videos.length > 0) {
+      deleteVideos(videos).catch((e) => console.warn('video cleanup failed', e))
     }
   }
   loadAll()

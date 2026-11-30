@@ -86,6 +86,7 @@ export default function Start({ navigate }) {
     setBackupBusy(true)
     try {
       const n = await backupAllReports()
+      if (n === null) { toast.info('Backup anulowany — kopia nie powstała'); return }
       toast.success(`Backup gotowy — ${n} ${n === 1 ? 'raport' : n < 5 ? 'raporty' : 'raportów'}`)
     } catch (e) {
       toast.error('Błąd backupu: ' + (e.message || e))

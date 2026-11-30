@@ -594,3 +594,306 @@ test('podgląd PDF w aplikacji renderuje strony (v0.35)', async ({ page }) => {
   // …i co najmniej jedna strona wyrenderowała się na <canvas> (worker działa)
   await expect(page.locator('.fixed.inset-0 canvas').first()).toBeVisible({ timeout: 60_000 })
 })
+
+// =====================================================================
+// v1.9 — naprawy utraty danych z przeglądu 2026-11-30 (K1–K5, W1, W2).
+// Każdy test odtwarza scenariusz, w którym v1.8 gubiło zdjęcia albo dane.
+// =====================================================================
+
+const serviceReport = (id, extra = {}) => ({
+  id, type: 'service', status: 'draft', schemaVersion: 4,
+  createdAt: '2026-11-30T08:00:00.000Z', updatedAt: '2026-11-30T08:00:00.000Z',
+  header: { reportNumber: `RPT-${id}`, projectNumber: '99-100', projectName: `Projekt ${id}`, machineName: 'Prasa', date: '2026-11-30', author: 'Jan', client: 'Klient', location: 'Hala' },
+  visit: { arrival: '08:00', departure: '12:00', attendees: '1', travelKm: '10' },
+  role: 'Technik serwisu', visitStatus: 'completed',
+  actions: [{ id: 'a1', description: 'Czynność', media: [] }],
+  parts: [], observations: [], recommendations: [], receivedBy: 'Klient',
+  ...extra,
+})
+
+const seedReports = (page, reports) => page.addInitScript((rs) => {
+  for (const r of rs) {
+    try { localStorage.setItem('suresolutions.report.v2:' + r.id, JSON.stringify(r)) } catch {}
+  }
+}, reports)
+
+const readReport = (page, id) => page.evaluate(
+  (k) => JSON.parse(localStorage.getItem('suresolutions.report.v2:' + k) || 'null'), id,
+)
+
+const allReports = (page) => page.evaluate(() => Object.keys(localStorage)
+  .filter((k) => k.startsWith('suresolutions.report.v2:'))
+  .map((k) => JSON.parse(localStorage.getItem(k))))
+
+// Operacje na IndexedDB aplikacji z poziomu strony (wersja/magazyny jak w imageStore.js).
+const idb = (page, op, args) => page.evaluate(([op, args]) => new Promise((resolve, reject) => {
+  const req = indexedDB.open('suresolutions.images.v1', 4)
+  req.onupgradeneeded = () => {
+    for (const s of ['images', 'videos', 'originals', 'medium']) {
+      if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s)
+    }
+  }
+  req.onerror = () => reject(req.error)
+  req.onsuccess = () => {
+    const db = req.result
+    if (op === 'put') {
+      const tx = db.transaction(args.store, 'readwrite')
+      for (const [k, v] of args.entries) tx.objectStore(args.store).put(v, k)
+      tx.oncomplete = () => { db.close(); resolve(true) }
+      tx.onerror = () => reject(tx.error)
+    } else if (op === 'keys') {
+      const r = db.transaction(args.store).objectStore(args.store).getAllKeys()
+      r.onsuccess = () => { db.close(); resolve(r.result) }
+      r.onerror = () => reject(r.error)
+    } else if (op === 'size') {
+      const r = db.transaction(args.store).objectStore(args.store).get(args.key)
+      r.onsuccess = () => { db.close(); resolve(r.result ? (r.result.size ?? r.result.length) : -1) }
+      r.onerror = () => reject(r.error)
+    }
+  }
+}), [op, args])
+
+const firstImage = (report) => report.actions[0].media.find((m) => m.kind === 'image')
+
+test('K5: usunięcie zdjęcia wymaga potwierdzenia, przycisk ma 44 px (v1.9)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_k5')])
+  const jpg = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 200, g: 60, b: 60 } } }).jpeg().toBuffer()
+
+  await page.goto('/#/service/r_k5')
+  await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpg })
+  const del = page.getByRole('button', { name: 'Usuń zdjęcie' })
+  await expect(del).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => !!firstImage(await readReport(page, 'r_k5'))).toBe(true)
+  const photoId = firstImage(await readReport(page, 'r_k5')).photoId
+
+  // Cel dotyku na rękawice: 44×44 px (było 32).
+  const box = await del.boundingBox()
+  expect(box.width).toBeGreaterThanOrEqual(44)
+  expect(box.height).toBeGreaterThanOrEqual(44)
+
+  // Tap w ✕ → pytanie. „Anuluj" zostawia zdjęcie w raporcie i w IndexedDB.
+  await del.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Usunąć to zdjęcie')
+  await dialog.getByRole('button', { name: 'Anuluj' }).click()
+  await expect(del).toBeVisible()
+  expect(await idb(page, 'keys', { store: 'images' })).toContain(photoId)
+
+  // Potwierdzenie → zdjęcie znika.
+  await del.click()
+  await dialog.getByRole('button', { name: 'Usuń' }).click()
+  await expect(del).toHaveCount(0)
+  await expect.poll(async () => firstImage(await readReport(page, 'r_k5'))).toBeUndefined()
+})
+
+test('K1+K2: import „Pomiń/Nadpisz/Kopia" nie niszczy zdjęć oryginału (v1.9)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_k12')])
+  // Szum = duży oryginał; plik „Przenieś" (profil lite) niesie go pomniejszonego.
+  const big = await sharp({
+    create: { width: 2400, height: 1800, channels: 3, background: { r: 40, g: 90, b: 150 }, noise: { type: 'gaussian', mean: 128, sigma: 70 } },
+  }).jpeg({ quality: 92 }).toBuffer()
+
+  await page.goto('/#/service/r_k12')
+  await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: 'duze.jpg', mimeType: 'image/jpeg', buffer: big })
+  await expect(page.getByRole('button', { name: 'Usuń zdjęcie' })).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => !!firstImage(await readReport(page, 'r_k12'))).toBe(true)
+  const orig = firstImage(await readReport(page, 'r_k12'))
+  const fullSize = await idb(page, 'size', { store: 'originals', key: orig.originalId })
+  expect(fullSize).toBe(big.length)
+
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Przenieś na inne urządzenie/ }).click()
+  const pdfPath = await (await dl).path()
+
+  const importAs = async (label) => {
+    await page.goto('/#/reports')
+    await page.locator('input[type="file"]').first().setInputFiles(pdfPath)
+    await page.getByRole('button', { name: new RegExp(label) }).first().click({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Importuj' }).click()
+    await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'OK' }).click()
+  }
+
+  // K2: „Pomiń" — pełny oryginał nietknięty (v1.8 podmieniało go na pomniejszony).
+  await importAs('Pomiń')
+  expect(await idb(page, 'size', { store: 'originals', key: orig.originalId })).toBe(fullSize)
+
+  // K2: „Nadpisz" plikiem lite — też nie psuje pełnego oryginału.
+  await importAs('Nadpisz')
+  expect(await idb(page, 'size', { store: 'originals', key: orig.originalId })).toBe(fullSize)
+
+  // K1: „Kopia" — kopia dostaje WŁASNE id zdjęć.
+  await importAs('Kopia')
+  const copy = (await allReports(page)).find((r) => r.id !== 'r_k12')
+  expect(copy).toBeTruthy()
+  const copyImg = firstImage(copy)
+  expect(copyImg.photoId).not.toBe(orig.photoId)
+  expect(copyImg.originalId).not.toBe(orig.originalId)
+  expect(await idb(page, 'keys', { store: 'originals' })).toContain(copyImg.originalId)
+
+  // Usunięcie kopii nie zabiera zdjęć oryginałowi.
+  await page.reload()
+  await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
+  await page.getByRole('menuitem', { name: /Zaznacz wiele/ }).click()
+  await page.getByText(/\(kopia\)/).first().click()
+  await page.getByRole('button', { name: /🗑 Usuń/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń (1)' }).click()
+  await expect.poll(async () => (await allReports(page)).length).toBe(1)
+  await expect.poll(async () => (await idb(page, 'keys', { store: 'originals' })).includes(copyImg.originalId)).toBe(false)
+  expect(await idb(page, 'keys', { store: 'originals' })).toContain(orig.originalId)
+  expect(await idb(page, 'keys', { store: 'images' })).toContain(orig.photoId)
+})
+
+test('K1: usunięcie raportu nie kasuje zdjęć wspólnych z innym raportem (v1.9)', async ({ page }) => {
+  // Stan z v1.8: kopia z importu dzieliła id zdjęć z oryginałem.
+  const shared = { id: 'm1', kind: 'image', photoId: 'p_shared_1', originalId: 'o_shared_1' }
+  await seedReports(page, [
+    serviceReport('r_a', { actions: [{ id: 'a1', description: 'A', media: [shared] }] }),
+    serviceReport('r_b', { actions: [{ id: 'a1', description: 'B', media: [shared] }] }),
+  ])
+  await page.goto('/#/reports')
+  await idb(page, 'put', { store: 'images', entries: [['p_shared_1', 'data:image/jpeg;base64,AAAA']] })
+  await idb(page, 'put', { store: 'originals', entries: [['o_shared_1', 'blob']] })
+
+  await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
+  await page.getByRole('menuitem', { name: /Zaznacz wiele/ }).click()
+  await page.getByText('RPT-r_b').first().click()
+  await page.getByRole('button', { name: /🗑 Usuń/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń (1)' }).click()
+  await expect.poll(async () => (await allReports(page)).map((r) => r.id)).toEqual(['r_a'])
+  await page.waitForTimeout(300)
+  expect(await idb(page, 'keys', { store: 'images' })).toContain('p_shared_1')
+  expect(await idb(page, 'keys', { store: 'originals' })).toContain('o_shared_1')
+})
+
+test('K3: sprzątanie mediów wstrzymuje się przy uszkodzonym wpisie i chroni świeże bloby (v1.9)', async ({ page }) => {
+  const day = 24 * 60 * 60 * 1000
+  const oldId = `p_${(Date.now() - 30 * day).toString(36)}_old00001`
+  const freshId = `p_${(Date.now() - 1 * day).toString(36)}_new00001`
+
+  await seedReports(page, [serviceReport('r_ok')])
+  await page.addInitScript(() => {
+    // Wpis uszkodzony (np. po awarii przy pełnej pamięci) — jego zdjęć nie widać.
+    if (!sessionStorage.getItem('k3.fixed')) {
+      try { localStorage.setItem('suresolutions.report.v2:r_broken', '{"id":"r_broken","actions":[{"media":[{"kind":"image","photoId":"') } catch {}
+    }
+  })
+  const gc0 = page.waitForEvent('console', { predicate: (m) => m.text().includes('[GC]'), timeout: 20_000 })
+  await page.goto('/#/reports')
+  await gc0   // sprzątanie pierwszego startu już za nami — nie pomyli się z kolejnym
+  await idb(page, 'put', { store: 'images', entries: [[oldId, 'x'], [freshId, 'y']] })
+
+  // 1) Uszkodzony wpis → sprzątanie pominięte, nic nie znika.
+  const gc1 = page.waitForEvent('console', { predicate: (m) => m.text().includes('[GC]'), timeout: 20_000 })
+  await page.reload()
+  expect((await gc1).text()).toContain('pominięte')
+  expect(await idb(page, 'keys', { store: 'images' })).toEqual(expect.arrayContaining([oldId, freshId]))
+
+  // 2) Wpis naprawiony/usunięty → stara sierota znika, młodsza niż 7 dni zostaje.
+  await page.evaluate(() => {
+    sessionStorage.setItem('k3.fixed', '1')
+    localStorage.removeItem('suresolutions.report.v2:r_broken')
+  })
+  const gc2 = page.waitForEvent('console', { predicate: (m) => m.text().includes('[GC]'), timeout: 20_000 })
+  await page.reload()
+  expect((await gc2).text()).toContain('usunięte')
+  const keys = await idb(page, 'keys', { store: 'images' })
+  expect(keys).not.toContain(oldId)
+  expect(keys).toContain(freshId)
+})
+
+test('K4: nieudany zapis pokazuje „NIE ZAPISANO" i baner, nie „Zapisano" (v1.9)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_k4')])
+  await page.goto('/#/service/r_k4')
+  await expect(page.locator('input.field-input').first()).toBeVisible()
+
+  // Zapis raportu zaczyna padać (pełna pamięć, tryb prywatny, uszkodzony profil…).
+  await page.evaluate(() => {
+    const orig = Storage.prototype.setItem
+    Storage.prototype.setItem = function (k, v) {
+      if (String(k).startsWith('suresolutions.report.v2:')) throw new Error('symulowany błąd zapisu')
+      return orig.call(this, k, v)
+    }
+  })
+  await page.locator('input.field-input').first().fill('99-404')
+  await expect(page.getByText('NIE ZAPISANO')).toBeVisible()
+  await expect(page.getByText(/Zapisano/)).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('Zapis raportu nie powiódł się')
+  // Na dysku nadal stara wersja.
+  expect((await readReport(page, 'r_k4')).header.projectNumber).toBe('99-100')
+})
+
+test('K4: import z nieudanym zapisem zgłasza błąd, nie „Zaimportowano" (v1.9)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_k4i')])
+  await page.goto('/#/service/r_k4i')
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Przenieś na inne urządzenie/ }).click()
+  const pdfPath = await (await dl).path()
+
+  // Drugie urządzenie bez tego raportu, na którym zapis do pamięci pada.
+  await page.goto('/#/reports')
+  await page.evaluate(() => { sessionStorage.setItem('k4i.gone', '1') })
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('k4i.gone')) localStorage.removeItem('suresolutions.report.v2:r_k4i')
+  })
+  await page.reload()
+  await page.evaluate(() => {
+    const orig = Storage.prototype.setItem
+    Storage.prototype.setItem = function (k, v) {
+      if (String(k).startsWith('suresolutions.report.v2:')) throw new Error('symulowany błąd zapisu')
+      return orig.call(this, k, v)
+    }
+  })
+  await page.locator('input[type="file"]').first().setInputFiles(pdfPath)
+  await page.getByRole('button', { name: 'Importuj' }).click({ timeout: 30_000 })
+  await expect(page.getByText('Błąd importu')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Nie zapisano 1 z 1/)).toBeVisible()
+  await expect(page.getByText('Import zakończony')).toHaveCount(0)
+})
+
+test('W1: backup anulowany w oknie udostępniania nie stempluje „ostatniego backupu" (v1.9)', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__shareMode = 'abort'
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+    Object.defineProperty(navigator, 'share', {
+      value: () => window.__shareMode === 'abort'
+        ? Promise.reject(new DOMException('Share canceled', 'AbortError'))
+        : Promise.resolve(),
+      configurable: true,
+    })
+  })
+  await seedReports(page, [serviceReport('r_w1')])
+  await page.goto('/#/reports')
+  const lastBackup = () => page.evaluate(() => localStorage.getItem('suresolutions.lastBackupAt'))
+
+  await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
+  await page.getByRole('menuitem', { name: /Backup wszystkich/ }).click()
+  await expect(page.getByText('Backup anulowany')).toBeVisible({ timeout: 30_000 })
+  expect(await lastBackup()).toBeNull()
+
+  // Udane udostępnienie → znacznik jest.
+  await page.evaluate(() => { window.__shareMode = 'ok' })
+  await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
+  await page.getByRole('menuitem', { name: /Backup wszystkich/ }).click()
+  await expect.poll(lastBackup, { timeout: 30_000 }).not.toBeNull()
+})
+
+test('W2: usuwanie zbiorcze nie rusza zaznaczonych raportów ukrytych filtrem (v1.9)', async ({ page }) => {
+  await seedReports(page, [
+    serviceReport('r_w2a', { header: { ...serviceReport('x').header, reportNumber: 'RPT-ALFA', projectName: 'Alfa' } }),
+    serviceReport('r_w2b', { header: { ...serviceReport('x').header, reportNumber: 'RPT-BETA', projectName: 'Beta' } }),
+  ])
+  await page.goto('/#/reports')
+  await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
+  await page.getByRole('menuitem', { name: /Zaznacz wiele/ }).click()
+  await page.getByRole('button', { name: 'Zaznacz wszystkie' }).click()
+  await expect(page.getByText(/2\s*zazn\./)).toBeVisible()
+
+  // Wyszukiwanie zawęża listę do jednego raportu → licznik też.
+  await page.locator('input[inputmode="search"]').fill('Alfa')
+  await expect(page.getByText(/1\s*zazn\./)).toBeVisible()
+
+  await page.getByRole('button', { name: /🗑 Usuń/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń (1)' }).click()
+  await expect.poll(async () => (await allReports(page)).map((r) => r.id)).toEqual(['r_w2b'])
+})

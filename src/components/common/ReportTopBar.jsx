@@ -29,7 +29,7 @@ export default function ReportTopBar({ page, report, navigate, children }) {
       </div>
       <div className="flex items-center gap-3 min-w-0">
         {children}
-        <AutoSaveIndicator savedAt={page.savedAt} unsaved={page.unsaved} />
+        <AutoSaveIndicator savedAt={page.savedAt} unsaved={page.unsaved} failed={page.saveFailed} />
       </div>
     </div>
   )

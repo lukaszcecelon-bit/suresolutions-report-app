@@ -22,7 +22,7 @@ import {
   replaceImage, replaceOriginal, replaceVideo,
 } from './imageStore.js'
 import { downsampleBlobToDataUrl, dataUrlToBlob } from './imageScale.js'
-import { collectMediaIds, loadAll, upsert, newId } from './storage.js'
+import { collectMediaIds, loadAll, saveReport, newId } from './storage.js'
 import { isPdfFile, extractPackageFromPdf } from './pdfAttachment.js'
 import { slugify } from './text.js'
 import { setLastBackupAt } from './settings.js'
@@ -302,51 +302,81 @@ export async function readPackage(inputFile) {
 
 // ---------- Import — restore media + raport(y) ----------
 
-// Odtwarza wszystkie media z paczki do IndexedDB.
-async function restoreMedia(zip) {
-  const files = zip.files
-
-  // Images (thumbnails) — odtwarzamy z base64 do dataURL
-  for (const filename of Object.keys(files)) {
-    const m = filename.match(/^images\/thumb_([^/]+)\.([a-z0-9]+)$/i)
-    if (!m) continue
-    const id = m[1]
-    const blob = await files[filename].async('blob')
-    const dataUrl = await blobToDataUrl(blob)
-    await replaceImage(id, dataUrl)
+// Indeks plików mediów w paczce: id → nazwa pliku w ZIP, osobno per magazyn.
+function indexPackageMedia(zip) {
+  const idx = { photos: new Map(), originals: new Map(), videos: new Map() }
+  for (const filename of Object.keys(zip.files)) {
+    let m = filename.match(/^images\/thumb_([^/]+)\.([a-z0-9]+)$/i)
+    if (m) { idx.photos.set(m[1], filename); continue }
+    m = filename.match(/^originals\/orig_([^/]+)\.([a-z0-9]+)$/i)
+    if (m) { idx.originals.set(m[1], filename); continue }
+    m = filename.match(/^videos\/([^/]+)\.([a-z0-9]+)$/i)
+    if (m) idx.videos.set(m[1], filename)
   }
+  return idx
+}
 
-  // Originals
-  for (const filename of Object.keys(files)) {
-    const m = filename.match(/^originals\/orig_([^/]+)\.([a-z0-9]+)$/i)
-    if (!m) continue
-    const id = m[1]
-    const blob = await files[filename].async('blob')
-    await replaceOriginal(id, blob)
-  }
+function newMediaId(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+}
 
-  // Videos
-  for (const filename of Object.keys(files)) {
-    const m = filename.match(/^videos\/([^/]+)\.([a-z0-9]+)$/i)
-    if (!m) continue
-    const id = m[1]
-    const blob = await files[filename].async('blob')
-    await replaceVideo(id, blob)
+// Podmienia id mediów w raporcie wg map {photos, originals, videos}: stareId → noweId.
+// editBaseId leży w magazynie 'originals', więc idzie mapą originals.
+function remapMediaIds(value, maps) {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map((v) => remapMediaIds(v, maps))
+  const out = {}
+  for (const k of Object.keys(value)) out[k] = remapMediaIds(value[k], maps)
+  if (out.kind === 'image') {
+    if (out.photoId && maps.photos.has(out.photoId)) out.photoId = maps.photos.get(out.photoId)
+    if (out.originalId && maps.originals.has(out.originalId)) out.originalId = maps.originals.get(out.originalId)
+    if (out.editBaseId && maps.originals.has(out.editBaseId)) out.editBaseId = maps.originals.get(out.editBaseId)
   }
+  if (out.kind === 'video' && out.videoId && maps.videos.has(out.videoId)) {
+    out.videoId = maps.videos.get(out.videoId)
+  }
+  return out
 }
 
 // Importuje paczkę — `resolutions` to obiekt mapujący id raportu → akcja
 // dla każdego konfliktu: 'overwrite' | 'copy' | 'skip'. Dla raportów które
 // nie istnieją lokalnie wstawiamy bezpośrednio.
-export async function importPackage(zip, payload, resolutions = {}) {
-  await restoreMedia(zip)
-
+//
+// Media (v1.9, K2) zapisujemy DOPIERO po decyzji i tylko dla raportów, które
+// faktycznie wchodzą do bazy:
+//   - 'skip'      → z paczki nie trafia do IndexedDB nic (wcześniej media
+//                   nadpisywały lokalne pod tymi samymi id także przy „Pomiń"),
+//   - 'overwrite' / nowy → media pod ich id; paczka 'lite' (PDF z danymi)
+//                   NIE podmienia istniejącego lokalnie oryginału pomniejszoną kopią,
+//   - 'copy'      → media pod NOWYMI id (K1): kopia nie dzieli zdjęć z oryginałem,
+//                   więc usunięcie jednej nie zabiera zdjęć drugiej. Brakujący
+//                   w paczce plik (np. wideo w 'lite') kopiujemy z lokalnej bazy.
+export async function importPackage(zip, payload, resolutions = {}, manifest = null) {
   const incoming = payload.mode === 'single' ? [payload.report] : payload.reports
   const existing = loadAll()
   const existingById = new Map(existing.map((r) => [r.id, r]))
+  const lite = (manifest?.mediaProfile || 'full') === 'lite'
+  const pkg = indexPackageMedia(zip)
+
+  const readPhoto = async (id) => {
+    const f = pkg.photos.get(id)
+    if (f) return blobToDataUrl(await zip.files[f].async('blob'))
+    return (await getImages([id])).get(id) || null
+  }
+  const readOriginal = async (id) => {
+    const f = pkg.originals.get(id)
+    if (f) return zip.files[f].async('blob')
+    return (await getOriginals([id])).get(id) || null
+  }
+  const readVideo = async (id) => {
+    const f = pkg.videos.get(id)
+    if (f) return zip.files[f].async('blob')
+    return (await getVideos([id])).get(id) || null
+  }
 
   const imported = []
   const skipped = []
+  const failed = []
 
   for (const r of incoming) {
     const isConflict = existingById.has(r.id)
@@ -357,9 +387,35 @@ export async function importPackage(zip, payload, resolutions = {}) {
       continue
     }
 
+    const ids = collectMediaIds(r)
+    let toSave
+
     if (action === 'copy') {
-      const clone = {
-        ...r,
+      const maps = { photos: new Map(), originals: new Map(), videos: new Map() }
+      for (const id of ids.photos) {
+        const data = await readPhoto(id)
+        if (!data) continue
+        const nid = newMediaId('p')
+        await replaceImage(nid, data)
+        maps.photos.set(id, nid)
+      }
+      for (const id of ids.originals) {
+        const blob = await readOriginal(id)
+        if (!blob) continue
+        const nid = newMediaId('o')
+        await replaceOriginal(nid, blob)
+        maps.originals.set(id, nid)
+      }
+      for (const id of ids.videos) {
+        const blob = await readVideo(id)
+        if (!blob) continue
+        const nid = newMediaId('v')
+        await replaceVideo(nid, blob)
+        maps.videos.set(id, nid)
+      }
+      const remapped = remapMediaIds(r, maps)
+      toSave = {
+        ...remapped,
         id: newId(),
         status: r.status === 'completed' ? 'draft' : r.status,
         header: {
@@ -368,13 +424,41 @@ export async function importPackage(zip, payload, resolutions = {}) {
         },
         updatedAt: new Date().toISOString(),
       }
-      upsert(clone)
-      imported.push(clone)
     } else {
       // 'overwrite' — replace existing (lub wstaw nowy jeśli nie istnieje)
-      upsert(r)
-      imported.push(r)
+      const local = lite && ids.originals.size > 0
+        ? await getOriginals(Array.from(ids.originals))
+        : new Map()
+      for (const id of ids.photos) {
+        const f = pkg.photos.get(id)
+        if (f) await replaceImage(id, await blobToDataUrl(await zip.files[f].async('blob')))
+      }
+      for (const id of ids.originals) {
+        const f = pkg.originals.get(id)
+        if (!f || local.has(id)) continue   // lite nie psuje pełnego oryginału
+        await replaceOriginal(id, await zip.files[f].async('blob'))
+      }
+      for (const id of ids.videos) {
+        const f = pkg.videos.get(id)
+        if (f) await replaceVideo(id, await zip.files[f].async('blob'))
+      }
+      toSave = r
     }
+
+    const res = saveReport(toSave)
+    if (res.ok) imported.push(res.report)
+    else failed.push({ report: toSave, error: res.error })
+  }
+
+  // K4: nieudany zapis to błąd importu, nie „✓ Zaimportowano".
+  if (failed.length > 0) {
+    const e = new Error(
+      `Nie zapisano ${failed.length} z ${failed.length + imported.length} raportów ` +
+      `(${failed[0].error?.message || 'błąd pamięci urządzenia'}). ` +
+      'Zwolnij miejsce (backup + usunięcie starych raportów) i zaimportuj ponownie.'
+    )
+    e.importResult = { imported, skipped, failed }
+    throw e
   }
 
   return { imported, skipped }
@@ -467,6 +551,13 @@ export async function shareFileOrDownload(blob, filename, mime, { title, text } 
 // wspierają takiego mieszanego payload. Czysty file-only share daje pełną
 // listę kompatybilnych apek.
 export async function shareOrDownload(blob, filename /* , title — usunięte */) {
+  return (await shareOrDownloadOutcome(blob, filename)) === 'shared'
+}
+
+// Jak shareOrDownload, ale z rozróżnieniem wyniku (v1.9, W1):
+// 'shared' | 'downloaded' | 'cancelled'. Boolean mieszał anulowanie z pobraniem,
+// przez co backup anulowany w oknie udostępniania stemplował „ostatni backup".
+export async function shareOrDownloadOutcome(blob, filename) {
   // Typ z rozszerzenia, NIE na sztywno „zip": tą ścieżką idzie też PDF z danymi
   // („Przenieś na inne urządzenie", v1.4) oraz arkusze XLSX.
   const file = new File([blob], filename, { type: mimeForFilename(filename) })
@@ -474,15 +565,15 @@ export async function shareOrDownload(blob, filename /* , title — usunięte */
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file] })
-      return true
+      return 'shared'
     } catch (e) {
-      if (e.name === 'AbortError') return false
+      if (e.name === 'AbortError') return 'cancelled'
       console.warn('Web Share failed, falling back to download:', e)
     }
   }
 
   downloadBlob(blob, filename)
-  return false
+  return 'downloaded'
 }
 
 // Nazwa pliku eksportu: `sync_` prefix + numer + data + `.zip`.
@@ -508,11 +599,14 @@ export function makeBackupFilename() {
 
 // Wspólny przepływ pełnego backupu (Reports „💾 Backup" + baner ostrzeżeń o
 // pamięci). Buduje paczkę ze WSZYSTKICH raportów, udostępnia/pobiera i stempluje
-// znacznik ostatniego backupu. Zwraca liczbę zapakowanych raportów.
+// znacznik ostatniego backupu. Zwraca liczbę zapakowanych raportów albo null,
+// gdy użytkownik anulował okno udostępniania — wtedy znacznika NIE stemplujemy
+// (v1.9, W1), bo kopii nie ma, a przypomnienie o backupie musi dalej działać.
 export async function backupAllReports() {
   const count = loadAll().length
   const blob = await exportAllReportsPackage()
-  await shareOrDownload(blob, makeBackupFilename(), `Backup raportów SURE (${count})`)
+  const outcome = await shareOrDownloadOutcome(blob, makeBackupFilename())
+  if (outcome === 'cancelled') return null
   setLastBackupAt()
   return count
 }
