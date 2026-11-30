@@ -26,6 +26,7 @@ import { collectMediaIds, loadAll, saveReport, newId } from './storage.js'
 import { isPdfFile, extractPackageFromPdf } from './pdfAttachment.js'
 import { slugify } from './text.js'
 import { setLastBackupAt } from './settings.js'
+import { todayLocal } from './time.js'
 
 const FORMAT = 'suresync-v1'
 
@@ -584,7 +585,7 @@ export async function shareOrDownloadOutcome(blob, filename) {
 // Weryfikacja "czy to nasza paczka" idzie przez manifest.json wewnątrz ZIP.
 export function makePackageFilename(report) {
   const num = slugify(report.header?.reportNumber || 'raport')
-  const date = report.header?.date || new Date().toISOString().slice(0, 10)
+  const date = report.header?.date || todayLocal()
   return `sync_${num}_${date}.zip`
 }
 

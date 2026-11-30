@@ -23,6 +23,7 @@ import { collectMediaIds, SCHEMA_VERSION } from './storage.js'
 import { reportClient, reportLocation, reportTimeRange, reportMinutes, travelKm, partNosLabel } from './reportFields.js'
 import { APP_VERSION } from './version.js'
 import { LESSON_SEVERITIES } from './settings.js'
+import { localDateOf } from './time.js'
 import {
   TYPE_SHORT, STATUS_LABELS, VISIT_STATUS_LABELS, PART_PRIORITY_LABELS,
   TEST_STATUS_LABELS, PUNCH_PRIORITY_LABELS, SATFAT_FINAL_LABELS,
@@ -131,7 +132,7 @@ const FACT_COLUMNS = [
   { key: 'Typ',            id: 'typ',              width: 14, get: (r) => TYPE_SHORT[r.type] || r.type },
   { key: 'typ_key',        id: 'typ_key',          width: 13, get: (r) => r.type },
   { key: 'Numer',          id: 'numer_raportu',    width: 22, get: (r) => txt(r.header?.reportNumber) },
-  { key: 'Data',           id: 'data',             width: 11, get: (r) => txt(r.header?.date) || txt(r.createdAt).slice(0, 10) },
+  { key: 'Data',           id: 'data',             width: 11, get: (r) => txt(r.header?.date) || localDateOf(txt(r.createdAt)) },
   { key: 'Rok',            id: 'rok',              width: 6,  get: (r) => Number(txt(r.header?.date).slice(0, 4)) || '' },
   { key: 'Miesiąc',        id: 'miesiac',          width: 9,  get: (r) => txt(r.header?.date).slice(0, 7) },
   { key: 'Nr projektu',    id: 'nr_projektu',      width: 13, get: (r) => txt(r.header?.projectNumber) },
@@ -227,7 +228,7 @@ const FACT_COLUMNS = [
 const CHILD_KEYS = [
   { key: 'report_id',   id: 'report_id',     width: 22, get: (r) => r.id },
   { key: 'Numer',       id: 'numer_raportu', width: 22, get: (r) => txt(r.header?.reportNumber) },
-  { key: 'Data',        id: 'data',          width: 11, get: (r) => txt(r.header?.date) || txt(r.createdAt).slice(0, 10) },
+  { key: 'Data',        id: 'data',          width: 11, get: (r) => txt(r.header?.date) || localDateOf(txt(r.createdAt)) },
   { key: 'Nr projektu', id: 'nr_projektu',   width: 13, get: (r) => txt(r.header?.projectNumber) },
   { key: 'Maszyna',     id: 'maszyna',       width: 20, get: (r) => txt(r.header?.machineName) },
   { key: 'Klient',      id: 'klient',        width: 18, get: (r) => reportClient(r) },
@@ -384,8 +385,8 @@ const CHILD_TABLES = [
 // JSONL-owi (dzieci zagnieżdżone w raporcie), reszta arkuszom XLSX.
 function buildDataset(reports) {
   const sorted = [...reports].sort((a, b) => {
-    const da = txt(a.header?.date) || txt(a.createdAt).slice(0, 10)
-    const db = txt(b.header?.date) || txt(b.createdAt).slice(0, 10)
+    const da = txt(a.header?.date) || localDateOf(txt(a.createdAt))
+    const db = txt(b.header?.date) || localDateOf(txt(b.createdAt))
     return da < db ? 1 : da > db ? -1 : 0   // najnowsze na górze
   })
 

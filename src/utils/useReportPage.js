@@ -5,6 +5,7 @@ import { isBlankReport } from './reportFields.js'
 import { remove, collectMediaIds } from './storage.js'
 import { formatBytes } from './text.js'
 import { TRANSFER_BUILDERS } from './pdfGenerator.js'
+import { missingPhotosMessage } from './pdf/core.js'
 import { ensureValidOrConfirm } from './validateReport.js'
 import { exportReportPackage, shareOrDownload, shareFileOrDownload, downloadBlob, makePackageFilename, canShareFiles } from './syncPackage.js'
 
@@ -66,11 +67,15 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
   // `.suresync`: dwa różne pliki na to samo, nietypowe rozszerzenie blokowane
   // przez pocztę/Teams, a odbiorca samego PDF-a nie mógł go wczytać do edycji.
   // Fallback na starą paczkę zostaje dla typów spoza rejestru builderów.
+  // Zdjęcia, których nie ma na tym urządzeniu, nie trafiają do PDF-a (P3) —
+  // mówimy to wprost, osobnym, trwalszym komunikatem obok „sukcesu".
+  const warnMissing = (n) => { if (n > 0) toast.error(missingPhotosMessage(n), { duration: 8000 }) }
+
   const sendToDevice = async (forceDownload = false) => {
     setSending(true)
     try {
       const buildTransfer = TRANSFER_BUILDERS[report.type]
-      const { blob, filename } = buildTransfer
+      const { blob, filename, missingPhotos } = buildTransfer
         ? await buildTransfer(report)
         : { blob: await exportReportPackage(report), filename: makePackageFilename(report) }
       // Rozmiar w komunikacie, bo to jest właśnie to, na czym wysyłka się
@@ -92,6 +97,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
         await shareOrDownload(blob, filename)
         toast.success(`PDF z danymi gotowy do wysłania (${details})`)
       }
+      warnMissing(missingPhotos)
     } catch (e) {
       toast.error('Błąd: ' + (e.message || e))
     } finally {
@@ -106,7 +112,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     if (!(await ensureValidOrConfirm(report, confirm))) return
     setDownloading(true)
     try {
-      const { blob, filename } = await builder(report)
+      const { blob, filename, missingPhotos } = await builder(report)
       if (share) {
         const ok = await shareFileOrDownload(blob, filename, mime)
         // ok=false → użytkownik anulował systemowe okno; nie pokazujemy sukcesu.
@@ -115,6 +121,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
         downloadBlob(blob, filename)
         toast.success(okMsg)
       }
+      warnMissing(missingPhotos)
     } catch (e) {
       toast.error('Błąd: ' + (e.message || e))
     } finally {
@@ -139,8 +146,9 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     if (!(await ensureValidOrConfirm(report, confirm))) return
     setDownloading(true)
     try {
-      const { blob, filename } = await builder(report)
+      const { blob, filename, missingPhotos } = await builder(report)
       downloadBlob(blob, filename)
+      warnMissing(missingPhotos)
       const num = report.header?.reportNumber || 'raport'
       const subject = `Raport ${num}`
       const body = `Dzień dobry,\n\nw załączeniu raport ${num}.\n\n(Załącz pobrany plik „${filename}" z folderu Pobrane.)\n\nPozdrawiam`
@@ -166,6 +174,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     try {
       const artifact = await builder(report)
       setPreview(artifact)
+      warnMissing(artifact.missingPhotos)
     } catch (e) {
       toast.error('Błąd podglądu: ' + (e.message || e))
     } finally {

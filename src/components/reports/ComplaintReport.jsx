@@ -14,6 +14,7 @@ import { buildComplaintPackage, buildComplaintPdf } from '../../utils/pdfGenerat
 import { ensureValidOrConfirm } from '../../utils/validateReport.js'
 import { shareFileOrDownload, downloadBlob, canShareFiles } from '../../utils/syncPackage.js'
 import { BUYER_EMAIL_KEY, getDefaultAuthor } from '../../utils/settings.js'
+import { todayLocal } from '../../utils/time.js'
 
 // Zapisany e-mail zakupowca — jeden, globalny (ustawienia globalne #/settings).
 // Pamiętany między zgłoszeniami w localStorage, edytowalny też w formularzu.
@@ -30,7 +31,7 @@ const BLOCKER_ITEMS = [
   { key: 'no',  label: 'Nie blokuje',    icon: '✓',  activeClass: 'bg-emerald-600 text-white border-transparent' },
 ]
 
-const todayISO = () => new Date().toISOString().slice(0, 10)
+const todayISO = todayLocal
 const nowISO = () => new Date().toISOString()
 
 function defaultReport() {

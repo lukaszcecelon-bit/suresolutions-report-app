@@ -8,6 +8,26 @@ import {
   putOriginal, getOriginal, deleteOriginal, replaceOriginal,
 } from '../../utils/imageStore.js'
 
+// Rodzaj pliku z MIME, a gdy przeglądarka go nie podała (Android potrafi
+// zwrócić pusty `type`) — z rozszerzenia nazwy.
+const IMAGE_EXT = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', heif: 'image/heif' }
+const VIDEO_EXT = { mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/x-m4v', webm: 'video/webm', '3gp': 'video/3gpp' }
+function extOf(name) {
+  const m = /\.([a-z0-9]+)$/i.exec(name || '')
+  return m ? m[1].toLowerCase() : ''
+}
+function guessMime(name) {
+  const e = extOf(name)
+  return IMAGE_EXT[e] || VIDEO_EXT[e] || ''
+}
+function mediaKindOf(f) {
+  const t = f?.type || guessMime(f?.name)
+  if (t.startsWith('image/')) return 'image'
+  if (t.startsWith('video/')) return 'video'
+  return null
+}
+
+
 // Lazy-load PhotoAnnotator — używane TYLKO po tapnięciu w miniaturę, a kod
 // (~12 KB + zależności canvas) niepotrzebnie obciążał initial bundle.
 // Po lazy: PhotoAnnotator jest w osobnym chunku, ładowany on-demand przy
@@ -191,53 +211,78 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     if (ok) removeItem(m.id)
   }
 
+  // PLIK PO PLIKU (przegląd 2026-11-30, P2). Przedtem wpisy trafiały do raportu
+  // dopiero po całej pętli, więc wyjątek przy N-tym pliku (HEIC na Androidzie,
+  // pełna pamięć) przekreślał też poprzednie, a ich bloby zostawały w IndexedDB
+  // bez właściciela. Teraz każdy plik ma własny try/catch: udane trafiają do
+  // raportu, nieudany sprząta swoje bloby i trafia do komunikatu. Pliki z pustym
+  // `type` (zdarza się na Androidzie) rozpoznajemy po rozszerzeniu, a resztę
+  // zgłaszamy jako pominiętą zamiast po cichu ignorować.
   const handleFiles = async (files) => {
     if (!files || files.length === 0) return
     setBusy(true)
     setError('')
-    try {
-      const out = []
-      const newlyResolved = {}
-      for (const f of files) {
-        if (f.type.startsWith('image/')) {
-          // 1. Save the ORIGINAL file at full resolution — goes into ZIP zdjecia/
-          const originalId = await putOriginal(f)
-          // 2. Compress to a 400×300 JPEG thumbnail — used in UI + embedded in PDF
+    const out = []
+    const newlyResolved = {}
+    const failed = []
+    const skipped = []
+    for (const f of files) {
+      const kind = mediaKindOf(f)
+      if (kind === 'image') {
+        let originalId = null
+        let photoId = null
+        try {
+          // 1. Oryginał w pełnej rozdzielczości — do ZIP-a (zdjecia/)
+          originalId = await putOriginal(f)
+          // 2. Miniatura 400×300 — UI i zapas dla PDF-a
           const c = await compressImageBlob(f)
-          const photoId = await putImage(c.dataUrl)
+          photoId = await putImage(c.dataUrl)
           newlyResolved[photoId] = c.dataUrl
           out.push({
             id: newId(),
             kind: 'image',
-            photoId,            // thumbnail (for UI + PDF embed)
-            originalId,         // full-resolution blob (for ZIP)
+            photoId,            // miniatura (UI + PDF)
+            originalId,         // pełna rozdzielczość (ZIP)
             filename: f.name,
-            mimeType: f.type,
+            mimeType: f.type || guessMime(f.name),
             size: f.size,
             description: '',
           })
-        } else if (f.type.startsWith('video/') && !photoOnly) {
+        } catch (e) {
+          console.warn('dodanie zdjęcia nie powiodło się', f.name, e)
+          failed.push(f.name || 'zdjęcie')
+          if (originalId) deleteOriginal(originalId).catch(() => {})
+          if (photoId) deleteImage(photoId).catch(() => {})
+        }
+      } else if (kind === 'video' && !photoOnly) {
+        try {
           const videoId = await putVideo(f)
           out.push({
             id: newId(),
             kind: 'video',
             videoId,
             filename: f.name,
-            mimeType: f.type,
+            mimeType: f.type || guessMime(f.name),
             size: f.size,
             description: '',
           })
+        } catch (e) {
+          console.warn('dodanie filmu nie powiodło się', f.name, e)
+          failed.push(f.name || 'film')
         }
+      } else {
+        skipped.push(f.name || 'plik')
       }
-      if (Object.keys(newlyResolved).length > 0) {
-        setResolved((prev) => ({ ...prev, ...newlyResolved }))
-      }
-      if (out.length > 0) addItems(out)
-    } catch (e) {
-      setError(e.message || 'Błąd przetwarzania pliku')
-    } finally {
-      setBusy(false)
     }
+    if (Object.keys(newlyResolved).length > 0) {
+      setResolved((prev) => ({ ...prev, ...newlyResolved }))
+    }
+    if (out.length > 0) addItems(out)
+    const msgs = []
+    if (failed.length > 0) msgs.push(`Nie udało się dodać (${failed.length}): ${failed.join(', ')}. Spróbuj JPG/PNG albo zwolnij miejsce.`)
+    if (skipped.length > 0) msgs.push(`Pominięto nieobsługiwane pliki (${skipped.length}): ${skipped.join(', ')}.`)
+    if (msgs.length > 0) setError(msgs.join(' '))
+    setBusy(false)
   }
 
   const onPick = (e) => {

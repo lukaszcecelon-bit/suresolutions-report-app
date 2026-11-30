@@ -13,7 +13,7 @@ import SuggestInput from '../common/SuggestInput.jsx'
 import { suggestClients, suggestLocations } from '../../utils/suggestions.js'
 import { getById, newId } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
-import { nowHHMM, durationBetweenLabel } from '../../utils/time.js'
+import { nowHHMM, durationBetweenLabel, todayLocal } from '../../utils/time.js'
 import { getDefaultAuthor } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
 import { buildSatFatPackage, buildSatFatPdf } from '../../utils/pdfGenerator.js'
@@ -59,7 +59,7 @@ const SECTIONS = [
   { id: 'sec-h',      label: 'H. Foto' },
 ]
 
-const todayISO = () => new Date().toISOString().slice(0, 10)
+const todayISO = todayLocal
 const nowISO = () => new Date().toISOString()
 
 // Prefiks numeru zależny od typu odbioru: FAT-… lub SAT-…

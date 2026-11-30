@@ -10,6 +10,7 @@ import { exportAllReportsPackage, shareOrDownload, shareFileOrDownload, download
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import PackageImportDialog from '../components/common/PackageImportDialog.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
+import { todayLocal, localDateOf } from '../utils/time.js'
 
 // Zakładka 🗂 RAPORTY (v0.42) — pełna lista przeniesiona ze strony głównej
 // (Start został lekkim pulpitem). Tu mieszka wszystko „archiwalne":
@@ -298,7 +299,7 @@ export default function Reports({ navigate }) {
     setBackupBusy(true)
     try {
       const blob = await exportAllReportsPackage(sel)
-      const date = new Date().toISOString().slice(0, 10)
+      const date = todayLocal()
       await shareOrDownload(blob, `wybrane-${sel.length}_raporty-sure_${date}.zip`, `Raporty SURE (${sel.length})`)
       toast.success(`Paczka z ${sel.length} raportami gotowa`)
     } catch (e) {
@@ -432,7 +433,7 @@ export default function Reports({ navigate }) {
     const today = new Date()
     const isToday = d.toDateString() === today.toDateString()
     if (isToday) return `dziś ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    return d.toISOString().slice(0, 10)
+    return localDateOf(d)
   }
 
   const hasFiltersActive = query.trim() || segment !== 'all' || typeFilter.size > 0 || statusFilter.size > 0 || categoryFilter.size > 0 || severityFilter.size > 0

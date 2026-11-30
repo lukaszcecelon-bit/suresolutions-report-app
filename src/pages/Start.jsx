@@ -7,6 +7,7 @@ import { useToast } from '../components/common/Toast.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
 import { TYPE_LABELS, TYPE_SHORT, TYPE_ICONS, typeCategory, CATEGORY_ACCENT } from '../utils/reportMeta.js'
 import { reportClient, reportMinutes } from '../utils/reportFields.js'
+import { localDateOf } from '../utils/time.js'
 
 // Ekran startowy — pulpit „co teraz zrobić" (przebudowany w v0.51).
 // Kolejność wynika z częstotliwości użycia: najpierw akcja (nowy raport +
@@ -21,7 +22,7 @@ function monthStats(reports) {
   const now = new Date()
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   const inMonth = reports.filter((r) =>
-    (r.header?.date || (r.createdAt || '').slice(0, 10)).startsWith(ym)
+    (r.header?.date || localDateOf(r.createdAt || '')).startsWith(ym)
   )
   let minutes = 0
   const clientCount = new Map()
@@ -110,7 +111,7 @@ export default function Start({ navigate }) {
     const today = new Date()
     const isToday = d.toDateString() === today.toDateString()
     if (isToday) return `dziś ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    return d.toISOString().slice(0, 10)
+    return localDateOf(d)
   }
 
   const statsLine = stats.count > 0

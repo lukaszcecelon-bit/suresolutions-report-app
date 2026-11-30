@@ -16,7 +16,7 @@ import {
 } from '../../utils/suggestions.js'
 import { getById, newId } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
-import { nowHHMM, durationBetweenLabel } from '../../utils/time.js'
+import { nowHHMM, durationBetweenLabel, todayLocal } from '../../utils/time.js'
 import { travelKmLabel } from '../../utils/reportFields.js'
 import { getDefaultAuthor, getDefaultRole, ROLE_OPTIONS } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
@@ -45,7 +45,7 @@ const SECTIONS = [
   { id: 'sec-f',       label: 'F. Status' },
 ]
 
-const todayISO = () => new Date().toISOString().slice(0, 10)
+const todayISO = todayLocal
 const nowISO = () => new Date().toISOString()
 
 

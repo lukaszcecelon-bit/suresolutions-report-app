@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { flushPendingSaves } from '../../utils/useAutoSave.js'
 
 // Single owner of the PWA service-worker registration. Exposes:
 //   - needRefresh / offlineReady — banner state, consumed by <UpdatePrompt>
@@ -79,6 +80,7 @@ export function SWProvider({ children }) {
   // bywa POMIJANE, więc dokładamy zapasowy reload po 2,5 s (jeśli strona wciąż
   // żyje = pierwszy reload nie zaszedł).
   const updateNow = async () => {
+    flushPendingSaves() // W6: nie trać ostatniego wpisu przy przeładowaniu
     try { await updateServiceWorker(true) } catch (e) { console.warn('updateNow failed', e) }
     setTimeout(() => { try { window.location.reload() } catch {} }, 2500)
   }
@@ -116,6 +118,7 @@ export function SWProvider({ children }) {
   // SW nie ma już z czego serwować → index.html i JS lecą z sieci (świeże).
   // Dane użytkownika są w IndexedDB (nie w Cache API), więc NIE giną.
   const forceUpdate = async () => {
+    flushPendingSaves() // W6
     try {
       const r = await getRegistration(regRef)
       if (r) {

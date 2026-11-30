@@ -1,5 +1,6 @@
 import { deleteImages, deleteVideos, deleteOriginals, deleteMediums, listAllMediaKeys } from './imageStore.js'
 import { computeReportNumber } from './reportNumber.js'
+import { todayLocal } from './time.js'
 
 // === Format przechowywania ===
 // v2: KAŻDY raport pod własnym kluczem `suresolutions.report.v2:<id>`.
@@ -304,7 +305,7 @@ export function newId() {
 // Photos are intentionally NOT cloned so the ZIP package won't ship duplicates
 // referencing photos that "belong" to another visit.
 export function cloneReport(source) {
-  const todayISO = () => new Date().toISOString().slice(0, 10)
+  const todayISO = todayLocal
   const now = new Date().toISOString()
 
   const base = {

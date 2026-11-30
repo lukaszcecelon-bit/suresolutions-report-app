@@ -14,6 +14,7 @@ import { computeReportNumber } from '../../utils/reportNumber.js'
 import { getDefaultAuthor, getLessonCategories, LESSON_STAGES } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
 import { buildLessonPackage, buildLessonPdf } from '../../utils/pdfGenerator.js'
+import { todayLocal } from '../../utils/time.js'
 
 // Istotność błędu (klucz zapisywany w danych; kolory jak w reszcie apki).
 const SEVERITY_ITEMS = [
@@ -31,7 +32,7 @@ const SECTIONS = [
   { id: 'sec-e',      label: 'E. Wnioski' },
 ]
 
-const todayISO = () => new Date().toISOString().slice(0, 10)
+const todayISO = todayLocal
 const nowISO = () => new Date().toISOString()
 
 function defaultReport() {

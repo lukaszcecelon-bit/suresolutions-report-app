@@ -5,6 +5,7 @@
 // Power BI. SheetJS (xlsx) ładowany LENIWIE (ciężki) — dopiero przy eksporcie.
 import { LESSON_SEVERITIES } from './settings.js'
 import { reportClient, partNosLabel } from './reportFields.js'
+import { todayLocal, localDateOf } from './time.js'
 
 const SEV_LABEL = Object.fromEntries(LESSON_SEVERITIES.map((s) => [s.key, s.label]))
 
@@ -46,8 +47,8 @@ export async function buildLessonRegisterXlsx(reports) {
   const lessons = (reports || [])
     .filter((r) => r.type === 'lesson')
     .sort((a, b) => {
-      const da = a.header?.date || (a.createdAt || '').slice(0, 10)
-      const db = b.header?.date || (b.createdAt || '').slice(0, 10)
+      const da = a.header?.date || localDateOf(a.createdAt || '')
+      const db = b.header?.date || localDateOf(b.createdAt || '')
       return da < db ? 1 : da > db ? -1 : 0   // najnowsze na górze
     })
 
@@ -78,6 +79,6 @@ export async function buildLessonRegisterXlsx(reports) {
   const blob = new Blob([out], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   })
-  const date = new Date().toISOString().slice(0, 10)
+  const date = todayLocal()
   return { blob, filename: `rejestr-ticketow_${date}.xlsx`, count: lessons.length }
 }

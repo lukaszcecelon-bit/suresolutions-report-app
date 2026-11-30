@@ -12,7 +12,7 @@ import { MicTextarea, MicInput } from '../common/VoiceMic.jsx'
 import { suggestComponents } from '../../utils/suggestions.js'
 import { getById, newId } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
-import { nowHHMM, durationBetweenLabel } from '../../utils/time.js'
+import { nowHHMM, durationBetweenLabel, todayLocal } from '../../utils/time.js'
 import { getDefaultAuthor } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
 import { buildPrototypePackage, buildPrototypePdf } from '../../utils/pdfGenerator.js'
@@ -52,7 +52,7 @@ const SECTIONS = [
 ]
 
 const MAX_PARAMS = 10
-const todayISO = () => new Date().toISOString().slice(0, 10)
+const todayISO = todayLocal
 const nowISO = () => new Date().toISOString()
 
 function defaultReport() {

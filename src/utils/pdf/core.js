@@ -135,25 +135,29 @@ export async function resolveReportPhotos(report) {
     allPhotoIds.length > 0 ? getImages(allPhotoIds) : Promise.resolve(new Map()),
   ])
 
-  await Promise.all(imageItems.map(async (m) => {
-    if (m.dataUrl) return
+  // PO KOLEI, nie Promise.all (przegląd 2026-11-30, P1): każdy oryginał 12 MP
+  // to ~48 MB bitmapy po zdekodowaniu. Przy 20–30 zdjęciach i pustym cache
+  // równoległe dekodowanie zabijało kartę Safari na iPhonie bez komunikatu.
+  // Zdjęcia z cache 'medium' nie są dekodowane, więc kolejka kosztuje mało.
+  for (const m of imageItems) {
+    if (m.dataUrl) continue
     if (m.originalId && mediumsMap.has(m.originalId)) {
       const c = mediumsMap.get(m.originalId)
-      if (c && typeof c === 'object' && c.d) { m.dataUrl = c.d; m._w = c.w; m._h = c.h; return }
-      if (typeof c === 'string') { m.dataUrl = c; return } // legacy cache (sam string) — wymiary dobierzemy niżej
+      if (c && typeof c === 'object' && c.d) { m.dataUrl = c.d; m._w = c.w; m._h = c.h; continue }
+      if (typeof c === 'string') { m.dataUrl = c; continue } // legacy cache (sam string) — wymiary dobierzemy niżej
     }
     if (m.originalId && originalsMap.has(m.originalId)) {
       try {
         const r = await downsampleBlobToDataUrl(originalsMap.get(m.originalId))
         m.dataUrl = r.dataUrl; m._w = r.w; m._h = r.h
         putMedium(m.originalId, { d: r.dataUrl, w: r.w, h: r.h }).catch(() => {})
-        return
+        continue
       } catch (e) {
         console.warn('downsample failed, falling back to thumbnail', e)
       }
     }
     if (m.photoId && thumbsMap.has(m.photoId)) m.dataUrl = thumbsMap.get(m.photoId)
-  }))
+  }
 
   // Uzupełnij brakujące wymiary (fallback thumbnail / legacy cache-string)
   await Promise.all(imageItems.map(async (m) => {
@@ -163,6 +167,20 @@ export async function resolveReportPhotos(report) {
   }))
 
   return clone
+}
+
+// Ile zdjęć raportu NIE trafi do PDF-a, bo nie ma ich w pamięci tego urządzenia
+// (ani oryginału, ani miniatury). Przedtem znikały po cichu, a komunikat mówił
+// „sukces" (przegląd 2026-11-30, P3). Liczy na raporcie po resolveReportPhotos.
+export function countMissingPhotos(resolved) {
+  const items = []
+  collectImageItemsInPlace(resolved, items)
+  return items.filter((m) => !m.dataUrl).length
+}
+
+export function missingPhotosMessage(n) {
+  if (!n) return ''
+  return `Uwaga: ${n} ${n === 1 ? 'zdjęcia' : 'zdjęć'} nie ma na tym urządzeniu — nie ${n === 1 ? 'trafiło' : 'trafiły'} do PDF-a. Otwórz raport tam, gdzie je dodano.`
 }
 
 // Zbieracz mediów dla builderów. push(media, ctxLabel, ctxSlug); finalize()
@@ -282,7 +300,75 @@ async function setupDoc() {
   doc.addFont('Roboto-Bold.ttf', 'Roboto', 'bold')
   doc.setFont('Roboto', 'normal')
   doc.setTextColor(INK[0], INK[1], INK[2])
+  installTextSanitizer(doc)
   return { doc, autoTable }
+}
+
+// ZNAKI SPOZA FONTU (przegląd 2026-11-30, P4). Roboto jest podzbiorem: polskie
+// litery i `° ± µ Ω ≤ ≥` ma, ale emoji, `→`, `✓` już nie — jsPDF wstawiał
+// w ich miejsce krzaki w PDF-ie dla klienta („✓ OK 👍" z klawiatury iPhone'a).
+// Każdy tekst przechodzi przez filtr na poziomie dokumentu (doc.text,
+// splitTextToSize, pomiar szerokości), więc obejmuje też tabele autotable.
+// Znak z fontu zostaje; znany zamiennik → ASCII; emoji i modyfikatory → usunięte;
+// reszta → „?", żeby brak był widoczny, a nie po cichu zjedzony.
+const PDF_CHAR_FALLBACK = {
+  '→': '->', '←': '<-', '↔': '<->', '⇒': '=>', '⇐': '<=', '➔': '->', '➜': '->',
+  '↑': '^', '↓': 'v',
+  '✓': 'OK', '✔': 'OK', '☑': 'OK', '✅': 'OK',
+  '✗': 'X', '✘': 'X', '❌': 'X', '✕': 'x', '✖': 'x', '×': 'x',
+  '•': '-', '·': '-', '…': '...', '–': '-', '—': '-', '−': '-',
+  '„': '"', '”': '"', '“': '"', '«': '"', '»': '"', '‘': "'", '’': "'", '‚': "'",
+  '≈': '~', '≠': '!=', '€': 'EUR', '™': '(TM)', '©': '(c)', '®': '(R)',
+  ' ': ' ', ' ': ' ', ' ': ' ', '\t': ' ',
+}
+// Emoji (także złożone: ZWJ, selektory wariantu, kolory skóry, flagi).
+const EMOJI_PART = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}‍︎️⃣]/u
+
+export function makePdfTextSanitizer(hasGlyph) {
+  const cache = new Map()
+  const fixChar = (ch) => {
+    if (cache.has(ch)) return cache.get(ch)
+    let out
+    if (ch === '\n' || ch === '\r') out = ch
+    else if (hasGlyph(ch)) out = ch
+    else if (Object.prototype.hasOwnProperty.call(PDF_CHAR_FALLBACK, ch)) out = PDF_CHAR_FALLBACK[ch]
+    else if (EMOJI_PART.test(ch)) out = ''
+    else out = '?'
+    cache.set(ch, out)
+    return out
+  }
+  return (s) => {
+    if (typeof s !== 'string' || s === '') return s
+    let out = ''
+    let dropped = false
+    for (const ch of s) {
+      const r = fixChar(ch)
+      if (r === '') dropped = true
+      out += r
+    }
+    // Po usunięciu emoji nie zostawiaj podwójnych ani wiszących spacji.
+    if (dropped) out = out.replace(/ {2,}/g, ' ').replace(/ +$/gm, '')
+    return out
+  }
+}
+
+function installTextSanitizer(doc) {
+  let codeMap = null
+  try { codeMap = doc.getFont()?.metadata?.cmap?.unicode?.codeMap || null } catch { /* brak metadanych */ }
+  // Bez mapy fontu zakładamy pełny zakres BMP poza znanymi brakami — filtr
+  // zamienia wtedy tylko znaki z listy zamienników i usuwa emoji.
+  const hasGlyph = codeMap
+    ? (ch) => ch.length === 1 && codeMap[ch.charCodeAt(0)] !== undefined && codeMap[ch.charCodeAt(0)] !== 0
+    : (ch) => ch.length === 1 && !Object.prototype.hasOwnProperty.call(PDF_CHAR_FALLBACK, ch) && !EMOJI_PART.test(ch)
+  const clean = makePdfTextSanitizer(hasGlyph)
+  const cleanArg = (t) => (Array.isArray(t) ? t.map((x) => (typeof x === 'string' ? clean(x) : x)) : clean(t))
+  const wrap = (name) => {
+    const orig = doc[name]
+    if (typeof orig !== 'function') return
+    doc[name] = function (text, ...rest) { return orig.call(this, cleanArg(text), ...rest) }
+  }
+  ;['text', 'splitTextToSize', 'getTextWidth', 'getStringUnitWidth'].forEach(wrap)
+  doc.__sanitizePdfText = clean
 }
 
 function makeCtx(doc, autoTable, logo) {
@@ -801,7 +887,7 @@ export async function buildReportPdf(report, collectMedia, buildPdf, opts) {
   const r = await resolveReportPhotos(report)
   const { photos, videos } = collectMedia(r)
   const pdfBlob = await renderReportToBlob((ctx) => buildPdf(ctx, r, photos, videos), opts)
-  return { r, photos, videos, pdfBlob }
+  return { r, photos, videos, pdfBlob, missingPhotos: countMissingPhotos(r) }
 }
 
 // Fabryka generatorów dla typu raportu — usuwa powtarzalny, identyczny w każdym
@@ -812,12 +898,12 @@ export async function buildReportPdf(report, collectMedia, buildPdf, opts) {
 export function makeReportGenerators(collectMedia, drawPdf, baseName) {
   return {
     pdf: async (report) => {
-      const { r, pdfBlob } = await buildReportPdf(report, collectMedia, drawPdf)
-      return { blob: pdfBlob, filename: baseName(r) + '.pdf' }
+      const { r, pdfBlob, missingPhotos } = await buildReportPdf(report, collectMedia, drawPdf)
+      return { blob: pdfBlob, filename: baseName(r) + '.pdf', missingPhotos }
     },
     pkg: async (report) => {
-      const { r, photos, videos, pdfBlob } = await buildReportPdf(report, collectMedia, drawPdf)
-      return assemblePackage(pdfBlob, photos, videos, baseName(r))
+      const { r, photos, videos, pdfBlob, missingPhotos } = await buildReportPdf(report, collectMedia, drawPdf)
+      return { ...(await assemblePackage(pdfBlob, photos, videos, baseName(r))), missingPhotos }
     },
     // PDF DO PRZENIESIENIA (v1.4): ten sam dokument, ale z zaszytą paczką
     // `.suresync`. Wygląda i otwiera się jak zwykły raport, a apka potrafi go
@@ -831,7 +917,7 @@ export function makeReportGenerators(collectMedia, drawPdf, baseName) {
       const pkgBlob = await exportReportPackage(report, { media: 'lite' })
       const bytes = new Uint8Array(await pkgBlob.arrayBuffer())
       const name = baseName(report)
-      const { pdfBlob } = await buildReportPdf(report, collectMedia, drawPdf, {
+      const { pdfBlob, missingPhotos } = await buildReportPdf(report, collectMedia, drawPdf, {
         attach: {
           filename: name + '.suresync',
           bytes,
@@ -851,7 +937,7 @@ export function makeReportGenerators(collectMedia, drawPdf, baseName) {
       // litery na końcu są jednoznaczne — reguła archiwizacji może użyć
       // twardego `endsWith('-ED.pdf')`. Import rozpoznaje paczkę po sygnaturze
       // `%PDF-` i zawartości, nie po nazwie, więc nic po tamtej stronie nie psuje.
-      return { blob: pdfBlob, filename: name + '-ED.pdf' }
+      return { blob: pdfBlob, filename: name + '-ED.pdf', missingPhotos }
     },
   }
 }

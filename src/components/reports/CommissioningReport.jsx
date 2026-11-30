@@ -12,8 +12,9 @@ import { useReportPage } from '../../utils/useReportPage.js'
 import { useWakeLock } from '../../utils/useWakeLock.js'
 import { buildCommissioningPackage, buildCommissioningPdf } from '../../utils/pdfGenerator.js'
 import { deleteImage, deleteVideo, deleteOriginal } from '../../utils/imageStore.js'
+import { todayLocal } from '../../utils/time.js'
 
-const todayISO = () => new Date().toISOString().slice(0, 10)
+const todayISO = todayLocal
 const nowISO = () => new Date().toISOString()
 const timeHHMM = (iso) => {
   const d = new Date(iso)

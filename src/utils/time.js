@@ -4,6 +4,19 @@
 // wizyty" mógł się rozjechać między formularzem, PDF-em i pulpitem. Teraz
 // dokłada się do tego eksport analityczny, który MUSI liczyć tak samo.
 
+// Dzień YYYY-MM-DD w czasie LOKALNYM. NIE używać toISOString().slice(0, 10):
+// to dzień w UTC, więc między 00:00 a 01:00 (latem 02:00) dawał wczorajszą datę
+// w numerze raportu, nazwie pliku i PDF-ie (przegląd 2026-11-30, L1).
+export function localDateOf(value) {
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export function todayLocal() {
+  return localDateOf(new Date())
+}
+
 export function nowHHMM() {
   const d = new Date()
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`

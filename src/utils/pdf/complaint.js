@@ -39,7 +39,12 @@ function buildPdf(ctx, report, photos) {
   const evidence = evidenceDescriptors(report.media)
   if (evidence.length === 0) {
     drawSectionHeader(ctx, 'Dokumentacja zdjęciowa')
-    drawEmpty(ctx, 'Brak zdjęć — dołącz zdjęcie wady.')
+    // Zdjęcia były, ale nie ma ich na tym urządzeniu (P3) — nie pisz klientowi,
+    // że trzeba je dołączyć; komunikat w aplikacji ostrzega osobno.
+    const added = (report.media || []).filter((m) => m.kind === 'image').length
+    drawEmpty(ctx, added > 0
+      ? `Zdjęcia wady (${added}) są niedostępne w tej kopii raportu.`
+      : 'Brak zdjęć — dołącz zdjęcie wady.')
   } else {
     drawSectionHeader(ctx, 'Dokumentacja zdjęciowa', 60)
     drawEvidencePhotos(ctx, evidence)

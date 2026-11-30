@@ -645,6 +645,11 @@ const idb = (page, op, args) => page.evaluate(([op, args]) => new Promise((resol
       const r = db.transaction(args.store).objectStore(args.store).getAllKeys()
       r.onsuccess = () => { db.close(); resolve(r.result) }
       r.onerror = () => reject(r.error)
+    } else if (op === 'clear') {
+      const tx = db.transaction(args.store, 'readwrite')
+      tx.objectStore(args.store).clear()
+      tx.oncomplete = () => { db.close(); resolve(true) }
+      tx.onerror = () => reject(tx.error)
     } else if (op === 'size') {
       const r = db.transaction(args.store).objectStore(args.store).get(args.key)
       r.onsuccess = () => { db.close(); resolve(r.result ? (r.result.size ?? r.result.length) : -1) }
@@ -896,4 +901,123 @@ test('W2: usuwanie zbiorcze nie rusza zaznaczonych raportów ukrytych filtrem (v
   await page.getByRole('button', { name: /🗑 Usuń/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Usuń (1)' }).click()
   await expect.poll(async () => (await allReports(page)).map((r) => r.id)).toEqual(['r_w2b'])
+})
+
+// ============================ Partia 2 (v1.10): PDF i data ============================
+
+// Zapis PDF z ominięciem ewentualnego modala walidacji („Pobierz mimo to").
+const savePdf = async (page) => {
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Zapisz PDF/ }).click()
+  const force = page.getByRole('button', { name: 'Pobierz mimo to' })
+  await Promise.race([dl, force.click({ timeout: 120_000 }).catch(() => {})])
+  return dl
+}
+const pdfText = async (download) => {
+  const parser = new PDFParse({ data: new Uint8Array(await fs.readFile(await download.path())) })
+  const { text } = await parser.getText()
+  await parser.destroy()
+  return text
+}
+
+test.describe('L1: data lokalna, nie UTC', () => {
+  test.use({ timezoneId: 'Europe/Warsaw' })
+  test('L1: raport założony o 00:30 dostaje dzisiejszą datę, nie wczorajszą (v1.10)', async ({ page }) => {
+    // 00:30 czasu polskiego 1 grudnia = 23:30 UTC 30 listopada.
+    await page.clock.install({ time: new Date('2026-11-30T23:30:00Z') })
+    await page.goto('/#/service')
+    await page.locator('input.field-input').first().fill('99-555')
+    await expect.poll(async () => (await allReports(page)).length, { timeout: 10_000 }).toBe(1)
+    const [r] = await allReports(page)
+    expect(r.header.date).toBe('2026-12-01')
+    expect(r.header.reportNumber).toContain('2026-12-01')
+  })
+})
+
+test('P1: PDF dekoduje oryginały zdjęć po kolei, nie wszystkie naraz (v1.10)', async ({ page }) => {
+  // Licznik żywych object URL-i obrazów = ile oryginałów dekoduje się naraz.
+  await page.addInitScript(() => {
+    const live = new Set()
+    window.__decode = { max: 0 }
+    const create = URL.createObjectURL.bind(URL)
+    const revoke = URL.revokeObjectURL.bind(URL)
+    URL.createObjectURL = (obj) => {
+      const u = create(obj)
+      if (obj && typeof obj.type === 'string' && obj.type.startsWith('image/')) {
+        live.add(u)
+        window.__decode.max = Math.max(window.__decode.max, live.size)
+      }
+      return u
+    }
+    URL.revokeObjectURL = (u) => { live.delete(u); revoke(u) }
+  })
+  await seedReports(page, [serviceReport('r_p1')])
+  const jpg = (c) => sharp({ create: { width: 1600, height: 1200, channels: 3, background: c } }).jpeg().toBuffer()
+  const files = await Promise.all([
+    { r: 200, g: 40, b: 40 }, { r: 40, g: 200, b: 40 }, { r: 40, g: 40, b: 200 }, { r: 200, g: 200, b: 40 },
+  ].map(async (c, i) => ({ name: `p${i}.jpg`, mimeType: 'image/jpeg', buffer: await jpg(c) })))
+
+  await page.goto('/#/service/r_p1')
+  await page.locator('input[type="file"][multiple]').first().setInputFiles(files)
+  await expect.poll(async () => (await readReport(page, 'r_p1')).actions[0].media.length, { timeout: 60_000 }).toBe(4)
+  // Pusty cache 'medium' = pierwszy PDF, najgorszy przypadek dla pamięci.
+  await idb(page, 'clear', { store: 'medium' })
+  await page.evaluate(() => { window.__decode.max = 0 })
+
+  const text = await pdfText(await savePdf(page))
+  expect(text).toMatch(/Zdjęcie 4/)
+  expect(await page.evaluate(() => window.__decode.max)).toBe(1)
+})
+
+test('P2: zły plik w partii nie gubi pozostałych zdjęć (v1.10)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_p2')])
+  const ok = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 60, g: 160, b: 60 } } }).jpeg().toBuffer()
+  await page.goto('/#/service/r_p2')
+  await page.locator('input[type="file"][multiple]').first().setInputFiles([
+    { name: 'dobre1.jpg', mimeType: 'image/jpeg', buffer: ok },
+    { name: 'zepsute.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('to nie jest obraz') },
+    { name: 'dobre2.jpg', mimeType: 'image/jpeg', buffer: ok },
+  ])
+  await expect(page.getByText(/Nie udało się dodać \(1\): zepsute\.jpg/)).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => (await readReport(page, 'r_p2')).actions[0].media.map((m) => m.filename))
+    .toEqual(['dobre1.jpg', 'dobre2.jpg'])
+  const media = (await readReport(page, 'r_p2')).actions[0].media
+  // Nieudany plik nie zostawia sieroty w magazynie oryginałów.
+  const originals = await idb(page, 'keys', { store: 'originals' })
+  expect(originals.sort()).toEqual(media.map((m) => m.originalId).sort())
+})
+
+test('P3+P4: brakujące zdjęcie ostrzega, znaki spoza fontu nie dają krzaków (v1.10)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_p34', {
+    actions: [{
+      id: 'a1',
+      description: 'Wymiana pasa ✓ OK 👍 → dalej',
+      media: [{ id: 'm1', kind: 'image', photoId: 'brak_p', originalId: 'brak_o', filename: 'x.jpg', description: '' }],
+    }],
+  })])
+  await page.goto('/#/service/r_p34')
+  const text = await pdfText(await savePdf(page))
+  // P4: emoji usunięte, strzałka i ptaszek zamienione na ASCII.
+  expect(text).toContain('Wymiana pasa OK OK -> dalej')
+  expect(text).not.toMatch(/[👍→✓]/u)
+  // P3: zdjęcie, którego nie ma na urządzeniu, nie znika po cichu.
+  await expect(page.getByText(/1 zdjęcia nie ma na tym urządzeniu/)).toBeVisible()
+})
+
+test('W6: przejście apki w tło zapisuje oczekującą zmianę od razu (v1.10)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_w6')])
+  await page.goto('/#/service/r_w6')
+  await expect(page.locator('input.field-input').first()).toBeVisible()
+  // Wpis i schowanie apki w ~50 ms — przed końcem debounce (300 ms). Bez
+  // zapisu przy visibilitychange ta zmiana by przepadła (iOS zabija PWA w tle).
+  const saved = await page.evaluate(async () => {
+    const el = document.querySelector('input.field-input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '77-777')
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 50))
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    return JSON.parse(localStorage.getItem('suresolutions.report.v2:r_w6')).header.projectNumber
+  })
+  expect(saved).toBe('77-777')
 })
