@@ -5,10 +5,8 @@ Postęp: 1/3 partie napraw z przeglądu (PRZEGLAD-2026-11-30.md, „Proponowana 
 ## Stan (2026-11-30, partia 1)
 - Produkcja = GitHub `main` = v1.8. Lokalnie v1.9 na gałęzi `fix/partia-1-utrata-danych`
   (od `docs/przeglad-slabych-punktow`), niewypchnięta, bez merge — czeka na zgodę człowieka.
-- Zrobione K1–K5, W1, W2; każda naprawa ma test E2E (8 nowych). Build OK, E2E 20/20.
-- Na tej maszynie brak przeglądarek Playwrighta: E2E uruchomione na zainstalowanym Chrome
-  (`channel: 'chrome'`, konfiguracja tymczasowa poza repo). `npm run test:e2e` w czystej postaci
-  wymaga `npx playwright install chromium` (pobranie — za zgodą człowieka).
+- Zrobione K1–K5, W1, W2; każda naprawa ma test E2E (8 nowych). Build OK, `npm run test:e2e` 20/20
+  (Chromium Playwrighta pobrany za zgodą człowieka 2026-11-30).
 - Otwarte: audyt diffu przez Codexa nie wykonany; testy nie sprawdzone na kodzie v1.8 (czy padają).
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/` — nie ruszane.
 
