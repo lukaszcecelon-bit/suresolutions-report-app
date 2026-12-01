@@ -16,7 +16,10 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Przypięte (2026-12-01): ubuntu-latest przeszło na 26.04, a Playwright 1.60
+    # nie ma tam Chromium („does not support chromium on ubuntu26.04-x64") —
+    # deploy v1.13 padł na `playwright install`. Odpiąć po aktualizacji Playwrighta.
+    runs-on: ubuntu-24.04
     # Bez limitu zawieszony krok blokuje publikację godzinami: 2026-08-19
     # `playwright install` stał 3,5 h bez postępu i deploy v1.0 nie wyszedł,
     # a nikt tego nie widział. Lepiej szybka porażka niż cicha cisza.
@@ -32,7 +35,7 @@ jobs:
       # Smoke test E2E przeciwko zbudowanej apce (vite preview) — łapie
       # regresje storage/routingu/generowania PDF PRZED publikacją.
       # BEZ `--with-deps`: ten wariant odpala apt-get i to on się zawieszał.
-      # Obraz ubuntu-latest ma biblioteki systemowe Chromium na pokładzie, więc
+      # Obraz ubuntu-24.04 ma biblioteki systemowe Chromium na pokładzie, więc
       # pobieramy samą przeglądarkę. Gdyby zaczęło brakować bibliotek, test
       # padnie od razu z jasnym błędem — wtedy wraca `--with-deps`.
       - run: npx playwright install chromium
