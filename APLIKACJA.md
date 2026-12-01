@@ -146,6 +146,12 @@ przepadła po cichu:
   zapis raportu padł (`hasUnsavedReports()`, Z2) albo trwa import
   (`withMediaWriteLock`, Z3); przeładowanie (aktualizacja, „Wymuś
   odświeżenie") po nieudanym zapisie pyta, zamiast kasować zmiany z RAM (Z4).
+- **v1.12 (import):** `readPackage` sprawdza każdy raport (id, znany typ,
+  schemat nie nowszy niż aplikacja, poprawny JSON) i migruje stary schemat,
+  zanim cokolwiek trafi do bazy (W3, W5); `saveReport` też migruje przed
+  stemplem wersji. Import zachowuje `updatedAt` źródła, a przy równych czasach
+  domyślna akcja konfliktu to „Pomiń" (W4). Pierwszy nieudany zapis zatrzymuje
+  import (W5).
 
 ### Ustawienia — `localStorage` `suresolutions.settings.v1`
 - `sharepointSubfolder` (domyślnie `08. Notesy`), e-mail zakupowca
@@ -785,7 +791,19 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.8.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.12.** Skrót ostatnich zmian:
+- **v1.12** — import i reguły (przegląd 2026-11-30, partia 3): walidacja
+  i migracja przy imporcie, zachowany czas edycji (W3–W5, §4); **braki
+  krytyczne blokują PDF dla klienta, mail i „Oznacz ukończony"** (numer raportu,
+  data, w serwisie godziny i odbiór prac, w uruchomieniu poprawny przedział
+  sesji; reszta braków nadal „Pobierz mimo to", L4); licznik w numerze raportu
+  `-2`, `-3` przy tym samym typie, projekcie i dniu (L5); uruchomienie: pole
+  „następnego dnia (zmiana nocna)", korekty godzin i daty je zachowują (L2);
+  serwis: ostrzeżenie przy wizycie > 14 h (L3), km z przecinkiem, pole bez
+  minusa (L8); wyszukiwarka „ł"→„l" (L6); „Wyślij mailem" udostępnia PDF jako
+  załącznik, a bez tego wymaga potwierdzenia ręcznego załączenia (L7).
+- **v1.9–v1.11** — naprawy utraty danych, PDF i data lokalna oraz poprawki
+  z audytu (opis w §4 „Ochrona przed utratą danych").
 - **v1.8** — **nazwa odróżnia plik roboczy od dokumentu dla klienta**: „Przenieś
   na inne urządzenie" daje plik z sufiksem `-ED` (+ znacznik
   w `keywords` PDF-a). Do v1.7 plik z danymi i czysty dokument nazywały się

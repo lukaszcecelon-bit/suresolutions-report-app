@@ -16,8 +16,8 @@ import {
 } from '../../utils/suggestions.js'
 import { getById, newId } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
-import { nowHHMM, durationBetweenLabel, todayLocal } from '../../utils/time.js'
-import { travelKmLabel } from '../../utils/reportFields.js'
+import { nowHHMM, durationBetweenLabel, todayLocal, minutesBetween, VISIT_SANITY_MINUTES } from '../../utils/time.js'
+import { travelKmLabel, travelKmInvalid } from '../../utils/reportFields.js'
 import { getDefaultAuthor, getDefaultRole, ROLE_OPTIONS } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
 import { buildServicePackage, buildServicePdf } from '../../utils/pdfGenerator.js'
@@ -105,7 +105,7 @@ export default function ServiceReport({ navigate, reportId }) {
   const updateHeader = (h) => {
     setReport((r) => ({
       ...r,
-      header: { ...h, reportNumber: computeReportNumber('RPT', h.projectNumber, h.date, h.reportNumber) },
+      header: { ...h, reportNumber: computeReportNumber('RPT', h.projectNumber, h.date, h.reportNumber, r.id) },
     }))
   }
   const updateVisit = (k, v) => setReport((r) => ({ ...r, visit: { ...r.visit, [k]: v } }))
@@ -144,6 +144,9 @@ export default function ServiceReport({ navigate, reportId }) {
   }
 
   const totalTime = durationBetweenLabel(report.visit.arrival, report.visit.departure)
+  // L3 (v1.12): odjazd przed przyjazdem liczy się jako wizyta przez północ —
+  // przy zamienionych godzinach (16:00 → 08:00) wychodziło „16 h" bez słowa.
+  const longVisit = (minutesBetween(report.visit.arrival, report.visit.departure) || 0) > VISIT_SANITY_MINUTES
   const kmLabel = travelKmLabel(report)
 
   return (
@@ -225,12 +228,15 @@ export default function ServiceReport({ navigate, reportId }) {
               chipy z historii — dystans do danego klienta jest stały. */}
           <div className="min-w-0">
             <label className="field-label" htmlFor="visit-travel-km">Kilometry dojazdu (w obie strony)</label>
-            <SuggestInput id="visit-travel-km" type="number" inputMode="numeric" min="0" step="1"
+            {/* L8 (v1.12): pole tekstowe z klawiaturą liczbową — type="number"
+                gubił „12,5" z polskiej klawiatury (wartość pusta), a minus
+                przechodził. Wpisywać da się tylko cyfry i separator dziesiętny. */}
+            <SuggestInput id="visit-travel-km" type="text" inputMode="decimal"
               className="field-input"
               placeholder="np. 128"
               suggestions={kmSug}
               value={report.visit.travelKm ?? ''}
-              onChange={(e) => updateVisit('travelKm', e.target.value)} />
+              onChange={(e) => updateVisit('travelKm', e.target.value.replace(/[^\d.,]/g, ''))} />
           </div>
         </div>
         {(totalTime || kmLabel) && (
@@ -242,7 +248,17 @@ export default function ServiceReport({ navigate, reportId }) {
             {kmLabel && (
               <>Dojazd: <strong className="text-sure-dark dark:text-gray-100">{kmLabel}</strong></>
             )}
+            {longVisit && (
+              <span className="block mt-1 text-amber-600 dark:text-amber-400">
+                Wizyta dłuższa niż 14 h — sprawdź, czy przyjazd i odjazd nie są zamienione.
+              </span>
+            )}
           </div>
+        )}
+        {travelKmInvalid(report) && (
+          <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
+            Kilometry dojazdu: „{report.visit.travelKm}” to nie jest liczba — nie trafią do PDF-a.
+          </p>
         )}
       </div>
 

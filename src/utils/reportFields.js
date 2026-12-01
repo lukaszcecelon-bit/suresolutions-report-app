@@ -84,11 +84,20 @@ export function isBlankReport(r) {
 // strony, bo to ta liczba idzie do rozliczenia. Jedna reguła odczytu i
 // formatowania dla formularza, PDF i eksportu, żeby „128 km" nie rozjechało się
 // między miejscami. Zwraca null przy braku danych (0 km to inna informacja).
-export function travelKm(r) {
-  const v = r?.visit?.travelKm
+// L8 (v1.12): przecinek z polskiej klawiatury („12,5") to liczba, nie brak
+// danych. Wartość niepoprawna (ujemna, tekst) dalej daje null — ale walidacja
+// raportu (travelKmInvalid) zgłasza ją, zamiast żeby km po cichu znikały z PDF-a.
+function parseKm(v) {
   if (v === '' || v === null || v === undefined) return null
-  const n = Number(v)
+  const n = Number(String(v).trim().replace(',', '.'))
   return Number.isFinite(n) && n >= 0 ? n : null
+}
+export function travelKm(r) {
+  return parseKm(r?.visit?.travelKm)
+}
+export function travelKmInvalid(r) {
+  const v = r?.visit?.travelKm
+  return v !== '' && v !== null && v !== undefined && String(v).trim() !== '' && parseKm(v) === null
 }
 
 export function travelKmLabel(r) {

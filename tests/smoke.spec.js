@@ -31,6 +31,16 @@ test('raport serwisowy: PDF z natywnym, kopiowalnym tekstem + polskie znaki', as
   await page.locator('input.field-input').first().fill('99-998')
   await page.waitForTimeout(800) // autosave (debounce 300 ms)
 
+  // L4 (v1.12): bez godzin i odbioru prac PDF dla klienta jest zablokowany.
+  await page.getByRole('button', { name: /Zapisz PDF/ }).click()
+  await expect(page.getByText('Nie można wysłać raportu')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pobierz mimo to' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Zamknij' }).click()
+  await page.locator('input[type="time"]').nth(0).fill('08:00')
+  await page.locator('input[type="time"]').nth(1).fill('12:00')
+  await page.getByPlaceholder(/osoby odbierającej/).fill('Jan Odbiorca')
+  await page.waitForTimeout(800)
+
   // Generowanie: raport niekompletny → modal walidacji → realny download.
   // „Pobierz PDF" daje sam plik PDF (od v0.33 osobno od paczki ZIP).
   const downloadPromise = page.waitForEvent('download', { timeout: 120_000 })
@@ -1160,4 +1170,176 @@ test('Z4: przeładowanie po nieudanym zapisie pyta, zamiast kasować zmiany (v1.
   await expect.poll(() => asked).toContain('NIE udało się zapisać')
   await page.waitForTimeout(500)
   await expect(field).toHaveValue('99-404')
+})
+
+// =====================================================================
+// Partia 3 (v1.12): import i reguły — W3–W5, L2–L8
+// =====================================================================
+
+// Paczka .suresync zbudowana w teście (bez mediów) — format jak w syncPackage.js.
+const makePackage = async (content, bundleType = 'all-reports') => {
+  const { default: JSZip } = await import('jszip')
+  const zip = new JSZip()
+  zip.file('manifest.json', JSON.stringify({ format: 'suresync-v1', bundleType, mediaProfile: 'full', exportedAt: '2026-11-30T10:00:00.000Z' }))
+  zip.file(bundleType === 'single-report' ? 'report.json' : 'reports.json', typeof content === 'string' ? content : JSON.stringify(content))
+  return { name: 'test.suresync', mimeType: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) }
+}
+
+const importFile = async (page, file) => {
+  await page.goto('/#/reports')
+  await page.locator('input[type="file"]').first().setInputFiles(file)
+}
+
+test('W3: import starego backupu migruje pola, nie tylko stempluje wersję (v1.12)', async ({ page }) => {
+  const old = serviceReport('r_w3', {
+    schemaVersion: 1,
+    observations: 'Luz na łożysku',
+    recommendations: 'Wymienić pasek',
+    visit: { arrival: '08:00', departure: '12:00', client: 'Klient Łódź', location: 'Hala 2' },
+    header: { reportNumber: 'RPT-w3', projectNumber: '99-300', projectName: 'Stary', machineName: 'Prasa', date: '2026-01-10', author: 'Jan' },
+  })
+  await importFile(page, await makePackage([old]))
+  await page.getByRole('button', { name: 'Importuj' }).click({ timeout: 30_000 })
+  await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+  const saved = await readReport(page, 'r_w3')
+  expect(saved.schemaVersion).toBe(4)
+  expect(Array.isArray(saved.observations)).toBe(true)
+  expect(saved.observations[0].text).toBe('Luz na łożysku')
+  expect(saved.recommendations[0].text).toBe('Wymienić pasek')
+  expect(saved.header.client).toBe('Klient Łódź')
+  expect(saved.header.location).toBe('Hala 2')
+  expect(saved.visit.client).toBeUndefined()
+})
+
+test('W4: import zachowuje czas edycji; ponowny import tego samego pliku nie robi kopii (v1.12)', async ({ page }) => {
+  const r = serviceReport('r_w4', { updatedAt: '2026-11-02T09:15:00.000Z' })
+  const file = await makePackage([r])
+  for (let i = 0; i < 2; i++) {
+    await importFile(page, file)
+    await page.getByRole('button', { name: 'Importuj' }).click({ timeout: 30_000 })
+    await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'OK' }).click()
+  }
+  const all = await allReports(page)
+  expect(all).toHaveLength(1)
+  expect(all[0].updatedAt).toBe('2026-11-02T09:15:00.000Z')
+  expect(all[0].header.reportNumber).not.toContain('(kopia)')
+})
+
+test('W5: uszkodzona albo niepoprawna paczka daje czytelny błąd i nie zapisuje nic (v1.12)', async ({ page }) => {
+  const expectError = async (file, text) => {
+    await importFile(page, file)
+    await expect(page.getByText(text)).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(/Unexpected token|is not valid JSON/)).toHaveCount(0)
+    expect(await allReports(page)).toHaveLength(0)
+  }
+  await expectError(await makePackage('[{"id":"r_w5", "type": "serv'), /nie jest prawidłowym JSON-em/)
+  // Drugi raport bez id — pierwszy, poprawny, też nie trafia do bazy.
+  await expectError(await makePackage([serviceReport('r_w5a'), { type: 'service' }]), /nie ma identyfikatora/)
+  await expectError(await makePackage([serviceReport('r_w5b', { type: 'nieznany' })]), /nieznany typ raportu/)
+  await expectError(await makePackage([serviceReport('r_w5c', { schemaVersion: 99 })]), /nowszej wersji aplikacji/)
+})
+
+test('L4: „Oznacz ukończony" i mail blokują braki krytyczne, bez „mimo to" (v1.12)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_l4', { receivedBy: '', visit: { arrival: '08:00', departure: '' } })])
+  await page.goto('/#/service/r_l4')
+  await page.getByRole('button', { name: /Oznacz ukończony/ }).click()
+  await expect(page.getByText('Nie można ukończyć raportu')).toBeVisible()
+  await expect(page.getByText(/Godzina odjazdu/).last()).toBeVisible()
+  await expect(page.getByText(/Odbiór prac — kto odebrał/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /mimo to/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Zamknij' }).click()
+  await page.getByRole('button', { name: /Wyślij mailem/ }).click()
+  await expect(page.getByText('Nie można wysłać raportu')).toBeVisible()
+  await page.getByRole('button', { name: 'Zamknij' }).click()
+  expect((await readReport(page, 'r_l4')).status).toBe('draft')
+})
+
+test('L5: drugi raport tego samego typu, projektu i dnia dostaje licznik w numerze (v1.12)', async ({ page }) => {
+  const d = new Date()
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  await seedReports(page, [serviceReport('r_l5', {
+    header: { reportNumber: `RPT-99-500-${today}`, projectNumber: '99-500', projectName: 'P', machineName: 'M', date: today, author: 'Jan', client: 'K', location: 'H' },
+  })])
+  await page.goto('/#/service')
+  await page.locator('input.field-input').first().fill('99-500')
+  await expect.poll(async () => (await allReports(page)).find((r) => r.id !== 'r_l5')?.header?.reportNumber)
+    .toBe(`RPT-99-500-${today}-2`)
+  // Pierwszy raport po otwarciu zachowuje swój numer (sam ze sobą nie koliduje).
+  expect((await readReport(page, 'r_l5')).header.reportNumber).toBe(`RPT-99-500-${today}`)
+})
+
+test('L6: wyszukiwarka znajduje „Łódź" po wpisaniu „lodz" (v1.12)', async ({ page }) => {
+  await seedReports(page, [
+    serviceReport('r_l6', { header: { reportNumber: 'RPT-l6', projectNumber: '99-600', projectName: 'Linia', machineName: 'M', date: '2026-11-30', author: 'Łukasz', client: 'Zakład Łódź', location: 'Hala' } }),
+    serviceReport('r_l6b', { header: { reportNumber: 'RPT-inny', projectNumber: '99-601', projectName: 'Inna', machineName: 'M', date: '2026-11-30', author: 'Jan', client: 'Kraków', location: 'Hala' } }),
+  ])
+  await page.goto('/#/reports')
+  for (const q of ['lodz', 'lukasz']) {
+    await page.getByPlaceholder(/Szukaj/).fill(q)
+    await expect(page.getByText('RPT-inny')).toHaveCount(0)
+    await expect(page.getByText('RPT-l6').first()).toBeVisible()
+  }
+})
+
+test('L7: „Wyślij mailem" bez udostępniania plików wymaga potwierdzenia załącznika (v1.12)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_l7')])
+  await page.goto('/#/service/r_l7')
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Wyślij mailem/ }).click()
+  const force = page.getByRole('button', { name: 'Pobierz mimo to' })
+  if (await force.isVisible({ timeout: 2000 }).catch(() => false)) await force.click()
+  await dl
+  await expect(page.getByText('Załącz PDF ręcznie')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/NIE dołączy go sama/)).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Anuluj' }).click()
+})
+
+test('L3+L8: zamienione godziny ostrzegają, km z przecinkiem trafiają do raportu (v1.12)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_l38', { visit: { arrival: '16:00', departure: '08:00', travelKm: '' } })])
+  await page.goto('/#/service/r_l38')
+  await expect(page.getByText(/Wizyta dłuższa niż 14 h/)).toBeVisible()
+  const km = page.locator('#visit-travel-km')
+  await km.fill('12,5')
+  await expect(page.getByText('12,5 km').first()).toBeVisible()
+  await km.fill('-40')
+  await expect(km).toHaveValue('40')
+  await expect.poll(async () => (await readReport(page, 'r_l38')).visit.travelKm).toBe('40')
+  // Ostrzeżenie trafia też do pytania przed pobraniem PDF-a.
+  await page.getByRole('button', { name: /Zapisz PDF/ }).click()
+  await expect(page.getByRole('dialog').getByText(/Czas wizyty 16 h 0 min — czy przyjazd/)).toBeVisible()
+})
+
+test('L2: uruchomienie przez północ — korekta godziny i daty zachowuje koniec następnego dnia (v1.12)', async ({ page }) => {
+  const night = {
+    id: 'r_l2', type: 'commissioning', status: 'draft', schemaVersion: 4,
+    createdAt: '2026-11-20T20:00:00.000Z', updatedAt: '2026-11-20T20:00:00.000Z',
+    header: { reportNumber: 'URU-25-300-2026-11-20', projectNumber: '25-300', projectName: 'Linia', machineName: 'Prasa', date: '2026-11-20', author: 'Jan' },
+    phase: 'finished', manual: true,
+    sessionStartAt: new Date('2026-11-20T22:00:00').toISOString(),
+    sessionEndAt: new Date('2026-11-21T02:00:00').toISOString(),
+    activeStop: null, stops: [], observations: [], conclusions: [], generalMedia: [],
+  }
+  await seedReports(page, [night])
+  await page.goto('/#/commissioning/r_l2')
+  const nextDay = page.getByRole('checkbox', { name: /następnego dnia/ })
+  await expect(nextDay).toBeChecked()
+  await expect(page.getByText('04:00:00').first()).toBeVisible()
+
+  const localDate = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  const endDay = async () => page.evaluate(() => JSON.parse(localStorage.getItem('suresolutions.report.v2:r_l2')).sessionEndAt)
+
+  // Korekta godziny końca — koniec zostaje w następnym dniu (v1.11: „0 h").
+  await page.locator('#sess-end').fill('03:30')
+  await expect.poll(async () => localDate(await endDay())).toBe('2026-11-21')
+  await expect(page.getByText('05:30:00').first()).toBeVisible()
+
+  // Zmiana daty przenosi zmianę nocną w całości.
+  await page.locator('#sess-date').fill('2026-11-24')
+  await expect.poll(async () => localDate(await endDay())).toBe('2026-11-25')
+  await expect(page.getByText('05:30:00').first()).toBeVisible()
+
+  // Odznaczenie → koniec w dniu startu, czyli przed startem: ostrzeżenie.
+  await nextDay.uncheck()
+  await expect(page.getByText(/zaznacz „następnego dnia"/)).toBeVisible()
 })

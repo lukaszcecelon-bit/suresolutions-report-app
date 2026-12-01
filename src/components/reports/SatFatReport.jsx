@@ -127,7 +127,7 @@ export default function SatFatReport({ navigate, reportId }) {
   // Pusty numer projektu → zachowaj ręczny numer starszych raportów.
   const updateHeader = (h) => setReport((r) => ({
     ...r,
-    header: { ...h, reportNumber: computeReportNumber(satfatPrefix(r.testType), h.projectNumber, h.date, h.reportNumber) },
+    header: { ...h, reportNumber: computeReportNumber(satfatPrefix(r.testType), h.projectNumber, h.date, h.reportNumber, r.id) },
   }))
   const updateInfo = (k, v) => setReport((r) => ({ ...r, info: { ...r.info, [k]: v } }))
   // Klient/lokalizacja są w header (v0.52) — przez updateHeader, żeby numer
@@ -245,7 +245,7 @@ export default function SatFatReport({ navigate, reportId }) {
           onChange={(k) => setReport((r) => ({
             ...r,
             testType: k,
-            header: { ...r.header, reportNumber: computeReportNumber(satfatPrefix(k), r.header.projectNumber, r.header.date, r.header.reportNumber) },
+            header: { ...r.header, reportNumber: computeReportNumber(satfatPrefix(k), r.header.projectNumber, r.header.date, r.header.reportNumber, r.id) },
           }))}
         />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">

@@ -34,6 +34,10 @@ export function minutesBetween(from, to) {
   return mins
 }
 
+// Próg sensowności czasu wizyty serwisowej (L3, v1.12): powyżej 14 h formularz
+// i walidacja ostrzegają — to zwykle zamienione godziny przyjazdu i odjazdu.
+export const VISIT_SANITY_MINUTES = 14 * 60
+
 // „2 h 15 min" / „45 min". Zero i brak danych → null, żeby UI nie pokazywało
 // mylącego „0 min" dla nieuzupełnionych godzin.
 export function durationLabel(mins) {

@@ -54,7 +54,12 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     toast.info('Edycja odblokowana — raport pozostaje oznaczony jako ukończony')
   }
 
+  // L4 (v1.12): „Ukończ" przechodzi przez tę samą bramkę co PDF dla klienta —
+  // braki krytyczne blokują, pozostałe braki pytają „Oznacz mimo to".
   const finishReport = async () => {
+    if (!(await ensureValidOrConfirm(report, confirm, {
+      action: 'oznaczyć raport jako ukończony', proceedLabel: 'Oznacz mimo to', blockedTitle: 'Nie można ukończyć raportu',
+    }))) return
     if (!(await confirm('Oznaczyć raport jako ukończony? Zostanie zablokowany do edycji (możesz odblokować), a pobieranie paczki będzie nadal możliwe.', {
       confirmLabel: 'Oznacz', title: 'Zakończenie raportu',
     }))) return
@@ -147,8 +152,21 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     setDownloading(true)
     try {
       const { blob, filename, missingPhotos } = await builder(report)
-      downloadBlob(blob, filename)
       warnMissing(missingPhotos)
+      // L7 (v1.12): gdzie system umie udostępnić plik (Windows/macOS w Chrome
+      // i Edge), PDF idzie do poczty JAKO ZAŁĄCZNIK. mailto: załączać nie umie —
+      // wtedy plik ląduje w Pobranych i trzeba świadomie potwierdzić, że wiadomo,
+      // skąd go dołączyć; wcześniej łatwo było wysłać klientowi pustego maila.
+      if (canShareFiles()) {
+        if (await shareFileOrDownload(blob, filename, 'application/pdf')) toast.success('Udostępniono')
+        return
+      }
+      downloadBlob(blob, filename)
+      setDownloading(false)   // nakładka „Generowanie…" przykrywałaby pytanie
+      if (!(await confirm(
+        `PDF zapisano w folderze Pobrane jako „${filename}”.\n\nPoczta NIE dołączy go sama — po otwarciu wiadomości przeciągnij ten plik do maila.`,
+        { title: 'Załącz PDF ręcznie', confirmLabel: 'Otwórz pocztę', cancelLabel: 'Anuluj' },
+      ))) return
       const num = report.header?.reportNumber || 'raport'
       const subject = `Raport ${num}`
       const body = `Dzień dobry,\n\nw załączeniu raport ${num}.\n\n(Załącz pobrany plik „${filename}" z folderu Pobrane.)\n\nPozdrawiam`
@@ -157,7 +175,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
       document.body.appendChild(a)
       a.click()
       a.remove()
-      toast.success('Poczta otwarta — załącz pobrany PDF z folderu Pobrane')
+      toast.success(`Poczta otwarta — przeciągnij „${filename}” z folderu Pobrane`)
     } catch (e) {
       toast.error('Błąd: ' + (e.message || e))
     } finally {

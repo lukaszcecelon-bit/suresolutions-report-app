@@ -22,7 +22,8 @@ import {
   replaceImage, replaceOriginal, replaceVideo,
 } from './imageStore.js'
 import { downsampleBlobToDataUrl, dataUrlToBlob } from './imageScale.js'
-import { collectMediaIds, loadAll, saveReport, newId, withMediaWriteLock } from './storage.js'
+import { collectMediaIds, loadAll, saveReport, newId, withMediaWriteLock, migrateReport, SCHEMA_VERSION } from './storage.js'
+import { TYPE_LABELS } from './reportMeta.js'
 import { isPdfFile, extractPackageFromPdf } from './pdfAttachment.js'
 import { slugify } from './text.js'
 import { setLastBackupAt } from './settings.js'
@@ -229,6 +230,27 @@ export async function exportAllReportsPackage(reportsArg) {
 // Czyta paczkę z pliku i zwraca {zip, manifest, conflictingIds}.
 // conflictingIds — lista raportów o id które już istnieją lokalnie (do
 // pokazania UI conflict resolution).
+// Sprawdzenie raportu z paczki (W5, v1.12) + migracja schematu (W3).
+const KNOWN_TYPES = new Set(Object.keys(TYPE_LABELS))
+function validateIncoming(r, i) {
+  const where = `raport nr ${i + 1}`
+  if (!r || typeof r !== 'object' || Array.isArray(r)) {
+    throw new Error(`Paczka jest uszkodzona — ${where} nie jest raportem`)
+  }
+  if (typeof r.id !== 'string' || !r.id.trim()) {
+    throw new Error(`Paczka jest uszkodzona — ${where} nie ma identyfikatora`)
+  }
+  if (!KNOWN_TYPES.has(r.type)) {
+    throw new Error(`Paczka zawiera nieznany typ raportu („${r.type}”) — zaktualizuj aplikację albo poproś o nowy plik`)
+  }
+  if ((r.schemaVersion || 0) > SCHEMA_VERSION) {
+    throw new Error(
+      'Paczka pochodzi z nowszej wersji aplikacji. Zaktualizuj aplikację (przycisk „Sprawdź aktualizacje” w nagłówku) i zaimportuj ponownie.'
+    )
+  }
+  return migrateReport(r)
+}
+
 export async function readPackage(inputFile) {
   // PDF na wejściu (v1.4) — wyciągamy z niego zaszytą paczkę i dalej idzie już
   // zwykła ścieżka ZIP-a. Dzięki temu wystarczy PDF, który monter i tak wysyła:
@@ -267,21 +289,34 @@ export async function readPackage(inputFile) {
     throw new Error(`Nieobsługiwana wersja paczki: ${manifest.format} (apka obsługuje ${FORMAT})`)
   }
 
-  // Wyciągnij dane raportu(ów) do podglądu w dialogu
+  // Wyciągnij dane raportu(ów) do podglądu w dialogu.
+  // W5 (v1.12): czytelny błąd zamiast surowego „Unexpected token" i walidacja
+  // KAŻDEGO raportu, zanim cokolwiek trafi do bazy — import albo przechodzi
+  // w całości przez sprawdzenie, albo nie zapisuje nic.
+  const readJson = async (name) => {
+    const rf = zip.file(name)
+    if (!rf) throw new Error(`Paczka jest uszkodzona — brak ${name}`)
+    try {
+      return JSON.parse(await rf.async('string'))
+    } catch {
+      throw new Error(`Paczka jest uszkodzona — ${name} nie jest prawidłowym JSON-em. Poproś o nowy plik.`)
+    }
+  }
   let payload = null
   if (manifest.bundleType === 'single-report') {
-    const rf = zip.file('report.json')
-    if (!rf) throw new Error('Paczka deklaruje single-report ale brak report.json')
-    const report = JSON.parse(await rf.async('string'))
-    payload = { mode: 'single', report }
+    payload = { mode: 'single', report: await readJson('report.json') }
   } else if (manifest.bundleType === 'all-reports') {
-    const rf = zip.file('reports.json')
-    if (!rf) throw new Error('Paczka deklaruje all-reports ale brak reports.json')
-    const reports = JSON.parse(await rf.async('string'))
+    const reports = await readJson('reports.json')
+    if (!Array.isArray(reports)) throw new Error('Paczka jest uszkodzona — reports.json nie jest listą raportów')
     payload = { mode: 'all', reports }
   } else {
     throw new Error(`Nieznany bundleType: ${manifest.bundleType}`)
   }
+  const checked = (payload.mode === 'single' ? [payload.report] : payload.reports).map(validateIncoming)
+  // W3: stary schemat migruje się przy wczytaniu — podgląd, konflikty i zapis
+  // widzą już aktualny układ pól.
+  if (payload.mode === 'single') payload.report = checked[0]
+  else payload.reports = checked
 
   // Wykryj konflikty
   const existing = loadAll()
@@ -464,16 +499,25 @@ async function importPackageUnlocked(zip, payload, resolutions, manifest) {
       toSave = remapMediaIds(r, maps)
     }
 
-    const res = saveReport(toSave)
+    // W4: „Nadpisz"/nowy zachowuje czas ostatniej edycji ze źródła — ponowny
+    // import tego samego pliku widzi wtedy „bez zmian", a nie „nowszy".
+    const res = saveReport(toSave, { keepUpdatedAt: action !== 'copy' })
     if (res.ok) imported.push(res.report)
-    else failed.push({ report: toSave, error: res.error })
+    else {
+      // W5: pierwszy nieudany zapis (zwykle brak miejsca) zatrzymuje import —
+      // kolejne raporty i ich media nie dokładają się do pełnej pamięci.
+      failed.push({ report: toSave, error: res.error })
+      break
+    }
   }
 
   // K4: nieudany zapis to błąd importu, nie „✓ Zaimportowano".
   if (failed.length > 0) {
+    const notSaved = incoming.length - imported.length - skipped.length
     const e = new Error(
-      `Nie zapisano ${failed.length} z ${failed.length + imported.length} raportów ` +
+      `Nie zapisano ${notSaved} z ${incoming.length - skipped.length} raportów ` +
       `(${failed[0].error?.message || 'błąd pamięci urządzenia'}). ` +
+      (imported.length ? `Zapisane wcześniej (${imported.length}) zostają. ` : '') +
       'Zwolnij miejsce (backup + usunięcie starych raportów) i zaimportuj ponownie.'
     )
     e.importResult = { imported, skipped, failed }

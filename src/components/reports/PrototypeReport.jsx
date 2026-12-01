@@ -104,7 +104,7 @@ export default function PrototypeReport({ navigate, reportId }) {
   // Pusty numer projektu → zachowaj ewentualny ręczny numer starszych raportów.
   const updateHeader = (h) => setReport((r) => ({
     ...r,
-    header: { ...h, reportNumber: computeReportNumber('PRT', h.projectNumber, h.date, h.reportNumber) },
+    header: { ...h, reportNumber: computeReportNumber('PRT', h.projectNumber, h.date, h.reportNumber, r.id) },
   }))
   const setInfo = (k, v) => setReport((r) => ({ ...r, info: { ...r.info, [k]: v } }))
   const setCondField = (k, v) => setReport((r) => ({ ...r, conditions: { ...r.conditions, [k]: v } }))

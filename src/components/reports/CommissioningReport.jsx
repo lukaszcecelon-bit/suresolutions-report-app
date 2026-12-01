@@ -40,6 +40,28 @@ function isoOnDate(dateISO, hhmm) {
   return d.toISOString()
 }
 
+// Zmiana nocna (L2, v1.12): znacznik leży w dniu z pola daty (przesunięcie 0)
+// albo w następnym (1). Przesunięcie zmienia się TYLKO jawnie — polem
+// „następnego dnia" — nigdy samo przy wpisywaniu godziny (stany pośrednie typu
+// „01:50" przy pisaniu „14:50" nie mogą przerzucić końca na kolejną dobę).
+function addDays(dateISO, n) {
+  const d = new Date(`${dateISO || todayISO()}T12:00:00`)
+  d.setDate(d.getDate() + n)
+  return localDateOf(d.toISOString())
+}
+function dayOffset(dateISO, iso) {
+  if (!iso || !dateISO) return 0
+  const a = new Date(`${dateISO}T12:00:00`)
+  const b = new Date(`${localDateOf(iso)}T12:00:00`)
+  return Math.round((b - a) / 86400000)
+}
+const clampOffset = (n) => (n >= 1 ? 1 : 0)
+// Znacznik przeniesiony na `dateISO` z zachowaniem przesunięcia 0/1 wobec `fromDate`.
+function moveKeepingOffset(iso, fromDate, dateISO) {
+  if (!iso) return iso
+  return isoOnDate(addDays(dateISO, clampOffset(dayOffset(fromDate, iso))), timeHHMM(iso))
+}
+
 // Dzień znacznika w czasie LOKALNYM (nie UTC) — do porównania z polem daty.
 function localDateOf(iso) {
   const d = new Date(iso)
@@ -122,17 +144,31 @@ export default function CommissioningReport({ navigate, reportId }) {
   // czasy pracy w rodzaju 31:25:00. Raport ręczny trwa jeden dzień, więc
   // sprowadzamy znaczniki na datę z nagłówka — bez ruszania sesji mierzonych na
   // żywo, gdzie przełom doby jest prawdziwy.
+  // L2 (v1.12): koniec w następnym dniu jest prawidłowy, gdy godzina końca
+  // wypada PRZED godziną startu (zmiana nocna). Błąd v1.0 dawał koniec dobę
+  // później przy godzinie późniejszej niż start (> 24 h) — tylko to naprawiamy.
+  const endOffsetOk = (start, end, date) => {
+    const off = dayOffset(date, end)
+    if (off === 0) return true
+    return off === 1 && !!start && timeHHMM(end) < timeHHMM(start)
+  }
   useEffect(() => {
     if (!report.manual) return
     const date = report.header?.date
     if (!date) return
-    const drifted = [report.sessionStartAt, report.sessionEndAt]
-      .some((iso) => iso && localDateOf(iso) !== date)
+    const drifted = (report.sessionStartAt && localDateOf(report.sessionStartAt) !== date)
+      || (report.sessionEndAt && !endOffsetOk(report.sessionStartAt, report.sessionEndAt, date))
     if (!drifted) return
     setReport((r) => ({
       ...r,
       sessionStartAt: r.sessionStartAt ? isoOnDate(date, timeHHMM(r.sessionStartAt)) : r.sessionStartAt,
-      sessionEndAt: r.sessionEndAt ? isoOnDate(date, timeHHMM(r.sessionEndAt)) : r.sessionEndAt,
+      // Zmiana nocna przeniesiona razem z datą (np. edycją daty w nagłówku):
+      // koniec był dzień po starcie i godzina końca < startu → zostaje +1.
+      sessionEndAt: r.sessionEndAt && !endOffsetOk(r.sessionStartAt, r.sessionEndAt, date)
+        ? isoOnDate(addDays(date, r.sessionStartAt
+            && dayOffset(localDateOf(r.sessionStartAt), r.sessionEndAt) === 1
+            && timeHHMM(r.sessionEndAt) < timeHHMM(r.sessionStartAt) ? 1 : 0), timeHHMM(r.sessionEndAt))
+        : r.sessionEndAt,
     }))
   }, [report.manual, report.header?.date, report.sessionStartAt, report.sessionEndAt])
 
@@ -152,7 +188,7 @@ export default function CommissioningReport({ navigate, reportId }) {
   // raportów (sprzed tej zmiany), by ich nie skasować.
   const updateHeader = (h) => setReport((r) => ({
     ...r,
-    header: { ...h, reportNumber: computeReportNumber('URU', h.projectNumber, h.date, h.reportNumber) },
+    header: { ...h, reportNumber: computeReportNumber('URU', h.projectNumber, h.date, h.reportNumber, r.id) },
   }))
 
   // ==== PHASE 1: START ====
@@ -244,11 +280,25 @@ export default function CommissioningReport({ navigate, reportId }) {
   // mijasz „01:50", które jest przed startem. Efekt: koniec lądował na kolejnym
   // dniu i czas pracy wychodził 31:25:00 zamiast 07:25:00 — bez widocznej daty
   // nie było tego jak zauważyć ani poprawić.
+  //
+  // Wyjątek (L2, v1.12): zmiana nocna. Koniec może leżeć w NASTĘPNYM dniu, ale
+  // tylko po jawnym zaznaczeniu „następnego dnia" (setEndNextDay). Korekta
+  // godziny zachowuje to przesunięcie — wcześniej każda korekta sprowadzała
+  // koniec na dzień startu i raport liczył się jako 0 h.
   const setSessionTime = (which, hhmm) => {
     if (!hhmm) return
     setReport((r) => {
-      const next = isoOnDate(r.header?.date, hhmm)
-      return which === 'start' ? { ...r, sessionStartAt: next } : { ...r, sessionEndAt: next }
+      const date = r.header?.date
+      if (which === 'start') return { ...r, sessionStartAt: isoOnDate(date, hhmm) }
+      const off = clampOffset(dayOffset(date, r.sessionEndAt))
+      return { ...r, sessionEndAt: isoOnDate(addDays(date, off), hhmm) }
+    })
+  }
+  const setEndNextDay = (nextDay) => {
+    setReport((r) => {
+      if (!r.sessionEndAt) return r
+      const date = r.header?.date
+      return { ...r, sessionEndAt: isoOnDate(addDays(date, nextDay ? 1 : 0), timeHHMM(r.sessionEndAt)) }
     })
   }
 
@@ -259,13 +309,16 @@ export default function CommissioningReport({ navigate, reportId }) {
   const setSessionDate = (dateISO) => {
     if (!dateISO) return
     setReport((r) => {
-      const move = (iso) => (iso ? isoOnDate(dateISO, timeHHMM(iso)) : iso)
+      // L2: wpisy po północy (koniec zmiany nocnej, zatrzymania o 01:00)
+      // zostają w dniu następnym względem nowej daty.
+      const from = r.header?.date
+      const move = (iso) => moveKeepingOffset(iso, from, dateISO)
       return {
         ...r,
         header: {
           ...r.header,
           date: dateISO,
-          reportNumber: computeReportNumber('URU', r.header?.projectNumber, dateISO, r.header?.reportNumber),
+          reportNumber: computeReportNumber('URU', r.header?.projectNumber, dateISO, r.header?.reportNumber, r.id),
         },
         sessionStartAt: move(r.sessionStartAt),
         sessionEndAt: move(r.sessionEndAt),
@@ -616,6 +669,13 @@ export default function CommissioningReport({ navigate, reportId }) {
                 <input id="sess-end" type="time" className="field-input"
                   value={report.sessionEndAt ? timeHHMM(report.sessionEndAt) : ''}
                   onChange={(e) => setSessionTime('end', e.target.value)} />
+                <label className="mt-1 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                  <input type="checkbox" className="h-4 w-4"
+                    disabled={!report.sessionEndAt}
+                    checked={!!report.sessionEndAt && dayOffset(report.header?.date, report.sessionEndAt) >= 1}
+                    onChange={(e) => setEndNextDay(e.target.checked)} />
+                  następnego dnia (zmiana nocna)
+                </label>
               </div>
             </div>
             <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
@@ -625,14 +685,15 @@ export default function CommissioningReport({ navigate, reportId }) {
                 </span>
               ) : stats.totalRunMs <= 0 ? (
                 <span className="text-amber-600 dark:text-amber-400">
-                  Zakończenie jest wcześniejsze niż rozpoczęcie — popraw godziny.
+                  Zakończenie jest wcześniejsze niż rozpoczęcie — popraw godziny
+                  albo zaznacz „następnego dnia", jeśli sesja przeszła przez północ.
                 </span>
               ) : (
                 <>Czas pracy: <strong className="text-sure-dark dark:text-gray-100">{formatDuration(stats.totalRunMs)}</strong></>
               )}
               <span className="block text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Cała sesja (godziny i zatrzymania) mieści się w tym jednym dniu.
-                Zmiana daty przenosi wszystkie wpisy.
+                Sesja zaczyna się w tym dniu; koniec może wypaść następnego dnia
+                (zmiana nocna). Zmiana daty przenosi wszystkie wpisy.
               </span>
             </p>
           </div>

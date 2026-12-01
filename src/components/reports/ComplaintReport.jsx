@@ -122,7 +122,7 @@ export default function ComplaintReport({ navigate, reportId }) {
   const setHeaderField = (k, v) => {
     setReport((r) => {
       const header = { ...r.header, [k]: v }
-      header.reportNumber = computeReportNumber('REK', header.projectNumber, header.date, r.header.reportNumber)
+      header.reportNumber = computeReportNumber('REK', header.projectNumber, header.date, r.header.reportNumber, r.id)
       return { ...r, header }
     })
   }

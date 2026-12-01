@@ -66,13 +66,14 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
         setManifest(r.manifest)
         setPayload(r.payload)
         setConflicts(r.conflicts)
-        // Domyślnie: jeśli paczka nowsza — nadpisz, jeśli starsza — kopia.
-        // To "smart default" — user widzi już sensowny wybór, może go zmienić.
+        // Domyślnie: paczka nowsza — nadpisz, starsza — kopia, ta sama wersja
+        // (W4, v1.12: import zachowuje czas edycji) — pomiń; wcześniej ponowny
+        // import tego samego pliku dawał domyślnie „(kopia) (kopia)".
         const defaults = {}
         for (const c of r.conflicts) {
           const inT = new Date(c.incoming.updatedAt || 0).getTime()
           const exT = new Date(c.existing.updatedAt || 0).getTime()
-          defaults[c.id] = inT > exT ? 'overwrite' : 'copy'
+          defaults[c.id] = inT > exT ? 'overwrite' : inT === exT ? 'skip' : 'copy'
         }
         setResolutions(defaults)
         setState('preview')

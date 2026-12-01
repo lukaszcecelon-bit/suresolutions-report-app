@@ -39,13 +39,16 @@ const SEGMENTS = [
   { key: 'internal', label: '🔒 Wewnętrzne' },
 ]
 
-// Polish-aware case-insensitive substring match (strips diacritics on both sides)
+// Polish-aware case-insensitive substring match (strips diacritics on both sides).
+// „ł" nie rozkłada się w NFKD na „l" + znak diakrytyczny — bez jawnej zamiany
+// „lodz" nie znajdowało „Łódź" (L6, v1.12).
 function normalize(s) {
   return (s || '')
     .toString()
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
+    .replace(/ł/g, 'l')
 }
 
 function getSearchableText(r) {

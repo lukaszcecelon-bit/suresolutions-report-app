@@ -1,3 +1,5 @@
+import { loadAll } from './storage.js'
+
 // Jedna, wspólna reguła numeru raportu: {PREFIX}-{nr projektu}-{data}.
 // Wcześniej 6 komponentów raportów miało niemal identyczne kopie
 // `computeReportNumber`, a prefiksy były zaszyte jeszcze raz w storage.cloneReport.
@@ -7,8 +9,23 @@
 // Wcześniej serwis i lekcja kasowały ręczny numer przy pustym projekcie —
 // gryzło to najstarsze raporty serwisowe. Uruchomienie/prototyp/SAT-FAT miały
 // ten guard; teraz wszystkie typy działają tak samo.
-export function computeReportNumber(prefix, projectNumber, date, prevNumber = '') {
+//
+// Licznik (L5, v1.12): drugi raport tego samego typu, projektu i dnia dostaje
+// `-2`, trzeci `-3` itd. Wcześniej oba miały identyczny numer i identyczną
+// nazwę pliku PDF. selfId = id liczonego raportu (sam ze sobą nie koliduje);
+// raz nadany numer z licznikiem zostaje, dopóki nikt inny go nie zajmie.
+export function computeReportNumber(prefix, projectNumber, date, prevNumber = '', selfId = null) {
   const pn = (projectNumber || '').trim()
   if (!pn) return prevNumber || ''
-  return `${prefix}-${pn}-${date || ''}`
+  const base = `${prefix}-${pn}-${date || ''}`
+  const taken = new Set()
+  for (const r of loadAll()) {
+    if (r.id !== selfId && r.header?.reportNumber) taken.add(r.header.reportNumber)
+  }
+  const ownSuffix = prevNumber && prevNumber.startsWith(base + '-') && /^\d+$/.test(prevNumber.slice(base.length + 1))
+  if ((prevNumber === base || ownSuffix) && !taken.has(prevNumber)) return prevNumber
+  if (!taken.has(base)) return base
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${base}-${n}`)) return `${base}-${n}`
+  }
 }

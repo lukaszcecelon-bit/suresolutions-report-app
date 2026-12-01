@@ -80,7 +80,7 @@ export default function LessonReport({ navigate, reportId }) {
   const updateHeader = (h) => {
     setReport((r) => ({
       ...r,
-      header: { ...h, reportNumber: computeReportNumber('LL', h.projectNumber, h.date, h.reportNumber) },
+      header: { ...h, reportNumber: computeReportNumber('LL', h.projectNumber, h.date, h.reportNumber, r.id) },
     }))
   }
   const setField = (k, v) => setReport((r) => ({ ...r, [k]: v }))

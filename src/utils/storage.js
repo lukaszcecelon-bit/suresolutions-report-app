@@ -41,7 +41,7 @@ function strToRecords(v) {
 //  v3→v4: klient i lokalizacja z pól per-typ (service.visit, satfat.info) →
 //         wspólny `header`. Przedtem uruchomienie/prototyp/lekcja w ogóle nie
 //         miały klienta, więc żadna analiza „per klient" nie obejmowała ich.
-function migrateReport(r) {
+export function migrateReport(r) {
   if (!r || typeof r !== 'object') return r
   if ((r.schemaVersion || 0) >= SCHEMA_VERSION) return r
   const m = { ...r }
@@ -186,8 +186,14 @@ export async function withMediaWriteLock(fn) {
   }
 }
 
-export function saveReport(report) {
-  const next = { ...report, schemaVersion: SCHEMA_VERSION, updatedAt: new Date().toISOString() }
+// W3 (v1.12): przed stemplem wersji — migracja. Wcześniej zapis raportu ze
+// starym schematem (import starego backupu) stemplował aktualną wersję bez
+// przerobienia pól, więc migracja już nigdy się nie uruchamiała.
+// W4 (v1.12): `keepUpdatedAt` — import zachowuje czas ostatniej EDYCJI ze
+// źródła; inaczej „nowszy/starszy" w konflikcie porównuje czas importu.
+export function saveReport(report, { keepUpdatedAt = false } = {}) {
+  const updatedAt = keepUpdatedAt && report.updatedAt ? report.updatedAt : new Date().toISOString()
+  const next = { ...migrateReport(report), schemaVersion: SCHEMA_VERSION, updatedAt }
   loadAll()
   const idx = cache.findIndex((r) => r.id === next.id)
   if (idx >= 0) {

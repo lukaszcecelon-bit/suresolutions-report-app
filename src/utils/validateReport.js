@@ -1,7 +1,16 @@
 // Walidacja raportu przed pobraniem paczki — wykrywa puste wymagane pola
 // i pozwala pokazać użytkownikowi listę braków zanim wygeneruje "puste" PDF-y.
-// Zwraca listę braków + sectionId do scroll-into-view. Brak = nie blokujemy
-// pobierania, tylko pytamy "Pobrać mimo to?" przez confirm modal.
+// Zwraca listę braków + sectionId do scroll-into-view.
+//
+// L4 (v1.12, decyzja człowieka 2026-11-30: „Blokada krytycznych"): braki
+// KRYTYCZNE (`hard`) blokują PDF dla klienta, mail i „Ukończ" — zostaje tylko
+// „Uzupełnij". Pozostałe braki nadal pytają „Pobierz mimo to". Podgląd i
+// „Przenieś na inne urządzenie" nie przechodzą przez tę bramkę.
+// Krytyczne = bez nich dokument dla klienta jest błędny: identyfikacja (numer
+// projektu → numer raportu, data), w serwisie godziny i odbiór prac, w
+// uruchomieniu poprawny przedział sesji.
+import { minutesBetween, durationLabel, VISIT_SANITY_MINUTES } from './time.js'
+import { travelKmInvalid } from './reportFields.js'
 
 function get(obj, path) {
   return path.split('.').reduce((acc, k) => acc?.[k], obj)
@@ -19,7 +28,7 @@ function isEmpty(v) {
 const COMMON_HEADER = [
   { field: 'header.projectName',  label: 'Nazwa projektu',       sectionId: 'sec-header' },
   { field: 'header.machineName',  label: 'Nazwa / numer maszyny', sectionId: 'sec-header' },
-  { field: 'header.date',         label: 'Data',                 sectionId: 'sec-header' },
+  { field: 'header.date',         label: 'Data',                 sectionId: 'sec-header', hard: true },
   { field: 'header.author',       label: 'Autor',                sectionId: 'sec-header' },
 ]
 
@@ -28,37 +37,48 @@ const COMMON_HEADER = [
 // (filled/total). Dzięki temu % i lista braków nigdy się nie rozjadą.
 function buildChecks(report) {
   const checks = []
-  const req = (val, label, sectionId) => checks.push({ ok: !isEmpty(val), label, sectionId })
+  const req = (val, label, sectionId, hard = false) => checks.push({ ok: !isEmpty(val), label, sectionId, hard })
+  // Numer projektu krytyczny tylko, gdy raport nie ma żadnego numeru — stare
+  // raporty mają ręczny numer raportu bez numeru projektu i to wystarcza.
+  const noNumber = isEmpty(report.header?.reportNumber)
 
   // Reklamacja — własna, minimalna walidacja (lean form, bez wspólnego nagłówka).
   if (report.type === 'complaint') {
-    req(report.header?.projectNumber, 'Numer projektu', 'sec-ident')
+    req(report.header?.projectNumber, 'Numer projektu', 'sec-ident', noNumber)
     req(report.partNo, 'Numer / nazwa części', 'sec-ident')
     req(report.header?.author, 'Zgłaszający', 'sec-ident')
     const hasPhoto = Array.isArray(report.media) && report.media.some((m) => m.kind === 'image')
-    checks.push({ ok: hasPhoto, label: 'Co najmniej 1 zdjęcie wady', sectionId: 'sec-photos' })
+    checks.push({ ok: hasPhoto, label: 'Co najmniej 1 zdjęcie wady', sectionId: 'sec-photos', hard: false })
     return checks
   }
 
   // Identyfikator raportu — serwis/uruchomienie/prototyp/SAT-FAT wpisują NUMER
   // PROJEKTU, z którego auto-generuje się numer raportu.
-  req(report.header?.projectNumber, 'Numer projektu', 'sec-header')
+  req(report.header?.projectNumber, 'Numer projektu', 'sec-header', noNumber)
   // Ticket z montażu ma świadomie chudy nagłówek (v1.3): nazwa projektu i maszyna
   // nie są ani wpisywane, ani wymagane — zostają data i autor zgłoszenia.
   const headerFields = report.type === 'lesson'
     ? COMMON_HEADER.filter((c) => c.field === 'header.date' || c.field === 'header.author')
     : COMMON_HEADER
-  for (const r of headerFields) req(get(report, r.field), r.label, r.sectionId)
+  for (const r of headerFields) req(get(report, r.field), r.label, r.sectionId, !!r.hard)
 
   if (report.type === 'service') {
     // Klient/lokalizacja od v0.52 w header (edytowane w sekcji A) — sectionId
     // celowo zostaje 'sec-a', bo tam użytkownik je wpisuje.
     req(report.header?.client, 'Nazwa klienta', 'sec-a')
     req(report.header?.location, 'Lokalizacja', 'sec-a')
+    req(report.visit?.arrival, 'Godzina przyjazdu', 'sec-a', true)
+    req(report.visit?.departure, 'Godzina odjazdu', 'sec-a', true)
     req(report.actions, 'Co najmniej 1 czynność (sekcja B)', 'sec-b')
+    req(report.receivedBy, 'Odbiór prac — kto odebrał (sekcja F)', 'sec-f', true)
   }
   if (report.type === 'commissioning') {
-    checks.push({ ok: !!report.sessionStartAt, label: 'Start sesji nie został rozpoczęty', sectionId: 'sec-header' })
+    checks.push({ ok: !!report.sessionStartAt, label: 'Start sesji nie został rozpoczęty', sectionId: 'sec-header', hard: true })
+    checks.push({ ok: !!report.sessionEndAt, label: 'Sesja nie została zakończona (godzina zakończenia)', sectionId: 'sec-header', hard: true })
+    if (report.sessionStartAt && report.sessionEndAt) {
+      const ms = new Date(report.sessionEndAt) - new Date(report.sessionStartAt)
+      checks.push({ ok: ms > 0, label: 'Zakończenie sesji wcześniejsze niż rozpoczęcie', sectionId: 'sec-header', hard: true })
+    }
   }
   if (report.type === 'prototype') {
     req(report.info?.component, 'Podzespół testowany', 'sec-a')
@@ -78,36 +98,80 @@ function buildChecks(report) {
   return checks
 }
 
-export function validateReport(report) {
-  const checks = buildChecks(report)
-  const missing = checks.filter((c) => !c.ok).map(({ label, sectionId }) => ({ label, sectionId }))
-  return { ok: missing.length === 0, missing, total: checks.length, filled: checks.length - missing.length }
+// Ostrzeżenia sensowności (L3, L8) — dane są, ale wyglądają na pomyłkę.
+// Nie liczą się do kompletności i nie blokują; pokazujemy je w pytaniu.
+function buildWarnings(report) {
+  const out = []
+  if (report.type === 'service') {
+    const mins = minutesBetween(report.visit?.arrival, report.visit?.departure)
+    if (mins !== null && mins > VISIT_SANITY_MINUTES) {
+      out.push({
+        label: `Czas wizyty ${durationLabel(mins)} — czy przyjazd i odjazd nie są zamienione?`,
+        sectionId: 'sec-a',
+      })
+    }
+    if (travelKmInvalid(report)) {
+      out.push({ label: `Kilometry dojazdu „${report.visit.travelKm}” to nie liczba — nie trafią do PDF-a`, sectionId: 'sec-a' })
+    }
+  }
+  return out
 }
 
-// Helper do uruchomienia walidacji + interakcji UI — wywołuje confirm
-// z listą braków i scrolluje do pierwszej brakującej sekcji jeśli user odmówi.
-// Wraca true gdy można kontynuować pobieranie (ok lub user nadpisał).
-export async function ensureValidOrConfirm(report, confirm) {
-  const v = validateReport(report)
-  if (v.ok) return true
+export function validateReport(report) {
+  const checks = buildChecks(report)
+  const missing = checks.filter((c) => !c.ok).map(({ label, sectionId, hard }) => ({ label, sectionId, hard }))
+  const blocking = missing.filter((m) => m.hard)
+  return {
+    ok: missing.length === 0,
+    missing,
+    blocking,
+    warnings: buildWarnings(report),
+    total: checks.length,
+    filled: checks.length - missing.length,
+  }
+}
 
-  const list = v.missing.map((m) => '• ' + m.label).join('\n')
+function scrollTo(sectionId) {
+  if (!sectionId) return
+  const el = document.getElementById(sectionId)
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+// Helper do uruchomienia walidacji + interakcji UI. Braki krytyczne → okno bez
+// możliwości pominięcia; pozostałe braki i ostrzeżenia → confirm „mimo to".
+// Wraca true, gdy można kontynuować. `action` — co blokujemy (tekst w oknie).
+export async function ensureValidOrConfirm(report, confirm, {
+  action = 'pobrać raport', proceedLabel = 'Pobierz mimo to', blockedTitle = 'Nie można wysłać raportu',
+} = {}) {
+  const v = validateReport(report)
+
+  if (v.blocking.length > 0) {
+    const list = v.blocking.map((m) => '• ' + m.label).join('\n')
+    const fix = await confirm(
+      `Bez tych danych raport dla klienta jest niepełny:\n\n${list}\n\nUzupełnij je, żeby ${action}. ` +
+      'Podgląd i „Przenieś na inne urządzenie" działają bez tego.',
+      { title: blockedTitle, confirmLabel: 'Uzupełnij', cancelLabel: 'Zamknij' },
+    )
+    if (fix) scrollTo(v.blocking[0].sectionId)
+    return false
+  }
+
+  if (v.ok && v.warnings.length === 0) return true
+
+  const parts = []
+  if (v.missing.length) parts.push('Brakuje następujących pól:\n\n' + v.missing.map((m) => '• ' + m.label).join('\n'))
+  if (v.warnings.length) parts.push('Sprawdź:\n\n' + v.warnings.map((m) => '• ' + m.label).join('\n'))
   const proceed = await confirm(
-    `Brakuje następujących pól:\n\n${list}\n\nCzy pobrać raport mimo to?`,
+    `${parts.join('\n\n')}\n\nCzy ${action} mimo to?`,
     {
-      title: 'Niekompletny raport',
-      confirmLabel: 'Pobierz mimo to',
+      title: v.missing.length ? 'Niekompletny raport' : 'Sprawdź raport',
+      confirmLabel: proceedLabel,
       cancelLabel: 'Uzupełnij',
     }
   )
 
   if (!proceed) {
-    // Scroll do pierwszej brakującej sekcji — najczęściej sec-header
-    const firstSectionId = v.missing[0]?.sectionId
-    if (firstSectionId) {
-      const el = document.getElementById(firstSectionId)
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
+    scrollTo((v.missing[0] || v.warnings[0])?.sectionId)
     return false
   }
   return true
