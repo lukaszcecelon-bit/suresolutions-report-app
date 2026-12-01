@@ -11,6 +11,16 @@ export async function downsampleBlobToDataUrl(blob, maxW = 1200, maxH = 900, qua
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob)
     const img = new Image()
+    // Safari trzyma pamięć canvasa i zdekodowanej bitmapy do GC, a limit
+    // canvasów na iOS jest wspólny dla karty — zwalniamy je od razu, inaczej
+    // dekodowanie po kolei (P1) i tak kumuluje pamięć przy 20–30 zdjęciach.
+    let canvas = null
+    const release = () => {
+      img.onload = img.onerror = null
+      img.src = ''
+      if (canvas) { canvas.width = 0; canvas.height = 0 }
+      URL.revokeObjectURL(url)
+    }
     img.onload = () => {
       try {
         let w = img.naturalWidth
@@ -18,7 +28,7 @@ export async function downsampleBlobToDataUrl(blob, maxW = 1200, maxH = 900, qua
         const ratio = Math.min(maxW / w, maxH / h, 1)
         w = Math.round(w * ratio)
         h = Math.round(h * ratio)
-        const canvas = document.createElement('canvas')
+        canvas = document.createElement('canvas')
         canvas.width = w
         canvas.height = h
         const ctx2 = canvas.getContext('2d')
@@ -29,11 +39,11 @@ export async function downsampleBlobToDataUrl(blob, maxW = 1200, maxH = 900, qua
       } catch (e) {
         reject(e)
       } finally {
-        URL.revokeObjectURL(url)
+        release()
       }
     }
     img.onerror = () => {
-      URL.revokeObjectURL(url)
+      release()
       reject(new Error('downsample: image load failed'))
     }
     img.src = url

@@ -998,20 +998,48 @@ test('P2: zły plik w partii nie gubi pozostałych zdjęć (v1.10)', async ({ pa
 })
 
 test('P3+P4: brakujące zdjęcie ostrzega, znaki spoza fontu nie dają krzaków (v1.10)', async ({ page }) => {
+  const jpg = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 30, g: 110, b: 180 } } }).jpeg().toBuffer()
+  const dataUrl = 'data:image/jpeg;base64,' + jpg.toString('base64')
   await seedReports(page, [serviceReport('r_p34', {
     actions: [{
       id: 'a1',
-      description: 'Wymiana pasa ✓ OK 👍 → dalej',
-      media: [{ id: 'm1', kind: 'image', photoId: 'brak_p', originalId: 'brak_o', filename: 'x.jpg', description: '' }],
+      description: 'Wymiana pasa ✓ OK 👍 → dalej 中',
+      media: [
+        { id: 'm1', kind: 'image', photoId: 'brak_p', originalId: 'brak_o', filename: 'x.jpg', description: '' },
+        { id: 'm2', kind: 'image', photoId: 'p2', dataUrl, filename: 'y.jpg', description: '' },
+      ],
     }],
   })])
   await page.goto('/#/service/r_p34')
   const text = await pdfText(await savePdf(page))
-  // P4: emoji usunięte, strzałka i ptaszek zamienione na ASCII.
-  expect(text).toContain('Wymiana pasa OK OK -> dalej')
-  expect(text).not.toMatch(/[👍→✓]/u)
+  // P4: emoji usunięte, strzałka i ptaszek zamienione na ASCII; znak spoza
+  // fontu i spoza listy zamienników → „?" (dowód, że filtr widzi mapę fontu — audyt Z10).
+  expect(text).toContain('Wymiana pasa OK OK -> dalej ?')
+  expect(text).not.toMatch(/[👍→✓中]/u)
   // P3: zdjęcie, którego nie ma na urządzeniu, nie znika po cichu.
   await expect(page.getByText(/1 zdjęcia nie ma na tym urządzeniu/)).toBeVisible()
+  // Audyt Z5/Z6: numeracja załącznika po pełnej liście (jak ZIP), brak widoczny w PDF-ie.
+  expect(text).toMatch(/Zdjęcie 1 \/ 2[^\n]*niedostępne w tej kopii raportu/)
+  expect(text).toMatch(/Zdjęcie 2 \/ 2/)
+})
+
+test('Audyt P3 (Z6): reklamacja z częścią zdjęć mówi o brakach w PDF-ie (v1.14)', async ({ page }) => {
+  const jpg = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 30, g: 110, b: 180 } } }).jpeg().toBuffer()
+  const dataUrl = 'data:image/jpeg;base64,' + jpg.toString('base64')
+  await seedReports(page, [{
+    id: 'r_z6', type: 'complaint', status: 'draft', schemaVersion: 4,
+    createdAt: '2026-11-30T08:00:00.000Z', updatedAt: '2026-11-30T08:00:00.000Z',
+    header: { reportNumber: 'REK-r_z6', projectNumber: '99-100', projectName: 'Projekt', date: '2026-11-30', author: 'Jan' },
+    partNo: 'ABC-1', defectCategory: 'Wymiar', supplier: 'Dostawca', description: 'Pęknięcie', blocksAssembly: false,
+    media: [
+      { id: 'm1', kind: 'image', photoId: 'brak_p', originalId: 'brak_o', filename: 'x.jpg', description: '' },
+      { id: 'm2', kind: 'image', photoId: 'p2', dataUrl, filename: 'y.jpg', description: '' },
+    ],
+  }])
+  await page.goto('/#/complaint/r_z6')
+  const text = await pdfText(await savePdf(page))
+  expect(text).toMatch(/Część zdjęć wady \(1 z 2\) jest niedostępna/)
+  expect(text).not.toMatch(/dołącz zdjęcie wady/)
 })
 
 test('W6: przejście apki w tło zapisuje oczekującą zmianę od razu (v1.10)', async ({ page }) => {

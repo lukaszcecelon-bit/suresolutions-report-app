@@ -89,6 +89,8 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
       const skippedVideos = collectMediaIds(report).videos.size
       const details = formatBytes(blob.size)
         + (skippedVideos > 0 ? ` · bez wideo (${skippedVideos}) — zostaje na tym urządzeniu` : '')
+      // Ostrzeżenie PRZED udostępnieniem, nie po nim (audyt P3, Z2).
+      warnMissing(missingPhotos)
 
       if (forceDownload) {
         downloadBlob(blob, filename)
@@ -102,7 +104,6 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
         await shareOrDownload(blob, filename)
         toast.success(`PDF z danymi gotowy do wysłania (${details})`)
       }
-      warnMissing(missingPhotos)
     } catch (e) {
       toast.error('Błąd: ' + (e.message || e))
     } finally {
@@ -118,6 +119,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     setDownloading(true)
     try {
       const { blob, filename, missingPhotos } = await builder(report)
+      warnMissing(missingPhotos) // przed udostępnieniem (audyt P3, Z2)
       if (share) {
         const ok = await shareFileOrDownload(blob, filename, mime)
         // ok=false → użytkownik anulował systemowe okno; nie pokazujemy sukcesu.
@@ -126,7 +128,6 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
         downloadBlob(blob, filename)
         toast.success(okMsg)
       }
-      warnMissing(missingPhotos)
     } catch (e) {
       toast.error('Błąd: ' + (e.message || e))
     } finally {

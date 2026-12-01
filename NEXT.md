@@ -1,17 +1,15 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: audyt P1/P3/P4 (wyciąg `imageScale.js`, zbieracze zdjęć, `pdf/core.js`) | model: Opus medium | Codex: gpt-6-astra high audyt (tryb A, jeśli limit wrócił)
-Postęp: 3/3 partie napraw z przeglądu (PRZEGLAD-2026-11-30.md) + audyt v1.12 zamknięty (8/9 znalezisk potwierdzonych i naprawionych)
+Następna partia: wypchnięcie v1.14 na `main` — tylko za zgodą człowieka; potem decyzja L7/A4 albo W7–W9 | model: Opus medium | Codex: brak (decyzja człowieka, nie audyt)
+Postęp: 3/3 partie napraw z przeglądu (PRZEGLAD-2026-11-30.md) + audyty v1.12 i P1/P3/P4 zamknięte
 
-## Stan (2026-12-01, audyt v1.12 → v1.13)
-- Produkcja = GitHub `main` = v1.13 (fast-forward z `fix/partia-2-pdf-data` za zgodą człowieka 2026-12-01; Pages sprawdzone — bundel ma v1.13).
-  CI przypięte do `ubuntu-24.04` (Playwright 1.60 nie ma Chromium na 26.04) — odpiąć po aktualizacji Playwrighta.
-- Audyt diffu `facc9f2..20f8a91` w trybie C (GPT: limit wyczerpany 2026-12-01; recenzent Sonnet, orzekał Opus): 9 znalezisk, 8 potwierdzonych
-  (A1–A8, opis `APLIKACJA.md` §12 v1.13), 1 fałszywe (brak bumpu `package.json`).
-- Build OK, `npm run test:e2e` 44/44. 6 nowych testów (A1, A2, A3, A5, A6, A7+A8) — wszystkie padają na kodzie v1.12.
-- Otwarte: gałąź udostępniania w `emailReport` (L7/A4) nieosiągalna — „Wyślij mailem" widać tylko bez `canShareFiles()`, więc na desktopie
-  z udostępnianiem jest tylko „Udostępnij PDF"; `runArtifact` przy błędzie share pobiera plik bez komunikatu. Do decyzji, czy pokazać mail obok share.
-- Otwarte dalej: `MediaUploader.removeItem` kasuje blob od razu, także gdy zapis padł; P1/P3/P4 nieaudytowane; testy partii 1 nie sprawdzone na v1.8;
-  W7–W9 i sekcje 3/5 przeglądu poza planem. Import nie jest transakcją (komunikat to mówi).
+## Stan (2026-12-01, audyt P1/P3/P4 → v1.14)
+- Produkcja = GitHub `main` = v1.13. v1.14 tylko na gałęzi `fix/partia-2-pdf-data` (niewypchnięta). CI przypięte do `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
+- Audyt P1/P3/P4 w trybie A (gpt-6-astra high, wyciąg 23k tok., orzekał Opus): 11 znalezisk. Przyjęte i naprawione: Z2, Z5, Z6, Z7 (tekst), Z11
+  oraz zwalnianie canvasa/bitmapy w `imageScale.js` (z pola BRAKUJE). Odrzucone: Z9 (cmap regular = bold, 896 znaków — skrypt fontTools),
+  Z10 (test: `中` → „?”, więc filtr widzi mapę fontu), Z8 (wszystkie źródła dataURL to JPEG), Z1/Z3/Z4 (tylko stare zdjęcia inline bez `originalId`).
+- Build OK, `npm run test:e2e` 45/45. Nowe asercje (Z5/Z6/Z10 w teście P3+P4, nowy test reklamacji Z6) padają na v1.13.
+- Otwarte: L7/A4 („Wyślij mailem” na urządzeniach z udostępnianiem, do decyzji); `MediaUploader.removeItem` kasuje blob od razu, także gdy zapis padł;
+  testy partii 1 nie sprawdzone na v1.8; W7–W9 i sekcje 3/5 przeglądu poza planem; pamięć Safari przy 30 zdjęciach niezmierzona na iPhonie.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/` — nie ruszane.
 
 ## Obowiązujące decyzje

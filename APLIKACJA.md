@@ -791,7 +791,12 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.13.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.14.** Skrót ostatnich zmian:
+- **v1.14** — poprawki z audytu P1/P3/P4: załącznik zdjęć numeruje po pełnej liście
+  (jak pliki w ZIP-ie) i pokazuje zdjęcie niedostępne na urządzeniu zamiast je pomijać;
+  reklamacja mówi o częściowym braku zdjęć; ZIP dostaje `UWAGA-brakujace-zdjecia.txt`;
+  ostrzeżenie o brakach pojawia się przed udostępnieniem; downsample zwalnia canvas
+  i bitmapę od razu (Safari); filtr znaków porządkuje spacje tylko wokół usuniętego emoji.
 - **v1.13** — poprawki z audytu diffu v1.12 (A1–A8): szybki PDF z listy raportów
   przechodzi tę samą blokadę braków krytycznych; zmiana daty nagłówka o +1 dzień
   przenosi zmianę nocną w całości; godzina zatrzymania po północy trafia na

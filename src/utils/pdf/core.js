@@ -343,11 +343,16 @@ export function makePdfTextSanitizer(hasGlyph) {
     let dropped = false
     for (const ch of s) {
       const r = fixChar(ch)
-      if (r === '') dropped = true
-      out += r
+      // Miejsce usuniętego znaku znaczone wartownikiem — porządkujemy spacje
+      // tylko wokół niego, nie w całym tekście (audyt P4, Z11: wyrównanie
+      // spacjami w innym wierszu znikało przez jedno emoji).
+      if (r === '') { dropped = true; out += '\u0000' } else out += r
     }
-    // Po usunięciu emoji nie zostawiaj podwójnych ani wiszących spacji.
-    if (dropped) out = out.replace(/ {2,}/g, ' ').replace(/ +$/gm, '')
+    if (dropped) {
+      out = out
+        .replace(/ *\u0000+ *(?=\r?\n|$)/g, '')
+        .replace(/( *)\u0000+( *)/g, (_, a, b) => (a || b ? ' ' : ''))
+    }
     return out
   }
 }
@@ -753,13 +758,26 @@ export function drawEvidencePhotos(ctx, photos) {
 // (kontekst sekcji + opis) i klikalnym linkiem do pełnego pliku w paczce ZIP.
 // Dzięki temu odbiorca PDF widzi zdjęcia bez rozpakowywania paczki.
 // `photos` to płaska lista z mediaCollector().finalize() (ma _ctxLabel/_zipFilename).
+// Numeracja idzie po PEŁNEJ liście (jak nazwy plików w ZIP-ie, `NN_…`), a zdjęcie
+// niedostępne na tym urządzeniu zostawia w PDF-ie widoczny ślad — inaczej
+// numery rozjeżdżały się z ZIP-em, a klient nie wiedział o braku (audyt P3, Z5/Z6).
 export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszystkie zdjęcia' } = {}) {
-  const list = (photos || []).filter((p) => p.dataUrl)
+  const list = photos || []
   if (!list.length) return
   const { doc, margin, contentW } = ctx
   drawSectionHeader(ctx, `${title} (${list.length})`, 70)
   const CAP_LH = 3.4
   list.forEach((p, i) => {
+    if (!p.dataUrl) {
+      doc.setFont('Roboto', 'normal'); doc.setFontSize(7.5); setInk(doc, MUT)
+      const miss = doc.splitTextToSize(`Zdjęcie ${i + 1} / ${list.length}${p._ctxLabel ? ' · ' + p._ctxLabel : ''} — niedostępne w tej kopii raportu.`, contentW)
+      ensureSpace(ctx, miss.length * CAP_LH + 4)
+      let my = ctx.y + 3
+      miss.forEach((l) => { doc.text(l, margin.l, my); my += CAP_LH })
+      ctx.y = my + 2
+      setInk(doc, INK)
+      return
+    }
     const [dw, dh] = fitBox(p._w, p._h, contentW, 118) // 118 mm ≈ pół strony A4
     doc.setFontSize(7.5)
     const label = `Zdjęcie ${i + 1} / ${list.length}${p._ctxLabel ? ' · ' + p._ctxLabel : ''}`
@@ -957,6 +975,7 @@ export async function assemblePackage(pdfBlob, photos, videos, baseName) {
     const originalIds = photos.map((p) => p.originalId).filter(Boolean)
     const originalsMap = originalIds.length > 0 ? await getOriginals(originalIds) : new Map()
     let legacyCount = 0
+    let missingCount = 0
     photos.forEach((p, i) => {
       const original = p.originalId ? originalsMap.get(p.originalId) : null
       if (original) {
@@ -968,13 +987,24 @@ export async function assemblePackage(pdfBlob, photos, videos, baseName) {
         legacyCount++
         const base64 = p.dataUrl.replace(/^data:image\/[a-z]+;base64,/, '')
         folder.file(p._zipFilename, base64, { base64: true })
+      } else {
+        missingCount++
       }
     })
     if (legacyCount > 0) {
+      // Bez oryginału bywa stare zdjęcie (400×300, sprzed przechowywania oryginałów) albo zmniejszona
+      // kopia z cache — nie przesądzamy, która (audyt P3, Z7).
       folder.file(
         'UWAGA-zdjecia-skompresowane.txt',
-        `Uwaga: ${legacyCount} zdjęć w tym raporcie zostało dodane przed wprowadzeniem przechowywania oryginałów ` +
-        `i jest dostępnych wyłącznie w wersji skompresowanej (400×300). Dotyczy starszych raportów.\r\n`
+        `Uwaga: ${legacyCount} zdjęć w tym raporcie nie ma oryginału na urządzeniu, z którego wysłano paczkę — ` +
+        `dołączono je wyłącznie w wersji zmniejszonej (jak w PDF-ie).\r\n`
+      )
+    }
+    if (missingCount > 0) {
+      folder.file(
+        'UWAGA-brakujace-zdjecia.txt',
+        `Uwaga: ${missingCount} zdjęć raportu nie było dostępnych na urządzeniu, z którego wysłano paczkę — ` +
+        `brakuje ich w tym folderze i w PDF-ie (numeracja plików zostawia luki w ich miejscu).\r\n`
       )
     }
   }
