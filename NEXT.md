@@ -1,9 +1,9 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: wypchnięcie v1.14 na `main` — tylko za zgodą człowieka; potem decyzja L7/A4 albo W7–W9 | model: Opus medium | Codex: brak (decyzja człowieka, nie audyt)
+Następna partia: decyzja człowieka — L7/A4 albo W7–W9 | model: Opus medium | Codex: brak (decyzja człowieka, nie audyt)
 Postęp: 3/3 partie napraw z przeglądu (PRZEGLAD-2026-11-30.md) + audyty v1.12 i P1/P3/P4 zamknięte
 
 ## Stan (2026-12-01, audyt P1/P3/P4 → v1.14)
-- Produkcja = GitHub `main` = v1.13. v1.14 tylko na gałęzi `fix/partia-2-pdf-data` (niewypchnięta). CI przypięte do `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
+- Produkcja = GitHub `main` = v1.14 (fast-forward za zgodą człowieka 2026-12-01; Pages sprawdzone — bundel ma v1.14). CI przypięte do `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
 - Audyt P1/P3/P4 w trybie A (gpt-6-astra high, wyciąg 23k tok., orzekał Opus): 11 znalezisk. Przyjęte i naprawione: Z2, Z5, Z6, Z7 (tekst), Z11
   oraz zwalnianie canvasa/bitmapy w `imageScale.js` (z pola BRAKUJE). Odrzucone: Z9 (cmap regular = bold, 896 znaków — skrypt fontTools),
   Z10 (test: `中` → „?”, więc filtr widzi mapę fontu), Z8 (wszystkie źródła dataURL to JPEG), Z1/Z3/Z4 (tylko stare zdjęcia inline bez `originalId`).
