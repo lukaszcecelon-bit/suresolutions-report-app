@@ -1,9 +1,9 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: wdrożenie v1.17 (push + fast-forward `main`, za zgodą człowieka), potem wybór kolejnego tematu z „Otwarte” | model: Sonnet medium | Codex: brak (krok wdrożeniowy)
+Następna partia: CZEKA NA CZŁOWIEKA — wybór kolejnego tematu z „Otwarte poza kolejką” | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
 Postęp: 3/3 wyniki z decyzji 2026-12-01 (W8+W9 ✔, L7/A4 ✔, W7 ✔)
 
 ## Stan (2026-12-01, W7 → v1.17)
-- W7 zrobione na gałęzi `fix/partia-2-pdf-data`, NIE na produkcji: `main` = v1.16. Wdrożenie = push gałęzi + fast-forward `main` → GitHub Actions → Pages.
+- Produkcja = GitHub `main` = v1.17 (fast-forward za zgodą człowieka 2026-12-01: „Tak, wdrażaj”; deploy OK, Pages sprawdzone — bundel ma v1.17 i baner W7).
 - W7: `useAutoSave` pamięta `updatedAt` wersji karty i przed zapisem czyta dysk (`readStoredReport`). Bez niezapisanej edycji karta wczytuje wersję z innej karty; z edycją — baner „Zachowaj moją / Wczytaj z innej karty” (`ReportTopBar.jsx`); usunięty raport nie wraca bez pytania. APLIKACJA.md §4 i §12.
   Build OK, `npm run test:e2e` 52/52; 3 nowe testy W7 padają na v1.16. Baner obejrzany w podglądzie (tryb ciemny).
 - Ograniczenie W7: konflikt wykryty dopiero przy zamykaniu karty (`pagehide`) zostaje bez zapisu — wygrywa wersja z dysku.
@@ -28,5 +28,4 @@ Dokumentacja: `APLIKACJA.md` (§4 „Ochrona przed utratą danych”). Testy: `n
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Wdrożenie v1.17 (zgoda człowieka) | model: Sonnet medium
 - Następny temat: do wyboru przez człowieka z listy „Otwarte poza kolejką” | model: Opus medium
