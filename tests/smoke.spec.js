@@ -664,6 +664,23 @@ const idb = (page, op, args) => page.evaluate(([op, args]) => new Promise((resol
       const r = db.transaction(args.store).objectStore(args.store).get(args.key)
       r.onsuccess = () => { db.close(); resolve(r.result ? (r.result.size ?? r.result.length) : -1) }
       r.onerror = () => reject(r.error)
+    } else if (op === 'copy') {
+      const tx = db.transaction(args.store, 'readwrite')
+      const st = tx.objectStore(args.store)
+      const r = st.get(args.from)
+      r.onsuccess = () => st.put(r.result, args.to)
+      tx.oncomplete = () => { db.close(); resolve(true) }
+      tx.onerror = () => reject(tx.error)
+    } else if (op === 'dims') {
+      const r = db.transaction(args.store).objectStore(args.store).get(args.key)
+      r.onsuccess = () => {
+        db.close()
+        const v = r.result
+        const blob = v instanceof Blob ? v : v?.blob
+        if (!blob) { resolve(null); return }
+        createImageBitmap(blob).then((b) => resolve({ w: b.width, h: b.height }), reject)
+      }
+      r.onerror = () => reject(r.error)
     }
   }
 }), [op, args])
@@ -1057,6 +1074,90 @@ test('P8+P6: sam PDF nie odsyła do paczki ZIP, długa nazwa pliku nie miażdży
   const { text: zipText } = await parser.getText()
   await parser.destroy()
   expect(zipText).toMatch(/paczce ZIP w folderze\s+wideo\//)
+})
+
+test('P5: adnotacja na zdjęciu 48 MP mieści się w limicie canvasu iOS, nieudany zapis nie zamyka edytora (v1.19)', async ({ page }) => {
+  test.setTimeout(240_000)
+  const IOS_MAX = 16_777_216
+  // Seed tylko raz w tej karcie — krok 3 przeładowuje stronę z podmienionym raportem.
+  await page.addInitScript((r) => {
+    if (sessionStorage.getItem('p5.seeded')) return
+    localStorage.setItem('suresolutions.report.v2:' + r.id, JSON.stringify(r))
+    sessionStorage.setItem('p5.seeded', '1')
+  }, serviceReport('r_p5'))
+  // 8064×6048 = 48,8 MP — iPhone Pro w trybie 48 MP.
+  const big = await sharp({ create: { width: 8064, height: 6048, channels: 3, background: { r: 90, g: 140, b: 200 } } }).jpeg({ quality: 40 }).toBuffer()
+  await page.goto('/#/service/r_p5')
+  await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: 'duze.jpg', mimeType: 'image/jpeg', buffer: big })
+  const edit = page.getByRole('button', { name: 'Edytuj zdjęcie (adnotacje)' })
+  await expect(edit).toBeVisible({ timeout: 90_000 })
+  await expect.poll(async () => !!firstImage(await readReport(page, 'r_p5'))?.originalId, { timeout: 60_000 }).toBe(true)
+  const { originalId } = firstImage(await readReport(page, 'r_p5'))
+  // Kopia oryginału 48 MP — posłuży niżej jako baza „sprzed v1.19”.
+  await idb(page, 'copy', { store: 'originals', from: originalId, to: 'p5_big48' })
+
+  const save = page.getByRole('button', { name: 'Zapisz', exact: true })
+  const openEditor = async () => {
+    await edit.click()
+    await expect(save).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText('Adnotacje', { exact: true })).toBeVisible()
+  }
+  await openEditor()
+  const canvas = page.locator('.fixed.inset-0 canvas').first()
+  const b = await canvas.boundingBox()
+  await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.3)
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.6, { steps: 8 })
+  await page.mouse.up()
+
+  // 1) toBlob → null, jak iOS przy za dużym canvasie: komunikat, edytor zostaje otwarty.
+  await page.evaluate(() => {
+    window.__p5ToBlob = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (cb) { setTimeout(() => cb(null), 0) }
+  })
+  await save.click()
+  await expect(page.getByText(/Nie udało się zapisać zdjęcia z adnotacjami/)).toBeVisible()
+  await expect(save).toBeVisible()
+
+  // 2) Zapis działa i wszystko, co zapisano, mieści się w limicie iOS.
+  await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.__p5ToBlob })
+  await save.click()
+  await expect(save).toHaveCount(0, { timeout: 60_000 })
+  await expect.poll(async () => (firstImage(await readReport(page, 'r_p5'))?.shapes || []).length).toBe(1)
+  const item = firstImage(await readReport(page, 'r_p5'))
+  const flat = await idb(page, 'dims', { store: 'originals', key: originalId })
+  const base = await idb(page, 'dims', { store: 'originals', key: item.editBaseId })
+  expect(flat.w * flat.h).toBeLessThanOrEqual(IOS_MAX)
+  expect(flat.w).toBeGreaterThan(4000) // pomniejszone, nie miniatura
+  expect(base).toEqual(flat) // czysta baza w tym samym układzie co kształty
+  const s = item.shapes[0]
+  expect(s.x1).toBeGreaterThan(0)
+  expect(s.x2).toBeGreaterThan(s.x1 + 100)
+  expect(s.x2).toBeLessThan(base.w)
+  expect(s.y2).toBeLessThan(base.h)
+
+  // 3) Kształty zapisane na bazie 48 MP (np. z komputera przed v1.19) przechodzą
+  //    w układ pomniejszonej bazy — po ponownym zapisie leżą tam, gdzie były.
+  const up = 8064 / base.w, upY = 6048 / base.h
+  await page.evaluate(({ id, sx, sy }) => {
+    const k = 'suresolutions.report.v2:' + id
+    const r = JSON.parse(localStorage.getItem(k))
+    const m = r.actions[0].media.find((x) => x.kind === 'image')
+    m.editBaseId = 'p5_big48'
+    m.shapes = m.shapes.map((q) => ({ ...q, x1: q.x1 * sx, y1: q.y1 * sy, x2: q.x2 * sx, y2: q.y2 * sy, w: q.w * Math.sqrt(sx * sy) }))
+    localStorage.setItem(k, JSON.stringify(r))
+  }, { id: 'r_p5', sx: up, sy: upY })
+  await page.reload()
+  await openEditor()
+  await save.click()
+  await expect(save).toHaveCount(0, { timeout: 60_000 })
+  const big48 = await idb(page, 'dims', { store: 'originals', key: 'p5_big48' })
+  expect(big48.w * big48.h).toBeLessThanOrEqual(IOS_MAX)
+  // Zapis raportu idzie z opóźnieniem — czekamy, aż kształty zejdą z układu 48 MP.
+  await expect.poll(async () => firstImage(await readReport(page, 'r_p5')).shapes[0].x2, { timeout: 30_000 }).toBeLessThan(base.w)
+  const again = firstImage(await readReport(page, 'r_p5')).shapes[0]
+  for (const f of ['x1', 'y1', 'x2', 'y2']) expect(Math.abs(again[f] - s[f])).toBeLessThan(2)
+  expect(Math.abs(again.w - s.w)).toBeLessThan(0.1)
 })
 
 test('Audyt P3 (Z6): reklamacja z częścią zdjęć mówi o brakach w PDF-ie (v1.14)', async ({ page }) => {

@@ -1,16 +1,15 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: CZEKA NA CZŁOWIEKA — wybór tematu (P5 / P7 / P9 / `removeItem` / sekcja 5 przeglądu) | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
-Postęp: przegląd 2026-11-30, sekcje 1–4: 28/31 punktów ✔ (zostają P5, P7, P9)
+Następna partia: CZEKA NA CZŁOWIEKA — zgoda na wdrożenie v1.19, potem wybór tematu (P7 / P9 / `removeItem` / sekcja 5 przeglądu) | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
+Postęp: przegląd 2026-11-30, sekcje 1–4: 29/31 punktów ✔ (zostają P7, P9)
 
-## Stan (2026-12-01, wdrożenie v1.18)
-- Produkcja = `main` = `fix/partia-2-pdf-data` = v1.18 (`2167f3b`). Zgoda człowieka 2026-12-01: „Tak, wdrażaj” / „Tak, wdrażaj v1.18”. Workflow Pages: success; index → `index-McqKpEKi.js` zawiera `v1.18`.
-- Wybór człowieka 2026-12-01: najpierw „1: PDF (P3+P4)” — okazały się zrobione w v1.10 (brakowało ✔ w przeglądzie); potem „P8+P6 (PDF klienta)”.
-- P8: notatka „paczka ZIP / kliknij nazwę” i linki do wideo tylko w PDF-ie z paczki (`ctx.inPackage`); sam PDF: „pliki są przekazywane osobno”.
-- P6: realny tylko w kolumnach bez stałej szerokości (tabela wideo) — `breakLongTokens` dzieli słowa > 30 mm przed obliczeniem szerokości; numer w nagłówku łamany. Tabele ze stałą szerokością były w porządku (jsPDF tnie słowa).
-- Build OK; nowy test „P8+P6” pada na v1.17 (opis łamany po 4 litery), przechodzi na v1.18. Łamanie numeru w nagłówku bez testu i nieobejrzane.
-- Przegląd: ✔ dopisane przy W6–W9, P3, P4, P6, P8. Otwarte: P5 (adnotacja 48 MP), P7 (pamięć podglądu PDF), P9 (duże wideo w ZIP/backupie), sekcja 5.
+## Stan (2026-12-01, partia P5 → v1.19)
+- Wybór człowieka 2026-12-01: „P5 adnotacja 48 MP”. v1.19 zacommitowana na `fix/partia-2-pdf-data`; **produkcja = v1.18** (`main` bez zmian) — wdrożenie czeka na zgodę.
+- P5: `PhotoAnnotator` przy wczytaniu pomniejsza bazę > 16 MP do `MAX_CANVAS_PX` (16 mln px, limit iOS 16 777 216); baza oznaczona jako zmieniona, więc zapis oddaje ją jako nową czystą bazę, a `initialShapes` są przeskalowane (`scaleShape`). Każdy błąd zapisu (toBlob → null, brak kontekstu, wyjątek) → toast, edytor zostaje otwarty.
+- Skutek uboczny (świadomy): zaadnotowane zdjęcie 48 MP trafia do eksportu jako ~16 MP (4618×3464).
+- Build OK; `test:e2e` 54/54. Nowy test „P5” pada na v1.18 (brak komunikatu), przechodzi na v1.19. Nieobejrzane na prawdziwym iPhonie Pro.
+- Otwarte z przeglądu: P7 (pamięć podglądu PDF), P9 (duże wideo w ZIP/backupie), sekcja 5.
 - Otwarte poza kolejką: `MediaUploader.removeItem` kasuje blob od razu, także gdy zapis padł; pamięć Safari przy 30 zdjęciach niezmierzona; CI na `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
-- Niesprawdzone na sprzęcie: Edge/Chrome na Windows `canShareFiles()` + Outlook (v1.16); dwie karty na iPhonie (W7).
+- Niesprawdzone na sprzęcie: Edge/Chrome na Windows `canShareFiles()` + Outlook (v1.16); dwie karty na iPhonie (W7); adnotacja 48 MP na iPhonie Pro (v1.19).
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/` — nie ruszane.
 
 ## Obowiązujące decyzje
@@ -30,4 +29,4 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Następny temat do wyboru: P5 / P7 / P9 / `removeItem` / sekcja 5 przeglądu | model: Opus medium
+- Następny temat do wyboru: P7 / P9 / `removeItem` / sekcja 5 przeglądu | model: Opus medium

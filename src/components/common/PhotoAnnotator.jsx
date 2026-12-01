@@ -33,6 +33,21 @@ const SELECTION_BLUE = '#3D70B2'
 const MAX_ZOOM_MULT = 8      // max zoom = 8× fit
 const HISTORY_LIMIT = 60
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+// iOS Safari: canvas większy niż 16 777 216 px (4096²) nie rysuje się, a toBlob
+// zwraca null — zdjęcie 48 MP z iPhone'a Pro tego nie mieści. Bazę zmniejszamy
+// przy wczytaniu (z zapasem), więc kadr/obrót/zapis zawsze mieszczą się w limicie.
+const MAX_CANVAS_PX = 16_000_000
+
+// Przeskalowanie kształtów (współrzędne obrazu + grubość) o sx/sy.
+function scaleShape(s, sx, sy) {
+  const k = Math.sqrt(sx * sy)
+  const out = { ...s }
+  if (typeof s.w === 'number') out.w = s.w * k
+  if (s.points) out.points = s.points.map((p) => ({ x: p.x * sx, y: p.y * sy }))
+  if (typeof s.x1 === 'number') { out.x1 = s.x1 * sx; out.y1 = s.y1 * sy }
+  if (typeof s.x2 === 'number') { out.x2 = s.x2 * sx; out.y2 = s.y2 * sy }
+  return out
+}
 
 // ---------- Undo/redo history reducer ----------
 // State: { shapes, past[], future[] }. Snapshots are plain shape arrays — a
@@ -181,11 +196,34 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   useEffect(() => {
     const img = new Image()
     img.onload = () => {
+      const nw = img.naturalWidth || 400, nh = img.naturalHeight || 300
       baseRef.current = img
-      setBaseSize({ w: img.naturalWidth || 400, h: img.naturalHeight || 300 })
+      let size = { w: nw, h: nh }
+      if (nw * nh > MAX_CANVAS_PX) {
+        // Za duże dla canvasu iOS → pracujemy na pomniejszonej bazie. Zapis odda
+        // ją jako nową czystą bazę (baseDirty), a kształty przechodzą w jej układ —
+        // inaczej przy ponownej edycji nie pasowałyby do zdjęcia. Kadr i obrót
+        // pracują już na pomniejszonej bazie.
+        const k = Math.sqrt(MAX_CANVAS_PX / (nw * nh))
+        const w = Math.max(1, Math.floor(nw * k)), h = Math.max(1, Math.floor(nh * k))
+        const c = document.createElement('canvas')
+        c.width = w; c.height = h
+        const ctx = c.getContext('2d')
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h)
+          baseRef.current = c
+          baseDirtyRef.current = true
+          size = { w, h }
+          const sx = w / nw, sy = h / nh
+          dispatch({ type: 'RESET', shapes: (initialShapes || []).map((s) => scaleShape(s, sx, sy)) })
+        }
+      }
+      setBaseSize(size)
       setReady(true)
     }
     img.src = source
+    // initialShapes czytane tylko przy wczytaniu bazy (edytor montowany na nowo przy każdym otwarciu).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source])
 
   // ---------- Canvas sizing (DPR-aware) via ResizeObserver ----------
@@ -835,30 +873,46 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       ...(s.points ? { points: s.points.map((p) => ({ x: p.x, y: p.y })) } : {}),
     }))
 
+    // Każda porażka (brak pamięci, toBlob → null) zostawia edytor otwarty
+    // z adnotacjami — wcześniej „Zapisz” nic nie robił i praca przepadała.
+    const fail = (e) => {
+      if (e) console.warn('annotator save failed', e)
+      toast.error('Nie udało się zapisać zdjęcia z adnotacjami (za mało pamięci). Adnotacje są nadal w edytorze — zamknij inne karty i spróbuj ponownie.')
+    }
+
     // Clean base blob — only when crop/rotate mutated it (else caller keeps the
     // existing base / snapshots the pristine original, avoiding a re-encode).
+    // Brudnej bazy nie wolno pominąć: kształty są już w jej układzie.
     const makeBase = (cb) => {
       if (!baseDirtyRef.current) { cb(undefined); return }
       const bc = document.createElement('canvas')
       bc.width = B.w; bc.height = B.h
-      bc.getContext('2d').drawImage(baseRef.current, 0, 0, B.w, B.h)
-      if (bc.toBlob) bc.toBlob((b) => cb(b || undefined), type, isPng ? undefined : 0.95)
-      else cb(undefined)
+      const bctx = bc.getContext('2d')
+      if (!bctx) { fail(); return }
+      bctx.drawImage(baseRef.current, 0, 0, B.w, B.h)
+      const done = (b) => (b ? cb(b) : fail())
+      if (bc.toBlob) bc.toBlob(done, type, isPng ? undefined : 0.95)
+      else fetch(bc.toDataURL(type, 0.95)).then((r) => r.blob()).then(done, fail)
     }
 
-    // Flattened export image (base + shapes baked in).
-    const out = document.createElement('canvas')
-    out.width = B.w; out.height = B.h
-    const octx = out.getContext('2d')
-    octx.drawImage(baseRef.current, 0, 0, B.w, B.h)
-    for (const s of shapes) drawShape(octx, s)
+    try {
+      // Flattened export image (base + shapes baked in).
+      const out = document.createElement('canvas')
+      out.width = B.w; out.height = B.h
+      const octx = out.getContext('2d')
+      if (!octx) { fail(); return }
+      octx.drawImage(baseRef.current, 0, 0, B.w, B.h)
+      for (const s of shapes) drawShape(octx, s)
 
-    const emit = (flatBlob) => {
-      if (!flatBlob) return
-      makeBase((baseBlob) => onSave({ blob: flatBlob, shapes: shapesCopy, baseBlob }))
+      const emit = (flatBlob) => {
+        if (!flatBlob) { fail(); return }
+        makeBase((baseBlob) => onSave({ blob: flatBlob, shapes: shapesCopy, baseBlob }))
+      }
+      if (out.toBlob) out.toBlob(emit, type, isPng ? undefined : 0.92)
+      else fetch(out.toDataURL(type, 0.92)).then((r) => r.blob()).then(emit, fail)
+    } catch (e) {
+      fail(e)
     }
-    if (out.toBlob) out.toBlob(emit, type, isPng ? undefined : 0.92)
-    else fetch(out.toDataURL(type, 0.92)).then((r) => r.blob()).then(emit)
   }
 
   const zoomPct = baseSize.w ? Math.round((view.scale / (fitScale() || 1)) * 100) : 100

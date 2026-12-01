@@ -658,6 +658,11 @@ wartości osiadał w bazie na stałe. Lista zapełniała się szkicami-widmami.
   Adnotacje są **nie-destrukcyjne** — po wyjściu z edytora można wrócić i
   poprawić/usunąć naniesione uwagi (czysta baza + wektorowe kształty są
   zapisywane obok spłaszczonej wersji eksportowej).
+  **Duże zdjęcia** (v1.19, P5): zdjęcie powyżej 16 MP (np. 48 MP z iPhone'a Pro)
+  edytor pomniejsza przy otwarciu do ~16 MP, bo canvas iOS większy niż 4096²
+  px nie zapisuje się (`toBlob` → `null`). Pomniejszona baza zapisuje się jako
+  nowa czysta baza, a kształty przechodzą w jej układ. Nieudany zapis pokazuje
+  komunikat i zostawia edytor otwarty z adnotacjami.
 - **Dyktowanie głosem** (`VoiceMic`) — w polach wielolinijkowych (`MicTextarea`)
   oraz, od v0.49, w opisowych polach jednoliniowych (`MicInput`): kryterium
   akceptacji SAT/FAT, komentarz punktu prototypu, komentarz części serwisu.
@@ -810,7 +815,10 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.18.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.19.** Skrót ostatnich zmian:
+- **v1.19** — adnotacje na zdjęciach 48 MP (P5): edytor pracuje na kopii
+  pomniejszonej do limitu canvasu iOS, więc „Zapisz” działa; błąd zapisu daje
+  komunikat zamiast cichej utraty adnotacji.
 - **v1.18** — PDF dla klienta (P8, P6): sam PDF nie odsyła już do paczki ZIP
   ani nie ma martwych linków do wideo; długa nazwa pliku albo numer bez spacji
   nie miażdży sąsiednich kolumn tabeli i nie wjeżdża na logo.
