@@ -48,19 +48,27 @@ function VersionBadge() {
 
   const onClick = async () => {
     if (checking) return
+    // Bez sieci nie da się ani sprawdzić, ani pobrać wersji — a „Wymuś
+    // odświeżenie" offline zostawiłoby aplikację bez kodu (W8, v1.15).
+    if (navigator.onLine === false) {
+      toast.error('Brak sieci — aktualizację sprawdzisz po powrocie zasięgu. Aplikacja działa dalej offline.')
+      return
+    }
     setChecking(true)
     try {
       const found = await checkForUpdate()
       if (found) return // banner z <UpdatePrompt> pokaże się sam
       const force = await confirm(
-        `Masz najnowszą wersję (${APP_VERSION}).\n\nJeśli na telefonie wciąż widzisz starą — wymuś pełne pobranie z sieci (wyczyści pamięć podręczną i przeładuje). Twoje raporty zostają nienaruszone.`,
+        `Nie znaleziono nowszej wersji niż ${APP_VERSION}.\n\nJeśli na telefonie wciąż widzisz starą — wymuś pełne pobranie z sieci (wyczyści pamięć podręczną i przeładuje). Wymaga działającego internetu; bez niego nic nie zostanie usunięte. Twoje raporty zostają nienaruszone.`,
         {
           title: 'Sprawdzanie aktualizacji',
           confirmLabel: 'Wymuś odświeżenie',
           cancelLabel: 'OK',
         }
       )
-      if (force) await forceUpdate()
+      if (force && (await forceUpdate()) === 'offline') {
+        toast.error('Brak połączenia z serwerem — pamięć podręczna NIE została wyczyszczona. Spróbuj, gdy wróci internet.')
+      }
     } catch (e) {
       toast.error('Nie udało się sprawdzić aktualizacji')
     } finally {
@@ -198,7 +206,10 @@ function AppShell() {
 
       <main className="flex-1">
         <div className="max-w-5xl mx-auto px-4 py-6">
-          {page}
+          {/* Siatka per strona (W9): nagłówek zostaje, zmiana trasy zeruje błąd. */}
+          <ErrorBoundary inline key={`${route.name}/${route.id || ''}`}>
+            {page}
+          </ErrorBoundary>
         </div>
       </main>
 

@@ -19,7 +19,7 @@ const SWContext = createContext({
   setNeedRefresh: () => {}, setOfflineReady: () => {},
   updateNow: () => {},
   checkForUpdate: async () => false,
-  forceUpdate: async () => {},
+  forceUpdate: async () => 'cancelled',
 })
 
 // Zapis oczekujących zmian przed KAŻDYM przeładowaniem (W6). Gdy zapis padł
@@ -33,6 +33,23 @@ function flushBeforeReload() {
     'Przeładowanie je usunie.\n\nAnuluj → zrób backup (eksport paczki) i zwolnij miejsce.\n' +
     'OK → przeładuj mimo to.'
   )
+}
+
+// Czy serwer aplikacji naprawdę odpowiada (W8). `navigator.onLine` nie wystarcza:
+// Wi-Fi w hali bywa „połączone” bez internetu. Parametr w URL-u omija precache
+// Workboxa, `no-store` — pamięć HTTP; limit 6 s, żeby słaby zasięg nie wisiał.
+export async function serverReachable() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 6000) : null
+  try {
+    const res = await fetch(`./index.html?netprobe=${Date.now()}`, { cache: 'no-store', signal: ctrl?.signal })
+    return res.ok
+  } catch {
+    return false
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 // Pobierz rejestrację SW — z ref (szybka ścieżka) albo z API (gdy ref pusty,
@@ -131,8 +148,12 @@ export function SWProvider({ children }) {
   // iOS), czyścimy WSZYSTKIE cache Workboxa i przeładowujemy. Po reloadzie stary
   // SW nie ma już z czego serwować → index.html i JS lecą z sieci (świeże).
   // Dane użytkownika są w IndexedDB (nie w Cache API), więc NIE giną.
+  // Bez sieci (hala) skasowany cache = aplikacja nie wstanie do powrotu zasięgu
+  // (W8, v1.15) — dlatego najpierw sprawdzamy, że serwer odpowiada, i dopiero
+  // wtedy cokolwiek kasujemy. Zwraca 'offline' | 'cancelled' | 'reloading'.
   const forceUpdate = async () => {
-    if (!flushBeforeReload()) return // W6 + Z4
+    if (!(await serverReachable())) return 'offline'
+    if (!flushBeforeReload()) return 'cancelled' // W6 + Z4
     try {
       const r = await getRegistration(regRef)
       if (r) {
@@ -148,6 +169,7 @@ export function SWProvider({ children }) {
     } finally {
       window.location.reload()
     }
+    return 'reloading'
   }
 
   return (

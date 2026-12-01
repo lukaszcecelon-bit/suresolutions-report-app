@@ -791,7 +791,12 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.14.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.15.** Skrót ostatnich zmian:
+- **v1.15** — odporność (przegląd 2026-11-30, W8–W9): „Wymuś odświeżenie" najpierw
+  sprawdza, czy serwer odpowiada — bez sieci nic nie kasuje i mówi o tym (W8);
+  ekran błędu ma przycisk „Zapisz kopię wszystkich raportów" (gdy pełna kopia
+  padnie — awaryjny plik `.json` z tekstem raportów), a wyjątek na jednej stronie
+  nie zabiera nagłówka; zmiana trasy zeruje błąd (W9).
 - **v1.14** — poprawki z audytu P1/P3/P4: załącznik zdjęć numeruje po pełnej liście
   (jak pliki w ZIP-ie) i pokazuje zdjęcie niedostępne na urządzeniu zamiast je pomijać;
   reklamacja mówi o częściowym braku zdjęć; ZIP dostaje `UWAGA-brakujace-zdjecia.txt`;

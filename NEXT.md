@@ -1,10 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: W8+W9 — „Wymuś odświeżenie” offline + ErrorBoundary z backupem | model: Opus medium | Codex: brak (mała zmiana)
-Postęp: 0/3 wyniki z decyzji 2026-12-01 (W8+W9, L7/A4, W7)
+Następna partia: L7/A4 wg D7 — „Wyślij mailem” widoczny wszędzie | model: Opus medium | Codex: brak (mała zmiana)
+Postęp: 1/3 wyniki z decyzji 2026-12-01 (W8+W9 ✔, L7/A4, W7)
 
-## Stan (2026-12-01, partia decyzyjna)
-- Produkcja = GitHub `main` = v1.14 (Pages sprawdzone). CI przypięte do `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
-- Człowiek wybrał kolejność i wariant L7/A4 (D6, D7). Kod bez zmian od v1.14; build OK, `npm run test:e2e` 45/45.
+## Stan (2026-12-01, W8+W9 → v1.15)
+- v1.15 na gałęzi `fix/partia-2-pdf-data`, **nie na produkcji** (produkcja = `main` = v1.14; fast-forward tylko za zgodą człowieka).
+- W8: „Wymuś odświeżenie” najpierw sprawdza serwer (`serverReachable()` w `SWManager.jsx`), offline nic nie kasuje; W9: ErrorBoundary z backupem
+  (+ awaryjny `.json`), druga siatka `inline` wokół strony w `App.jsx`. Build OK, `npm run test:e2e` 47/47; testy W8/W9 padają na v1.14.
+- Partię zrobiono w sesji decyzyjnej — dyspozycja człowieka 2026-12-01: „Tak, rób tutaj” (tylko ta sesja, ten jeden wynik).
 - Hipoteza (niesprawdzona na sprzęcie): Edge/Chrome na Windows mają `canShareFiles() === true`, więc „Wyślij mailem” (`ReportActionBar.jsx:74`) jest tam ukryty.
 - Otwarte poza kolejką: `MediaUploader.removeItem` kasuje blob od razu, także gdy zapis padł; testy partii 1 nie sprawdzone na v1.8;
   sekcje 3/5 przeglądu (PRZEGLAD-2026-11-30.md) poza planem; pamięć Safari przy 30 zdjęciach niezmierzona na iPhonie.
@@ -26,5 +28,4 @@ PWA klient-only (React 18 + Vite, localStorage + IndexedDB), deploy GitHub Actio
 Dokumentacja: `APLIKACJA.md` (§4 „Ochrona przed utratą danych”). Testy: `npm run build` + `npm run test:e2e` (Playwright).
 
 ## Kolejne partie
-- L7/A4 wg D7 („Wyślij mailem” wszędzie) | model: Opus medium
 - W7 — dwie karty z tym samym raportem nadpisują się bez ostrzeżenia (`storage.js`, `useAutoSave.js`) | model: Opus medium

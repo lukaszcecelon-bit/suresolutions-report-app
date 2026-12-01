@@ -1459,3 +1459,53 @@ test('A7+A8: podpowiedź km z przecinkiem; same spacje nie dają „0 km" (v1.13
   await page.locator('#visit-travel-km').focus()
   await expect(page.getByRole('button', { name: '12,5' })).toBeVisible()
 })
+
+// =====================================================================
+// v1.15: W8 + W9 (przegląd 2026-11-30)
+// =====================================================================
+
+test('W8: „Wymuś odświeżenie" bez sieci nie kasuje pamięci aplikacji (v1.15)', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /Nowy raport/ })).toBeVisible()
+  await page.evaluate(() => { window.__w8 = 'ta sama strona' })
+
+  // Całkiem offline: nawet nie sprawdza, od razu czytelny komunikat.
+  await page.context().setOffline(true)
+  await page.getByRole('button', { name: 'Sprawdź aktualizacje' }).click()
+  await expect(page.getByText(/Brak sieci/)).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.context().setOffline(false)
+
+  // „Połączone” Wi-Fi bez internetu: serwer nie odpowiada → nic nie kasujemy.
+  await page.evaluate(() => {
+    const orig = window.fetch
+    window.fetch = (u, o) => String(u).includes('netprobe') ? Promise.reject(new TypeError('Failed to fetch')) : orig(u, o)
+    caches.open('w8-probe').then((c) => c.put('/w8-probe', new Response('x')))
+  })
+  await page.getByRole('button', { name: 'Sprawdź aktualizacje' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Wymuś odświeżenie' }).click({ timeout: 30_000 })
+  await expect(page.getByText(/NIE została wyczyszczona/)).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => window.__w8)).toBe('ta sama strona')
+  expect(await page.evaluate(() => caches.has('w8-probe'))).toBe(true)
+})
+
+test('W9: raport z danymi wywołującymi wyjątek daje backup i powrót, nagłówek zostaje (v1.15)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_w9', { actions: 'zepsute' }), serviceReport('r_w9ok')])
+  await page.goto('/#/service/r_w9')
+  const alert = page.getByRole('alert').filter({ hasText: 'Coś poszło nie tak' })
+  await expect(alert).toBeVisible()
+  // Siatka per strona: nagłówek aplikacji nadal działa.
+  await expect(page.getByRole('button', { name: 'Ustawienia' })).toBeVisible()
+
+  const download = page.waitForEvent('download', { timeout: 30_000 })
+  await alert.getByRole('button', { name: /Zapisz kopię/ }).click()
+  expect((await download).suggestedFilename()).toMatch(/^backup_raporty-sure_.*\.zip$/)
+  await expect(alert.getByText(/Kopia zapisana/)).toBeVisible()
+
+  // Powrót bez przeładowania; zmiana trasy zeruje błąd, zdrowy raport się otwiera.
+  await alert.getByRole('button', { name: /Wróć do listy raportów/ }).click()
+  await expect(page.getByText('Coś poszło nie tak')).toHaveCount(0)
+  await page.goto('/#/service/r_w9ok')
+  await expect(page.locator('input.field-input').first()).toBeVisible()
+})
