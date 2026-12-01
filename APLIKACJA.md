@@ -389,7 +389,13 @@ Rdzeń: **`src/utils/pdf/core.js`** + 6 modułów per typ
   zdjęcia-dowody są już duże w treści).
 - **Bez hiperłączy na zdjęciach** (v0.37) — miniaturki i duże zdjęcia w PDF nie
   są już klikalnymi linkami (mylące dla odbiorcy, bo prowadziły do plików w ZIP).
-  Link zostaje wyłącznie przy **nazwie pliku wideo** (wideo nie da się osadzić w PDF).
+  Link zostaje wyłącznie przy **nazwie pliku wideo** (wideo nie da się osadzić w PDF)
+  i tylko w PDF-ie z paczki ZIP (v1.18, P8): sam PDF ma notatkę „pliki są przekazywane
+  osobno”, bez linków i bez odsyłania do paczki (`ctx.inPackage`).
+- **Długie ciągi w tabelach** (v1.18, P6) — w kolumnach bez stałej szerokości słowo
+  szersze niż 30 mm jest dzielone przed obliczeniem szerokości (`breakLongTokens`);
+  przedtem długa nazwa pliku miażdżyła sąsiednie kolumny do 3–5 mm. Numer raportu
+  w nagłówku łamie się jak tytuł.
 - **Fabryka generatorów** (`makeReportGenerators`, v0.36) — każdy moduł deklaruje
   tylko `collectMedia`, funkcję rysującą `buildPdf` i `baseName`; fabryka tworzy
   `buildXPdf` i `buildXPackage` zwracające `{ blob, filename }` (bez pobierania).
@@ -804,7 +810,10 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.17.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.18.** Skrót ostatnich zmian:
+- **v1.18** — PDF dla klienta (P8, P6): sam PDF nie odsyła już do paczki ZIP
+  ani nie ma martwych linków do wideo; długa nazwa pliku albo numer bez spacji
+  nie miażdży sąsiednich kolumn tabeli i nie wjeżdża na logo.
 - **v1.17** — dwie karty z tym samym raportem (W7): karta bez niezapisanej
   edycji wczytuje wersję z innej karty, a przy równoczesnej edycji baner pyta,
   która wersja zostaje — wcześniej ostatni zapis nadpisywał cały raport (§4).

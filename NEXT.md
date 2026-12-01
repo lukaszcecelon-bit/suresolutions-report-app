@@ -1,15 +1,16 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: CZEKA NA CZŁOWIEKA — wybór kolejnego tematu z „Otwarte poza kolejką” | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
-Postęp: 3/3 wyniki z decyzji 2026-12-01 (W8+W9 ✔, L7/A4 ✔, W7 ✔)
+Następna partia: CZEKA NA CZŁOWIEKA — wdrożenie v1.18 na produkcję (fast-forward `main`), potem wybór tematu | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
+Postęp: przegląd 2026-11-30, sekcje 1–4: 28/31 punktów ✔ (zostają P5, P7, P9)
 
-## Stan (2026-12-01, W7 → v1.17)
-- Produkcja = GitHub `main` = v1.17 (fast-forward za zgodą człowieka 2026-12-01: „Tak, wdrażaj”; deploy OK, Pages sprawdzone — bundel ma v1.17 i baner W7).
-- W7: `useAutoSave` pamięta `updatedAt` wersji karty i przed zapisem czyta dysk (`readStoredReport`). Bez niezapisanej edycji karta wczytuje wersję z innej karty; z edycją — baner „Zachowaj moją / Wczytaj z innej karty” (`ReportTopBar.jsx`); usunięty raport nie wraca bez pytania. APLIKACJA.md §4 i §12.
-  Build OK, `npm run test:e2e` 52/52; 3 nowe testy W7 padają na v1.16. Baner obejrzany w podglądzie (tryb ciemny).
-- Ograniczenie W7: konflikt wykryty dopiero przy zamykaniu karty (`pagehide`) zostaje bez zapisu — wygrywa wersja z dysku.
-- Niesprawdzone na sprzęcie: Edge/Chrome na Windows `canShareFiles()` + Outlook w oknie udostępniania (v1.16); dwie karty na iPhonie (PWA i Safari mają na iOS osobną pamięć — W7 dotyczy głównie desktopu/Androida).
-- Otwarte poza kolejką: `MediaUploader.removeItem` kasuje blob od razu, także gdy zapis padł; testy partii 1 nie sprawdzone na v1.8;
-  sekcje 3/5 przeglądu (PRZEGLAD-2026-11-30.md) poza planem; pamięć Safari przy 30 zdjęciach niezmierzona; CI na `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
+## Stan (2026-12-01, P8+P6 → v1.18)
+- Gałąź `fix/partia-2-pdf-data` = v1.18, **niewdrożona**; produkcja (`main`) = v1.17. Wdrożenie tylko za zgodą człowieka.
+- Wybór człowieka 2026-12-01: najpierw „1: PDF (P3+P4)” — okazały się zrobione w v1.10 (brakowało ✔ w przeglądzie); potem „P8+P6 (PDF klienta)”.
+- P8: notatka „paczka ZIP / kliknij nazwę” i linki do wideo tylko w PDF-ie z paczki (`ctx.inPackage`); sam PDF: „pliki są przekazywane osobno”.
+- P6: realny tylko w kolumnach bez stałej szerokości (tabela wideo) — `breakLongTokens` dzieli słowa > 30 mm przed obliczeniem szerokości; numer w nagłówku łamany. Tabele ze stałą szerokością były w porządku (jsPDF tnie słowa).
+- Build OK; nowy test „P8+P6” pada na v1.17 (opis łamany po 4 litery), przechodzi na v1.18. Łamanie numeru w nagłówku bez testu i nieobejrzane.
+- Przegląd: ✔ dopisane przy W6–W9, P3, P4, P6, P8. Otwarte: P5 (adnotacja 48 MP), P7 (pamięć podglądu PDF), P9 (duże wideo w ZIP/backupie), sekcja 5.
+- Otwarte poza kolejką: `MediaUploader.removeItem` kasuje blob od razu, także gdy zapis padł; pamięć Safari przy 30 zdjęciach niezmierzona; CI na `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
+- Niesprawdzone na sprzęcie: Edge/Chrome na Windows `canShareFiles()` + Outlook (v1.16); dwie karty na iPhonie (W7).
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/` — nie ruszane.
 
 ## Obowiązujące decyzje
@@ -23,9 +24,11 @@ Postęp: 3/3 wyniki z decyzji 2026-12-01 (W8+W9 ✔, L7/A4 ✔, W7 ✔)
 
 ## Cel i środowisko
 PWA klient-only (React 18 + Vite, localStorage + IndexedDB), deploy GitHub Actions → Pages po pushu do `main`.
-Dokumentacja: `APLIKACJA.md` (§4 „Ochrona przed utratą danych”). Testy: `npm run build` + `npm run test:e2e` (Playwright).
+Dokumentacja: `APLIKACJA.md` (§4 „Ochrona przed utratą danych”). Testy: `npm run build` + `npm run test:e2e` (Playwright, testuje `dist` — najpierw build).
+Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją tematu sprawdź `git log -S` w kodzie).
 
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Następny temat: do wyboru przez człowieka z listy „Otwarte poza kolejką” | model: Opus medium
+- Wdrożenie v1.18: fast-forward `main` + push, sprawdzenie Pages | model: Sonnet medium
+- Następny temat do wyboru: P5 / P7 / P9 / `removeItem` / sekcja 5 przeglądu | model: Opus medium

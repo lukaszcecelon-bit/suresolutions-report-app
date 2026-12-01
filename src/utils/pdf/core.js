@@ -448,7 +448,10 @@ export function drawReportHeader(ctx, { title, number, subtitle }) {
   let ty = top + 3.5
   tlines.forEach((l) => { doc.text(l, rx, ty, { align: 'right' }); ty += 4.6 })
   doc.setFont('Roboto', 'bold'); doc.setFontSize(12); setInk(doc, INK)
-  doc.text('Nr: ' + (number || '—'), rx, ty + 1.2, { align: 'right' })
+  // Numer łamany jak tytuł (przegląd P6): długi numer projektu bez spacji
+  // wjeżdżał wyrównany do prawej na logo.
+  const nlines = doc.splitTextToSize('Nr: ' + (number || '—'), contentW - 42)
+  nlines.forEach((l, i) => { doc.text(l, rx, ty + 1.2, { align: 'right' }); if (i < nlines.length - 1) ty += 5 })
   const baseY = Math.max(top + logoH, ty + 3) + 2
   setDraw(doc, BLUE); doc.setLineWidth(0.8)
   doc.line(margin.l, baseY, margin.l + contentW, baseY)
@@ -547,6 +550,37 @@ export function drawStatCards(ctx, cards) {
   doc.setFont('Roboto', 'normal'); doc.setFontSize(BODY_FS); setInk(doc, INK)
 }
 
+// DŁUGIE CIĄGI BEZ SPACJI (przegląd 2026-11-30, P6). autotable liczy minimalną
+// szerokość kolumny z najdłuższego „słowa", więc w kolumnie bez stałej
+// szerokości nazwa pliku albo nr seryjny zabierały prawie całą stronę,
+// a sąsiednie kolumny kurczyły się do 3–5 mm i łamały tekst litera po literze.
+// Słowo szersze niż `maxW` dzielimy więc na wiersze, ZANIM autotable policzy
+// szerokości. `measure`/`split` to doc.getTextWidth / doc.splitTextToSize
+// (jsPDF tnie za długie słowa po znakach). Kolumny o stałej szerokości tego nie
+// potrzebują — tam autotable sam łamie słowa do szerokości kolumny.
+export const LONG_TOKEN_MM = 30
+export function breakLongTokens(lines, measure, split, maxW) {
+  const out = []
+  for (const line of lines) {
+    if (typeof line !== 'string' || line === '') { out.push(line); continue }
+    let cur = ''
+    for (const tok of line.split(/(\s+)/)) {
+      if (tok && !/^\s+$/.test(tok) && measure(tok) > maxW) {
+        const parts = split(tok, maxW)
+        if (parts.length > 1) {
+          out.push(cur + parts[0])
+          for (let i = 1; i < parts.length - 1; i++) out.push(parts[i])
+          cur = parts[parts.length - 1]
+          continue
+        }
+      }
+      cur += tok
+    }
+    out.push(cur)
+  }
+  return out
+}
+
 // Tabela przez jspdf-autotable z brandingiem SureSolutions.
 // opts: { columns:[{header,dataKey,width?,align?}], rows:[obj],
 //   thumbsCol?, thumbsKey? (pole z deskryptorami), badge?:{col,resolve(raw)->{text,kind}},
@@ -589,6 +623,10 @@ export function drawTable(ctx, opts) {
       if (opts.badge && key === opts.badge.col) {
         data.cell.text = []
         data.cell.styles.minCellHeight = Math.max(data.cell.styles.minCellHeight || 0, 7)
+      } else if (!widthByKey[key] && Array.isArray(data.cell.text)) {
+        const st = data.cell.styles
+        doc.setFont(st.font || 'Roboto', st.fontStyle || 'normal'); doc.setFontSize(st.fontSize || BODY_FS)
+        data.cell.text = breakLongTokens(data.cell.text, (t) => doc.getTextWidth(t), (t, w) => doc.splitTextToSize(t, w), LONG_TOKEN_MM)
       }
       if (opts.thumbsKey && key === opts.thumbsCol) {
         const thumbs = data.row.raw?.[opts.thumbsKey]
@@ -828,7 +866,13 @@ export function drawVideosTable(ctx, videos) {
   const { doc, margin, contentW } = ctx
   drawSectionHeader(ctx, 'Dokumentacja wideo')
   doc.setFont('Roboto', 'normal'); doc.setFontSize(7.5); setInk(doc, MUT)
-  const note = doc.splitTextToSize('Pełne pliki wideo znajdziesz w paczce ZIP w folderze wideo/. Kliknij nazwę pliku, aby otworzyć wideo (po rozpakowaniu paczki na komputerze).', contentW)
+  // Notatka o paczce i klikalne nazwy TYLKO w PDF-ie z paczki ZIP (przegląd P8).
+  // Sam PDF (mail, Teams) nie ma folderu wideo/ — klient szukał paczki, której
+  // nie dostał, a linki prowadziły donikąd.
+  const inPackage = !!ctx.inPackage
+  const note = doc.splitTextToSize(inPackage
+    ? 'Pełne pliki wideo znajdziesz w paczce ZIP w folderze wideo/. Kliknij nazwę pliku, aby otworzyć wideo (po rozpakowaniu paczki na komputerze).'
+    : 'Nagrań wideo nie da się umieścić w PDF-ie. Poniżej lista nagrań wykonanych w trakcie prac — pliki są przekazywane osobno.', contentW)
   note.forEach((l) => { doc.text(l, margin.l, ctx.y + 3); ctx.y += 4 })
   ctx.y += 1
   setInk(doc, INK)
@@ -836,18 +880,18 @@ export function drawVideosTable(ctx, videos) {
     nr: String(i + 1).padStart(2, '0'),
     kontekst: v._ctxLabel || '—',
     opis: v.description || '—',
-    plik: v._zipFilename || v.filename || '—',
-    _target: v._zipFilename ? 'wideo/' + v._zipFilename : null,
+    plik: v._zipFilename || v.filename || '—', // ta sama nazwa co w paczce — da się dopasować plik
+    _target: inPackage && v._zipFilename ? 'wideo/' + v._zipFilename : null,
   }))
   drawTable(ctx, {
     columns: [
       { header: 'Nr', dataKey: 'nr', width: 12 },
       { header: 'Kontekst', dataKey: 'kontekst' },
       { header: 'Opis', dataKey: 'opis' },
-      { header: 'Plik w paczce', dataKey: 'plik' },
+      { header: inPackage ? 'Plik w paczce' : 'Nazwa pliku', dataKey: 'plik' },
     ],
     rows,
-    cellLinks: { col: 'plik', resolve: (r) => r._target },
+    ...(inPackage ? { cellLinks: { col: 'plik', resolve: (r) => r._target } } : {}),
   })
 }
 
@@ -876,7 +920,8 @@ function applyLinks(ctx) {
 
 // Główne wejście: drawFn(ctx) rysuje raport prymitywami; my dokładamy stopki+linki.
 // `attach` (opcjonalne) — paczka danych zaszywana w PDF-ie, patrz pdfAttachment.js.
-export async function renderReportToBlob(drawFn, { attach } = {}) {
+// `inPackage` — PDF trafi do paczki ZIP razem z folderem wideo/ (przegląd P8).
+export async function renderReportToBlob(drawFn, { attach, inPackage } = {}) {
   const { doc, autoTable } = await setupDoc()
   if (attach) {
     const { attachFileToPdf } = await import('../pdfAttachment.js')
@@ -890,6 +935,7 @@ export async function renderReportToBlob(drawFn, { attach } = {}) {
   }
   const logo = await getLogoDataUrl()
   const ctx = makeCtx(doc, autoTable, logo)
+  ctx.inPackage = !!inPackage
   await drawFn(ctx)
   applyFooters(ctx)
   applyLinks(ctx)
@@ -920,7 +966,7 @@ export function makeReportGenerators(collectMedia, drawPdf, baseName) {
       return { blob: pdfBlob, filename: baseName(r) + '.pdf', missingPhotos }
     },
     pkg: async (report) => {
-      const { r, photos, videos, pdfBlob, missingPhotos } = await buildReportPdf(report, collectMedia, drawPdf)
+      const { r, photos, videos, pdfBlob, missingPhotos } = await buildReportPdf(report, collectMedia, drawPdf, { inPackage: true })
       return { ...(await assemblePackage(pdfBlob, photos, videos, baseName(r))), missingPhotos }
     },
     // PDF DO PRZENIESIENIA (v1.4): ten sam dokument, ale z zaszytą paczką

@@ -1023,6 +1023,42 @@ test('P3+P4: brakujące zdjęcie ostrzega, znaki spoza fontu nie dają krzaków 
   expect(text).toMatch(/Zdjęcie 2 \/ 2/)
 })
 
+test('P8+P6: sam PDF nie odsyła do paczki ZIP, długa nazwa pliku nie miażdży kolumn (v1.18)', async ({ page }) => {
+  const desc = 'Test podajnika przy pelnym obciazeniu linii produkcyjnej numer trzy po regulacji'
+  await seedReports(page, [{
+    id: 'r_p8', type: 'commissioning', status: 'draft', schemaVersion: 4,
+    createdAt: '2026-12-01T08:00:00.000Z', updatedAt: '2026-12-01T08:00:00.000Z',
+    header: { reportNumber: 'URU-25-301-2026-12-01', projectNumber: '25-301', projectName: 'Linia', machineName: 'Prasa', date: '2026-12-01', author: 'Jan' },
+    phase: 'finished', manual: true,
+    sessionStartAt: '2026-12-01T08:00:00.000Z', sessionEndAt: '2026-12-01T10:00:00.000Z',
+    activeStop: null, stops: [], observations: [], conclusions: [],
+    generalMedia: [{ id: 'v1', kind: 'video', videoId: 'brak_v', filename: 'IMG_0001.MOV', mimeType: 'video/mp4', description: desc }],
+  }])
+  await page.goto('/#/commissioning/r_p8')
+  const text = await pdfText(await savePdf(page))
+  // P8: sam PDF (mail, Teams) nie każe szukać paczki ZIP ani klikać nazw.
+  expect(text).toContain('pliki są przekazywane osobno')
+  expect(text).not.toMatch(/paczce ZIP|Kliknij nazwę/)
+  // P6: nazwa pliku (~110 znaków bez spacji) nie zabiera kolumnom szerokości —
+  // przedtem „Dokumentacja ogólna" i opis łamały się litera po literze.
+  expect(text).toMatch(/Dokumentacja\s+ogólna/)
+  expect(text).toContain('Test podajnika przy pelnym obciazeniu')
+  expect(text.replace(/\s+/g, '')).toContain('01_Dokumentacja-ogolna__Test-podajnika-przy-pelnym')
+
+  // W paczce ZIP PDF zachowuje notatkę o folderze wideo/.
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Zapisz ZIP/ }).click()
+  const force = page.getByRole('button', { name: 'Pobierz mimo to' })
+  await Promise.race([dl, force.click({ timeout: 120_000 }).catch(() => {})])
+  const { default: JSZip } = await import('jszip')
+  const zip = await JSZip.loadAsync(await fs.readFile(await (await dl).path()))
+  const pdfName = Object.keys(zip.files).find((n) => n.endsWith('.pdf'))
+  const parser = new PDFParse({ data: await zip.file(pdfName).async('uint8array') })
+  const { text: zipText } = await parser.getText()
+  await parser.destroy()
+  expect(zipText).toMatch(/paczce ZIP w folderze\s+wideo\//)
+})
+
 test('Audyt P3 (Z6): reklamacja z częścią zdjęć mówi o brakach w PDF-ie (v1.14)', async ({ page }) => {
   const jpg = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 30, g: 110, b: 180 } } }).jpeg().toBuffer()
   const dataUrl = 'data:image/jpeg;base64,' + jpg.toString('base64')
