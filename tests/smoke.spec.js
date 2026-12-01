@@ -1556,3 +1556,86 @@ test('W9: raport z danymi wywołującymi wyjątek daje backup i powrót, nagłó
   await page.goto('/#/service/r_w9ok')
   await expect(page.locator('input.field-input').first()).toBeVisible()
 })
+
+// W7 (v1.17): dwie karty z tym samym raportem.
+const projectNumberOnDisk = async (page, id) => (await readReport(page, id))?.header?.projectNumber
+
+test('W7: zmiana w drugiej karcie trafia do pierwszej, kolejna edycja jej nie kasuje (v1.17)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_w7a')])
+  await page.goto('/#/service/r_w7a')
+  const first = page.locator('input.field-input').first()
+  await expect(first).toHaveValue('99-100')
+
+  const page2 = await page.context().newPage()
+  await page2.addInitScript(() => { try { localStorage.setItem('suresolutions.onboarding.v2.dismissed', '1') } catch {} })
+  await page2.goto('/#/service/r_w7a')
+  await page2.locator('input.field-input').first().fill('11-111')
+  await expect.poll(() => projectNumberOnDisk(page, 'r_w7a')).toBe('11-111')
+
+  // Karta 1 nic nie edytowała → po cichu bierze nowszą wersję, bez banera.
+  await expect(first).toHaveValue('11-111')
+  await expect(page.getByText(/Wczytano zmiany zapisane w innej karcie/)).toBeVisible()
+  await first.fill('22-222')
+  await expect.poll(() => projectNumberOnDisk(page, 'r_w7a')).toBe('22-222')
+  await expect(page.getByText('Ten raport zmieniono w innej karcie')).toHaveCount(0)
+  // …i karta 2 dostaje ją z powrotem.
+  await expect(page2.locator('input.field-input').first()).toHaveValue('22-222')
+  await page2.close()
+})
+
+test('W7: edycja nałożona na zapis z innej karty — baner wyboru, nie ciche nadpisanie (v1.17)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_w7b')])
+  await page.goto('/#/service/r_w7b')
+  const first = page.locator('input.field-input').first()
+  await expect(first).toHaveValue('99-100')
+  const banner = page.getByText('Ten raport zmieniono w innej karcie')
+
+  // „Inna karta" zapisuje raport. W tej samej karcie zdarzenie 'storage' nie
+  // przychodzi — dokładnie jak w karcie uśpionej w tle, która je przegapiła.
+  const otherTabSaves = () => page.evaluate(() => {
+    const k = 'suresolutions.report.v2:r_w7b'
+    const r = JSON.parse(localStorage.getItem(k))
+    r.header.projectName = 'Z innej karty'
+    r.updatedAt = new Date(Date.now() + 1000).toISOString()
+    localStorage.setItem(k, JSON.stringify(r))
+  })
+
+  await otherTabSaves()
+  await first.fill('33-333')
+  await expect(banner).toBeVisible()
+  await expect(page.getByText('NIE ZAPISANO')).toBeVisible()
+  let disk = await readReport(page, 'r_w7b')
+  expect(disk.header.projectName).toBe('Z innej karty')
+  expect(disk.header.projectNumber).toBe('99-100')
+
+  // „Wczytaj wersję z innej karty" → edytor pokazuje tamtą wersję, dysk bez zmian.
+  await page.getByRole('button', { name: 'Wczytaj wersję z innej karty' }).click()
+  await expect(banner).toHaveCount(0)
+  await expect(first).toHaveValue('99-100')
+  disk = await readReport(page, 'r_w7b')
+  expect(disk.header.projectName).toBe('Z innej karty')
+
+  // Druga runda: „Zachowaj moją wersję" → świadome nadpisanie.
+  await otherTabSaves()
+  await first.fill('44-444')
+  await expect(banner).toBeVisible()
+  await page.getByRole('button', { name: 'Zachowaj moją wersję' }).click()
+  await expect(banner).toHaveCount(0)
+  expect(await projectNumberOnDisk(page, 'r_w7b')).toBe('44-444')
+  // Kolejne edycje zapisują się normalnie.
+  await first.fill('45-455')
+  await expect.poll(() => projectNumberOnDisk(page, 'r_w7b')).toBe('45-455')
+})
+
+test('W7: raport usunięty w innej karcie nie wraca bez pytania (v1.17)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_w7c')])
+  await page.goto('/#/service/r_w7c')
+  const first = page.locator('input.field-input').first()
+  await expect(first).toHaveValue('99-100')
+  await page.evaluate(() => localStorage.removeItem('suresolutions.report.v2:r_w7c'))
+  await first.fill('55-555')
+  await expect(page.getByText('Ten raport usunięto w innej karcie')).toBeVisible()
+  expect(await readReport(page, 'r_w7c')).toBeNull()
+  await page.getByRole('button', { name: 'Przywróć raport z moimi zmianami' }).click()
+  expect(await projectNumberOnDisk(page, 'r_w7c')).toBe('55-555')
+})

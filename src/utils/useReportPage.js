@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import { useAutoSave } from './useAutoSave.js'
 import { isBlankReport } from './reportFields.js'
@@ -29,8 +29,12 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
   const [previewing, setPreviewing] = useState(false)
   const [preview, setPreview] = useState(null) // { blob, filename } | null
 
-  // Debounced auto-save (300ms idle) — keeps typing smooth without losing data
-  const { savedAt, saveFailed } = useAutoSave(report)
+  // Debounced auto-save (300ms idle) — keeps typing smooth without losing data.
+  // setReport → autosave może wczytać nowszą wersję z innej karty (W7, v1.17).
+  const { savedAt, saveFailed, conflict, keepMine, takeTheirs, reloadedAt } = useAutoSave(report, { setReport })
+  useEffect(() => {
+    if (reloadedAt) toast.info('Wczytano zmiany zapisane w innej karcie lub oknie')
+  }, [reloadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const locked = report.status === 'completed' && !unlocked
 
@@ -207,6 +211,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
 
   return {
     toast, confirm, savedAt, saveFailed, unsaved, discardDraft,
+    conflict, keepMine, takeTheirs,
     downloading, sending, previewing, preview,
     locked, unlock,
     finishReport, sendToDevice, downloadPdf, downloadPackage, sharePdf, sharePackage,

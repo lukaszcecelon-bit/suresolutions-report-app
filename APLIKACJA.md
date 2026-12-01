@@ -152,6 +152,15 @@ przepadła po cichu:
   stemplem wersji. Import zachowuje `updatedAt` źródła, a przy równych czasach
   domyślna akcja konfliktu to „Pomiń" (W4). Pierwszy nieudany zapis zatrzymuje
   import (W5).
+- **v1.17 (dwie karty, W7):** autosave pamięta `updatedAt` wersji, na której
+  pracuje karta, i przed każdym zapisem czyta raport prosto z `localStorage`
+  (`readStoredReport`, z pominięciem cache). Zmiana z innej karty/okna: bez
+  niezapisanej edycji karta po cichu wczytuje nowszą wersję (zdarzenie
+  `storage` albo powrót z tła) z komunikatem; z edycją — nic nie nadpisuje,
+  wskaźnik pokazuje „⚠ NIE ZAPISANO", a baner pyta: „Zachowaj moją wersję" /
+  „Wczytaj wersję z innej karty". Raport usunięty w innej karcie nie wraca bez
+  „Przywróć raport z moimi zmianami". Ograniczenie: konflikt wykryty dopiero
+  przy zamykaniu karty (`pagehide`) zostaje bez zapisu — wygrywa wersja z dysku.
 
 ### Ustawienia — `localStorage` `suresolutions.settings.v1`
 - `sharepointSubfolder` (domyślnie `08. Notesy`), e-mail zakupowca
@@ -795,7 +804,10 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.15.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.17.** Skrót ostatnich zmian:
+- **v1.17** — dwie karty z tym samym raportem (W7): karta bez niezapisanej
+  edycji wczytuje wersję z innej karty, a przy równoczesnej edycji baner pyta,
+  która wersja zostaje — wcześniej ostatni zapis nadpisywał cały raport (§4).
 - **v1.16** — „✉️ Wyślij mailem" widoczny na każdym urządzeniu (L7/A4): Edge
   i Chrome na Windows umieją udostępniać pliki, więc przycisk znikał tam, gdzie
   był najbardziej potrzebny; teraz z udostępnianiem PDF idzie jako załącznik,

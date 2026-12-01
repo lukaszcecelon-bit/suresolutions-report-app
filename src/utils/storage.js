@@ -306,6 +306,27 @@ export function getById(id) {
   return loadAll().find((r) => r.id === id) || null
 }
 
+// W7 (v1.17): raport prosto z localStorage, z pominięciem cache — inna karta
+// (PWA z ikony + przeglądarka, dwa okna) mogła go w międzyczasie zmienić albo
+// usunąć. Zwraca raport, `null` gdy wpisu nie ma, `undefined` gdy odczyt padł
+// (wtedy nie wiemy nic i autosave zachowuje się jak dotąd).
+export function readStoredReport(id) {
+  try {
+    const raw = localStorage.getItem(reportKey(id))
+    if (raw == null) return null
+    const r = JSON.parse(raw)
+    return r && r.id ? migrateReport(r) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Wersja z dysku przyjęta do edytora → cache tej karty też musi ją widzieć
+// (zdarzenie 'storage' bywa gubione przez karty uśpione w tle).
+export function invalidateReportCache() {
+  cache = null
+}
+
 // Usuwa raport i jego media — ale TYLKO te, których nie wskazuje żaden inny
 // raport (v1.9, K1). Kopia z importu albo stara wersja mogła dzielić id zdjęć
 // z oryginałem; skasowanie kopii zabierało oryginałowi wszystkie zdjęcia.

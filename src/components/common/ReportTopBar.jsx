@@ -12,6 +12,7 @@ import AutoSaveIndicator from './AutoSaveIndicator.jsx'
 // znacznik FAT/SAT w odbiorze).
 export default function ReportTopBar({ page, report, navigate, children }) {
   return (
+    <>
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-3 min-w-0">
         <button onClick={() => navigate('')} className="text-sure-blue text-sm shrink-0">
@@ -29,7 +30,40 @@ export default function ReportTopBar({ page, report, navigate, children }) {
       </div>
       <div className="flex items-center gap-3 min-w-0">
         {children}
-        <AutoSaveIndicator savedAt={page.savedAt} unsaved={page.unsaved} failed={page.saveFailed} />
+        <AutoSaveIndicator savedAt={page.savedAt} unsaved={page.unsaved} failed={page.saveFailed || !!page.conflict} />
+      </div>
+    </div>
+    <ConflictBanner page={page} navigate={navigate} />
+    </>
+  )
+}
+
+// W7 (v1.17): ten sam raport zmieniony w innej karcie/oknie, a tu czekała
+// niezapisana edycja. Nic nie nadpisujemy bez wyboru człowieka.
+function ConflictBanner({ page, navigate }) {
+  const c = page.conflict
+  if (!c) return null
+  const btn = 'btn-sm border shrink-0 '
+  return (
+    <div role="alert" className="rounded-lg border border-amber-400 dark:border-amber-500/50 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 space-y-2">
+      <div className="text-sm text-amber-900 dark:text-amber-100">
+        {c.theirs
+          ? <>⚠ <strong>Ten raport zmieniono w innej karcie lub oknie.</strong> Twoje ostatnie zmiany NIE są zapisane — wybierz, która wersja zostaje. Druga przepadnie.</>
+          : <>⚠ <strong>Ten raport usunięto w innej karcie lub oknie.</strong> Twoje ostatnie zmiany NIE są zapisane.</>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={page.keepMine} className={btn + 'bg-amber-600 text-white border-amber-600 hover:bg-amber-700'}>
+          {c.theirs ? 'Zachowaj moją wersję' : 'Przywróć raport z moimi zmianami'}
+        </button>
+        {c.theirs ? (
+          <button onClick={page.takeTheirs} className={btn + 'bg-white text-sure-dark border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600'}>
+            Wczytaj wersję z innej karty
+          </button>
+        ) : (
+          <button onClick={() => navigate('')} className={btn + 'bg-white text-sure-dark border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600'}>
+            Zamknij raport
+          </button>
+        )}
       </div>
     </div>
   )
