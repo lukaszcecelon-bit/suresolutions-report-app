@@ -3,7 +3,7 @@ Następna partia: L7/A4 wg D7 — „Wyślij mailem” widoczny wszędzie | mode
 Postęp: 1/3 wyniki z decyzji 2026-12-01 (W8+W9 ✔, L7/A4, W7)
 
 ## Stan (2026-12-01, W8+W9 → v1.15)
-- v1.15 na gałęzi `fix/partia-2-pdf-data`, **nie na produkcji** (produkcja = `main` = v1.14; fast-forward tylko za zgodą człowieka).
+- Produkcja = GitHub `main` = v1.15 (fast-forward za zgodą człowieka 2026-12-01; deploy OK, Pages sprawdzone — bundel ma v1.15). CI na `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
 - W8: „Wymuś odświeżenie” najpierw sprawdza serwer (`serverReachable()` w `SWManager.jsx`), offline nic nie kasuje; W9: ErrorBoundary z backupem
   (+ awaryjny `.json`), druga siatka `inline` wokół strony w `App.jsx`. Build OK, `npm run test:e2e` 47/47; testy W8/W9 padają na v1.14.
 - Partię zrobiono w sesji decyzyjnej — dyspozycja człowieka 2026-12-01: „Tak, rób tutaj” (tylko ta sesja, ten jeden wynik).
