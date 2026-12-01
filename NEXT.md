@@ -1,9 +1,9 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: CZEKA NA CZŁOWIEKA — zgoda na wdrożenie v1.19, potem wybór tematu (P7 / P9 / `removeItem` / sekcja 5 przeglądu) | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
+Następna partia: CZEKA NA CZŁOWIEKA — wybór tematu (P7 / P9 / `removeItem` / sekcja 5 przeglądu) | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
 Postęp: przegląd 2026-11-30, sekcje 1–4: 29/31 punktów ✔ (zostają P7, P9)
 
-## Stan (2026-12-01, partia P5 → v1.19)
-- Wybór człowieka 2026-12-01: „P5 adnotacja 48 MP”. v1.19 zacommitowana na `fix/partia-2-pdf-data`; **produkcja = v1.18** (`main` bez zmian) — wdrożenie czeka na zgodę.
+## Stan (2026-12-01, wdrożenie v1.19)
+- Wybór człowieka 2026-12-01: „P5 adnotacja 48 MP”. Produkcja = `main` = `fix/partia-2-pdf-data` = v1.19 (`f386d38`). Zgoda człowieka 2026-12-01: „Tak, wdrażaj”. Workflow Pages: success; index → `index-CcoEkihT.js` zawiera `v1.19`.
 - P5: `PhotoAnnotator` przy wczytaniu pomniejsza bazę > 16 MP do `MAX_CANVAS_PX` (16 mln px, limit iOS 16 777 216); baza oznaczona jako zmieniona, więc zapis oddaje ją jako nową czystą bazę, a `initialShapes` są przeskalowane (`scaleShape`). Każdy błąd zapisu (toBlob → null, brak kontekstu, wyjątek) → toast, edytor zostaje otwarty.
 - Skutek uboczny (świadomy): zaadnotowane zdjęcie 48 MP trafia do eksportu jako ~16 MP (4618×3464).
 - Build OK; `test:e2e` 54/54. Nowy test „P5” pada na v1.18 (brak komunikatu), przechodzi na v1.19. Nieobejrzane na prawdziwym iPhonie Pro.
