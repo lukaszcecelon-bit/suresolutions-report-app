@@ -3,7 +3,7 @@ Następna partia: W7 — dwie karty z tym samym raportem nadpisują się bez ost
 Postęp: 2/3 wyniki z decyzji 2026-12-01 (W8+W9 ✔, L7/A4 ✔, W7)
 
 ## Stan (2026-12-01, L7/A4 → v1.16)
-- Produkcja = GitHub `main` = v1.15. v1.16 jest na gałęzi `fix/partia-2-pdf-data` — fast-forward `main` czeka na zgodę człowieka. CI na `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
+- Produkcja = GitHub `main` = v1.16 (fast-forward za zgodą człowieka 2026-12-01; deploy OK, Pages sprawdzone — bundel ma v1.16). CI na `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
 - L7/A4: „Wyślij mailem” w `ReportActionBar.jsx` widoczny zawsze (wcześniej `!canShare`); logika `emailReport` bez zmian. Pomoc i APLIKACJA.md §7 zaktualizowane.
   Build OK, `npm run test:e2e` 49/49; dwa nowe testy (Web Share podmieniony: sukces → załącznik PDF, błąd → pobranie + potwierdzenie) padają na v1.15.
 - Niesprawdzone na sprzęcie: czy Edge/Chrome na Windows faktycznie dają `canShareFiles() === true` i czy Outlook jest w ich oknie udostępniania.
