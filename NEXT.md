@@ -1,9 +1,9 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: CZEKA NA CZŁOWIEKA — wdrożenie v1.18 na produkcję (fast-forward `main`), potem wybór tematu | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
+Następna partia: CZEKA NA CZŁOWIEKA — wybór tematu (P5 / P7 / P9 / `removeItem` / sekcja 5 przeglądu) | model: Opus medium | Codex: brak (do oceny po wyborze tematu)
 Postęp: przegląd 2026-11-30, sekcje 1–4: 28/31 punktów ✔ (zostają P5, P7, P9)
 
-## Stan (2026-12-01, P8+P6 → v1.18)
-- Gałąź `fix/partia-2-pdf-data` = v1.18, **niewdrożona**; produkcja (`main`) = v1.17. Wdrożenie tylko za zgodą człowieka.
+## Stan (2026-12-01, wdrożenie v1.18)
+- Produkcja = `main` = `fix/partia-2-pdf-data` = v1.18 (`2167f3b`). Zgoda człowieka 2026-12-01: „Tak, wdrażaj” / „Tak, wdrażaj v1.18”. Workflow Pages: success; index → `index-McqKpEKi.js` zawiera `v1.18`.
 - Wybór człowieka 2026-12-01: najpierw „1: PDF (P3+P4)” — okazały się zrobione w v1.10 (brakowało ✔ w przeglądzie); potem „P8+P6 (PDF klienta)”.
 - P8: notatka „paczka ZIP / kliknij nazwę” i linki do wideo tylko w PDF-ie z paczki (`ctx.inPackage`); sam PDF: „pliki są przekazywane osobno”.
 - P6: realny tylko w kolumnach bez stałej szerokości (tabela wideo) — `breakLongTokens` dzieli słowa > 30 mm przed obliczeniem szerokości; numer w nagłówku łamany. Tabele ze stałą szerokością były w porządku (jsPDF tnie słowa).
@@ -30,5 +30,4 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Wdrożenie v1.18: fast-forward `main` + push, sprawdzenie Pages | model: Sonnet medium
 - Następny temat do wyboru: P5 / P7 / P9 / `removeItem` / sekcja 5 przeglądu | model: Opus medium
