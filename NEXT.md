@@ -1,15 +1,16 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: audyt diffu v1.12 (`facc9f2..HEAD`, src) i poprawki znalezisk | model: Opus medium | Codex: gpt-6-astra high audyt diffu (tryb A)
-Postęp: 3/3 partie napraw z przeglądu (PRZEGLAD-2026-11-30.md, „Proponowana kolejność napraw”); audyt v1.12 otwarty
+Następna partia: CZEKA NA CZŁOWIEKA — push/merge v1.13 do `main`; potem audyt P1/P3/P4 | model: Opus medium | Codex: gpt-6-astra high audyt (tryb A, jeśli limit wrócił)
+Postęp: 3/3 partie napraw z przeglądu (PRZEGLAD-2026-11-30.md) + audyt v1.12 zamknięty (8/9 znalezisk potwierdzonych i naprawionych)
 
-## Stan (2026-12-01, partia 3)
-- Produkcja = GitHub `main` = v1.8. Lokalnie v1.12 na gałęzi `fix/partia-2-pdf-data`, niewypchnięta, bez merge — czeka na zgodę człowieka.
-- Partia 3 zrobiona: W3–W5 (walidacja + migracja przy imporcie, `updatedAt` źródła, stop na 1. błędzie zapisu), L2 (zmiana nocna w uruchomieniu),
-  L3, L4 (blokada krytycznych — D5), L5 (licznik `-2` w numerze), L6, L7 (mail: share pliku albo potwierdzenie; naprawiona nakładka zasłaniająca pytanie), L8.
-- Build OK, `npm run test:e2e` 38/38. 9 nowych testów (W3, W4, W5, L2, L3+L8, L4, L5, L6, L7) — wszystkie padają na kodzie v1.11.
-- Opis: `APLIKACJA.md` §4 (import v1.12) i §12 (v1.12); w przeglądzie W3–W5, L1–L8 odhaczone.
-- Otwarte: `MediaUploader.removeItem` kasuje blob od razu, także gdy zapis raportu padł; P1/P3/P4 nieaudytowane; testy partii 1 nie sprawdzone na v1.8;
-  W7–W9 i sekcje 3/5 przeglądu poza planem 3 partii. Import nie jest transakcją: raporty zapisane przed błędem zostają (komunikat to mówi).
+## Stan (2026-12-01, audyt v1.12 → v1.13)
+- Produkcja = GitHub `main` = v1.8. Lokalnie v1.13 na gałęzi `fix/partia-2-pdf-data`, niewypchnięta, bez merge — czeka na zgodę człowieka.
+- Audyt diffu `facc9f2..20f8a91` w trybie C (GPT: limit wyczerpany 2026-12-01; recenzent Sonnet, orzekał Opus): 9 znalezisk, 8 potwierdzonych
+  (A1–A8, opis `APLIKACJA.md` §12 v1.13), 1 fałszywe (brak bumpu `package.json`).
+- Build OK, `npm run test:e2e` 44/44. 6 nowych testów (A1, A2, A3, A5, A6, A7+A8) — wszystkie padają na kodzie v1.12.
+- Otwarte: gałąź udostępniania w `emailReport` (L7/A4) nieosiągalna — „Wyślij mailem" widać tylko bez `canShareFiles()`, więc na desktopie
+  z udostępnianiem jest tylko „Udostępnij PDF"; `runArtifact` przy błędzie share pobiera plik bez komunikatu. Do decyzji, czy pokazać mail obok share.
+- Otwarte dalej: `MediaUploader.removeItem` kasuje blob od razu, także gdy zapis padł; P1/P3/P4 nieaudytowane; testy partii 1 nie sprawdzone na v1.8;
+  W7–W9 i sekcje 3/5 przeglądu poza planem. Import nie jest transakcją (komunikat to mówi).
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/` — nie ruszane.
 
 ## Obowiązujące decyzje
@@ -27,4 +28,5 @@ Dokumentacja: `APLIKACJA.md` (§4 „Ochrona przed utratą danych”). Testy: `n
 
 ## Kolejne partie
 - Audyt P1/P3/P4 z wyciągiem `imageScale.js`, zbieraczy zdjęć i `pdf/core.js` (opcjonalnie) | model: Opus medium
+- „Wyślij mailem" na urządzeniach z udostępnianiem plików (L7/A4) — do decyzji człowieka | model: Opus medium
 - W7–W9 (dwie karty, „Wymuś odświeżenie” offline, ErrorBoundary z backupem) — do decyzji człowieka | model: Opus medium

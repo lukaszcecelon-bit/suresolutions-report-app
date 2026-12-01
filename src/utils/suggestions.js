@@ -1,5 +1,5 @@
 import { loadAll } from './storage.js'
-import { reportClient, reportLocation } from './reportFields.js'
+import { reportClient, reportLocation, parseKm } from './reportFields.js'
 
 // Walks the saved-reports list and returns deduplicated values from the chosen
 // field, ordered by recency (most-recently-seen first). Used to power the native
@@ -63,7 +63,8 @@ export function suggestLocations(currentClient) {
 export function suggestTravelKm(currentClient) {
   const km = (r) => {
     const v = r.visit?.travelKm
-    return v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : String(v)
+    // parseKm: ta sama reguła co w raporcie — przecinek dziesiętny (L8) też się liczy.
+    return parseKm(v) === null ? null : String(v).trim()
   }
   const isService = (r) => r.type === 'service'
   const sameClient = currentClient

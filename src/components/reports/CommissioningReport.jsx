@@ -62,6 +62,27 @@ function moveKeepingOffset(iso, fromDate, dateISO) {
   return isoOnDate(addDays(dateISO, clampOffset(dayOffset(fromDate, iso))), timeHHMM(iso))
 }
 
+// Zatrzymanie w zmianie nocnej (audyt v1.12): setTimeOnISO zachowuje dzień
+// poprzedniej wartości, więc „01:00" w sesji 22:00–06:00 lądowało PRZED startem.
+// Gdy wynik wypada poza sesję, a ta sama godzina dobę później/wcześniej mieści
+// się w niej — bierzemy tamten dzień. Sesja trwająca (bez końca) liczy się do „teraz".
+function shiftDays(iso, n) {
+  const d = new Date(iso)
+  d.setDate(d.getDate() + n)   // lokalnie — ta sama godzina także przy zmianie czasu
+  return d
+}
+function stopOnSessionDay(iso, sessionStart, sessionEnd) {
+  if (!sessionStart) return iso
+  const t = new Date(iso).getTime()
+  const s = new Date(sessionStart).getTime()
+  const e = sessionEnd ? new Date(sessionEnd).getTime() : Date.now()
+  const next = shiftDays(iso, 1)
+  const prev = shiftDays(iso, -1)
+  if (t < s && next.getTime() <= e) return next.toISOString()
+  if (t > e && prev.getTime() >= s) return prev.toISOString()
+  return iso
+}
+
 // Dzień znacznika w czasie LOKALNYM (nie UTC) — do porównania z polem daty.
 function localDateOf(iso) {
   const d = new Date(iso)
@@ -156,20 +177,23 @@ export default function CommissioningReport({ navigate, reportId }) {
     if (!report.manual) return
     const date = report.header?.date
     if (!date) return
-    const drifted = (report.sessionStartAt && localDateOf(report.sessionStartAt) !== date)
+    const startDrifted = !!report.sessionStartAt && localDateOf(report.sessionStartAt) !== date
+    const drifted = startDrifted
       || (report.sessionEndAt && !endOffsetOk(report.sessionStartAt, report.sessionEndAt, date))
     if (!drifted) return
-    setReport((r) => ({
-      ...r,
-      sessionStartAt: r.sessionStartAt ? isoOnDate(date, timeHHMM(r.sessionStartAt)) : r.sessionStartAt,
-      // Zmiana nocna przeniesiona razem z datą (np. edycją daty w nagłówku):
-      // koniec był dzień po starcie i godzina końca < startu → zostaje +1.
-      sessionEndAt: r.sessionEndAt && !endOffsetOk(r.sessionStartAt, r.sessionEndAt, date)
-        ? isoOnDate(addDays(date, r.sessionStartAt
-            && dayOffset(localDateOf(r.sessionStartAt), r.sessionEndAt) === 1
-            && timeHHMM(r.sessionEndAt) < timeHHMM(r.sessionStartAt) ? 1 : 0), timeHHMM(r.sessionEndAt))
-        : r.sessionEndAt,
-    }))
+    setReport((r) => {
+      // Audyt v1.12: przesunięcie końca liczymy względem STAREGO dnia startu,
+      // nie nowej daty. Inaczej zmiana daty w nagłówku o +1 dzień zostawiała
+      // koniec nocy w miejscu (start D+1 22:00, koniec D+1 06:00 → 0 h).
+      const ref = r.sessionStartAt ? localDateOf(r.sessionStartAt) : date
+      const endOff = r.sessionEndAt && endOffsetOk(r.sessionStartAt, r.sessionEndAt, ref)
+        ? dayOffset(ref, r.sessionEndAt) : 0
+      return {
+        ...r,
+        sessionStartAt: r.sessionStartAt ? isoOnDate(date, timeHHMM(r.sessionStartAt)) : r.sessionStartAt,
+        sessionEndAt: r.sessionEndAt ? isoOnDate(addDays(date, endOff), timeHHMM(r.sessionEndAt)) : r.sessionEndAt,
+      }
+    })
   }, [report.manual, report.header?.date, report.sessionStartAt, report.sessionEndAt])
 
   const [attemptedStart, setAttemptedStart] = useState(false)
@@ -366,7 +390,7 @@ export default function CommissioningReport({ navigate, reportId }) {
       ...r,
       stops: (r.stops || []).map((s) => {
         if (s.id !== id) return s
-        const startAt = setTimeOnISO(s.startAt, hhmm)
+        const startAt = stopOnSessionDay(setTimeOnISO(s.startAt, hhmm), r.sessionStartAt, r.sessionEndAt)
         const endAt = new Date(new Date(startAt).getTime() + (s.durationMs || 0)).toISOString()
         return { ...s, startAt, endAt }
       }),

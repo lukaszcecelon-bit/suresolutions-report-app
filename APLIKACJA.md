@@ -791,7 +791,16 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.12.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.13.** Skrót ostatnich zmian:
+- **v1.13** — poprawki z audytu diffu v1.12 (A1–A8): szybki PDF z listy raportów
+  przechodzi tę samą blokadę braków krytycznych; zmiana daty nagłówka o +1 dzień
+  przenosi zmianę nocną w całości; godzina zatrzymania po północy trafia na
+  następny dzień sesji; `emailReport` przy błędzie okna udostępniania przechodzi
+  do potwierdzenia załącznika (ta gałąź jest dziś nieosiągalna — przycisk „Wyślij
+  mailem" widać tylko bez udostępniania plików); numer raportu, który już
+  istnieje (także duplikat sprzed v1.12), nie dostaje `-2` przy edycji nagłówka;
+  konflikt importu bez czasów edycji domyślnie daje kopię; podpowiedzi km
+  akceptują przecinek, a same spacje nie dają „0 km".
 - **v1.12** — import i reguły (przegląd 2026-11-30, partia 3): walidacja
   i migracja przy imporcie, zachowany czas edycji (W3–W5, §4); **braki
   krytyczne blokują PDF dla klienta, mail i „Oznacz ukończony"** (numer raportu,

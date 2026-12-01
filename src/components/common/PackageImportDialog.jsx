@@ -73,7 +73,8 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
         for (const c of r.conflicts) {
           const inT = new Date(c.incoming.updatedAt || 0).getTime()
           const exT = new Date(c.existing.updatedAt || 0).getTime()
-          defaults[c.id] = inT > exT ? 'overwrite' : inT === exT ? 'skip' : 'copy'
+          // Oba bez czasu edycji (0 = 0) to NIE „ta sama wersja" — kopia nic nie gubi.
+          defaults[c.id] = inT > exT ? 'overwrite' : inT === exT && inT > 0 ? 'skip' : 'copy'
         }
         setResolutions(defaults)
         setState('preview')
@@ -237,6 +238,8 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
                       Paczka: {fmtDateTime(c.incoming.updatedAt)}
                       {incomingNewer ? (
                         <span className="ml-1 text-amber-700 dark:text-amber-300 font-medium">(paczka nowsza)</span>
+                      ) : inT === exT ? (
+                        <span className="ml-1 text-gray-600 dark:text-gray-300 font-medium">{inT > 0 ? '(ta sama wersja)' : '(brak czasu edycji)'}</span>
                       ) : (
                         <span className="ml-1 text-emerald-700 dark:text-emerald-300 font-medium">(lokalna nowsza)</span>
                       )}

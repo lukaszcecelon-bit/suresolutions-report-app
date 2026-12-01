@@ -7,7 +7,7 @@ import { formatBytes } from './text.js'
 import { TRANSFER_BUILDERS } from './pdfGenerator.js'
 import { missingPhotosMessage } from './pdf/core.js'
 import { ensureValidOrConfirm } from './validateReport.js'
-import { exportReportPackage, shareOrDownload, shareFileOrDownload, downloadBlob, makePackageFilename, canShareFiles } from './syncPackage.js'
+import { exportReportPackage, shareOrDownload, shareOrDownloadOutcome, shareFileOrDownload, downloadBlob, makePackageFilename, canShareFiles } from './syncPackage.js'
 
 // Wspólny szkielet strony raportu — wcześniej każdy z 5 typów raportów
 // powielał ten sam zestaw: toast/confirm, stany downloading/sending,
@@ -157,11 +157,13 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
       // i Edge), PDF idzie do poczty JAKO ZAŁĄCZNIK. mailto: załączać nie umie —
       // wtedy plik ląduje w Pobranych i trzeba świadomie potwierdzić, że wiadomo,
       // skąd go dołączyć; wcześniej łatwo było wysłać klientowi pustego maila.
-      if (canShareFiles()) {
-        if (await shareFileOrDownload(blob, filename, 'application/pdf')) toast.success('Udostępniono')
-        return
-      }
-      downloadBlob(blob, filename)
+      // Audyt v1.12: błąd systemowego okna (np. wygasła aktywacja po długim
+      // generowaniu PDF) nie może kończyć się cichym pobraniem — wtedy idziemy
+      // ścieżką mailto z potwierdzeniem, jak na urządzeniu bez udostępniania.
+      const outcome = canShareFiles() ? await shareOrDownloadOutcome(blob, filename) : null
+      if (outcome === 'shared') { toast.success('Udostępniono'); return }
+      if (outcome === 'cancelled') return
+      if (outcome !== 'downloaded') downloadBlob(blob, filename)
       setDownloading(false)   // nakładka „Generowanie…" przykrywałaby pytanie
       if (!(await confirm(
         `PDF zapisano w folderze Pobrane jako „${filename}”.\n\nPoczta NIE dołączy go sama — po otwarciu wiadomości przeciągnij ten plik do maila.`,

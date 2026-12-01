@@ -11,6 +11,7 @@ import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import PackageImportDialog from '../components/common/PackageImportDialog.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
 import { todayLocal, localDateOf } from '../utils/time.js'
+import { ensureValidOrConfirm } from '../utils/validateReport.js'
 
 // Zakładka 🗂 RAPORTY (v0.42) — pełna lista przeniesiona ze strony głównej
 // (Start został lekkim pulpitem). Tu mieszka wszystko „archiwalne":
@@ -256,6 +257,9 @@ export default function Reports({ navigate }) {
   const handlePdf = async (r) => {
     const build = PDF_BUILDERS[r.type]
     if (!build) { toast.info('Pobieranie dla tego typu raportu zostanie dodane w kolejnej fazie.'); return }
+    // D5: ta sama bramka co w pasku akcji raportu — szybki PDF z listy nie może
+    // omijać blokady braków krytycznych (audyt v1.12).
+    if (!(await ensureValidOrConfirm(r, confirm))) return
     setBusyId(r.id)
     try {
       const { blob, filename } = await build(r)

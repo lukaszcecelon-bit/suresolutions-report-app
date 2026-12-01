@@ -1343,3 +1343,91 @@ test('L2: uruchomienie przez północ — korekta godziny i daty zachowuje konie
   await nextDay.uncheck()
   await expect(page.getByText(/zaznacz „następnego dnia"/)).toBeVisible()
 })
+
+// =====================================================================
+// v1.13 — poprawki z audytu diffu v1.12 (A1–A8). Każdy test pada na v1.12.
+// =====================================================================
+
+const localDay = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const nightReport = (id, extra = {}) => ({
+  id, type: 'commissioning', status: 'draft', schemaVersion: 4,
+  createdAt: '2026-11-20T20:00:00.000Z', updatedAt: '2026-11-20T20:00:00.000Z',
+  header: { reportNumber: `URU-${id}`, projectNumber: '25-300', projectName: 'Linia', machineName: 'Prasa', date: '2026-11-20', author: 'Jan' },
+  phase: 'finished', manual: true,
+  sessionStartAt: new Date('2026-11-20T22:00:00').toISOString(),
+  sessionEndAt: new Date('2026-11-21T06:00:00').toISOString(),
+  activeStop: null, stops: [], observations: [], conclusions: [], generalMedia: [],
+  ...extra,
+})
+
+test('A1: szybki PDF z listy raportów blokuje braki krytyczne (v1.13)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a1', { receivedBy: '', visit: { arrival: '08:00', departure: '' } })])
+  await page.goto('/#/reports')
+  let downloaded = false
+  page.on('download', () => { downloaded = true })
+  await page.getByRole('button', { name: /PDF/ }).first().click()
+  await expect(page.getByText(/Odbiór prac — kto odebrał/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /mimo to/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Zamknij' }).click()
+  await page.waitForTimeout(500)
+  expect(downloaded).toBe(false)
+})
+
+test('A2: data nagłówka +1 dzień przenosi zmianę nocną w całości (v1.13)', async ({ page }) => {
+  // Stan po edycji daty w nagłówku: data D+1, sesja jeszcze na D 22:00 → D+1 06:00.
+  await seedReports(page, [nightReport('r_a2', { header: { ...nightReport('x').header, reportNumber: 'URU-a2', date: '2026-11-21' } })])
+  await page.goto('/#/commissioning/r_a2')
+  await expect.poll(async () => localDay((await readReport(page, 'r_a2')).sessionStartAt)).toBe('2026-11-21')
+  const r = await readReport(page, 'r_a2')
+  expect(localDay(r.sessionEndAt)).toBe('2026-11-22')
+  expect(new Date(r.sessionEndAt) - new Date(r.sessionStartAt)).toBe(8 * 3600_000)
+})
+
+test('A3: zatrzymanie o 01:00 w zmianie nocnej ląduje po północy, nie przed startem (v1.13)', async ({ page }) => {
+  const at = new Date('2026-11-20T23:00:00').toISOString()
+  await seedReports(page, [nightReport('r_a3', {
+    stops: [{ id: 's1', startAt: at, endAt: new Date(new Date(at).getTime() + 600_000).toISOString(), durationMs: 600_000, reason: 'Awaria', customReason: '', comment: '', media: [] }],
+  })])
+  await page.goto('/#/commissioning/r_a3')
+  await page.getByRole('button', { name: 'Edytuj zatrzymanie 1' }).click()
+  await page.locator('.fixed input[type="time"]').first().fill('01:00')
+  await expect.poll(async () => localDay((await readReport(page, 'r_a3')).stops[0].startAt)).toBe('2026-11-21')
+  // I z powrotem przed północ — wraca na dzień startu.
+  await page.locator('.fixed input[type="time"]').first().fill('23:30')
+  await expect.poll(async () => localDay((await readReport(page, 'r_a3')).stops[0].startAt)).toBe('2026-11-20')
+})
+
+// A4 (błąd okna udostępniania w „Wyślij mailem") — bez testu E2E: przycisk
+// renderuje się tylko gdy canShareFiles() = false, więc gałąź udostępniania
+// w emailReport jest dziś nieosiągalna z UI (zapisane w NEXT.md jako otwarte).
+
+test('A5: duplikat numeru sprzed v1.12 nie dostaje „-2" przy edycji nagłówka (v1.13)', async ({ page }) => {
+  const h = { reportNumber: 'RPT-99-700-2026-11-30', projectNumber: '99-700', projectName: 'P', machineName: 'M', date: '2026-11-30', author: 'Jan', client: 'K', location: 'H' }
+  await seedReports(page, [serviceReport('r_a5a', { header: h }), serviceReport('r_a5b', { header: h })])
+  await page.goto('/#/service/r_a5b')
+  await page.getByText('Autor').locator('..').locator('input').fill('Anna')
+  await expect.poll(async () => (await readReport(page, 'r_a5b')).header.author).toBe('Anna')
+  expect((await readReport(page, 'r_a5b')).header.reportNumber).toBe('RPT-99-700-2026-11-30')
+})
+
+test('A6: konflikt importu bez czasów edycji — domyślnie kopia, nie pominięcie (v1.13)', async ({ page }) => {
+  const { updatedAt: _u, ...local } = serviceReport('r_a6')
+  const { updatedAt: _v, ...incoming } = serviceReport('r_a6', { receivedBy: 'Inny odbierający' })
+  await seedReports(page, [local])
+  await importFile(page, await makePackage([incoming]))
+  await expect(page.getByText('(brak czasu edycji)')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Importuj' }).click()
+  await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+  expect(await allReports(page)).toHaveLength(2)
+})
+
+test('A7+A8: podpowiedź km z przecinkiem; same spacje nie dają „0 km" (v1.13)', async ({ page }) => {
+  await seedReports(page, [
+    serviceReport('r_a7', { visit: { arrival: '08:00', departure: '12:00', travelKm: '12,5' } }),
+    serviceReport('r_a8', { visit: { arrival: '08:00', departure: '12:00', travelKm: '   ' } }),
+  ])
+  await page.goto('/#/service/r_a8')
+  await expect(page.getByText(/0 km/)).toHaveCount(0)
+  await page.locator('#visit-travel-km').focus()
+  await expect(page.getByRole('button', { name: '12,5' })).toBeVisible()
+})

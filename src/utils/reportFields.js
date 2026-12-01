@@ -87,9 +87,11 @@ export function isBlankReport(r) {
 // L8 (v1.12): przecinek z polskiej klawiatury („12,5") to liczba, nie brak
 // danych. Wartość niepoprawna (ujemna, tekst) dalej daje null — ale walidacja
 // raportu (travelKmInvalid) zgłasza ją, zamiast żeby km po cichu znikały z PDF-a.
-function parseKm(v) {
-  if (v === '' || v === null || v === undefined) return null
-  const n = Number(String(v).trim().replace(',', '.'))
+export function parseKm(v) {
+  if (v === null || v === undefined) return null
+  const s = String(v).trim()
+  if (s === '') return null   // same spacje ≠ 0 km (audyt v1.12)
+  const n = Number(s.replace(',', '.'))
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 export function travelKm(r) {

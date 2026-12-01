@@ -22,8 +22,12 @@ export function computeReportNumber(prefix, projectNumber, date, prevNumber = ''
   for (const r of loadAll()) {
     if (r.id !== selfId && r.header?.reportNumber) taken.add(r.header.reportNumber)
   }
+  // Numer bazowy, który raport JUŻ ma, zostaje nawet przy kolizji (audyt v1.12):
+  // duplikaty sprzed v1.12 nie mogą po cichu dostać `-2` przy edycji nagłówka —
+  // klient mógł już dostać PDF z tym numerem. Licznik dostaje tylko numer nowy.
+  if (prevNumber === base) return prevNumber
   const ownSuffix = prevNumber && prevNumber.startsWith(base + '-') && /^\d+$/.test(prevNumber.slice(base.length + 1))
-  if ((prevNumber === base || ownSuffix) && !taken.has(prevNumber)) return prevNumber
+  if (ownSuffix && !taken.has(prevNumber)) return prevNumber
   if (!taken.has(base)) return base
   for (let n = 2; ; n++) {
     if (!taken.has(`${base}-${n}`)) return `${base}-${n}`
