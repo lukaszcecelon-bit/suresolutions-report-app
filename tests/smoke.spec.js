@@ -1425,9 +1425,56 @@ test('A3: zatrzymanie o 01:00 w zmianie nocnej ląduje po północy, nie przed s
   await expect.poll(async () => localDay((await readReport(page, 'r_a3')).stops[0].startAt)).toBe('2026-11-20')
 })
 
-// A4 (błąd okna udostępniania w „Wyślij mailem") — bez testu E2E: przycisk
-// renderuje się tylko gdy canShareFiles() = false, więc gałąź udostępniania
-// w emailReport jest dziś nieosiągalna z UI (zapisane w NEXT.md jako otwarte).
+// L7/A4 (v1.16): „Wyślij mailem" widoczny także tam, gdzie da się udostępniać
+// pliki (Edge/Chrome na Windows). Web Share podmieniony w init script —
+// `mode` steruje wynikiem navigator.share. Oba testy padają na v1.15
+// (przycisk był ukryty przy canShareFiles() = true).
+const fakeWebShare = (page, mode) => page.addInitScript((m) => {
+  window.__shareCalls = []
+  Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true })
+  Object.defineProperty(navigator, 'share', {
+    configurable: true,
+    value: async (data) => {
+      window.__shareCalls.push((data.files || []).map((f) => `${f.name}|${f.type}`))
+      if (m === 'fail') throw new DOMException('Wygasła aktywacja', 'NotAllowedError')
+    },
+  })
+}, mode)
+
+const clickMailAndForce = async (page) => {
+  await page.getByRole('button', { name: /Wyślij mailem/ }).click()
+  const force = page.getByRole('button', { name: 'Pobierz mimo to' })
+  if (await force.isVisible({ timeout: 2000 }).catch(() => false)) await force.click()
+}
+
+test('L7/A4: z udostępnianiem „Wyślij mailem" jest widoczny i daje PDF jako załącznik (v1.16)', async ({ page }) => {
+  await fakeWebShare(page, 'ok')
+  await seedReports(page, [serviceReport('r_a4ok')])
+  await page.goto('/#/service/r_a4ok')
+  await expect(page.getByRole('button', { name: /Udostępnij PDF/ })).toBeVisible()
+  let downloaded = false
+  page.on('download', () => { downloaded = true })
+  await clickMailAndForce(page)
+  await expect(page.getByText('Udostępniono')).toBeVisible({ timeout: 120_000 })
+  const calls = await page.evaluate(() => window.__shareCalls)
+  expect(calls).toHaveLength(1)
+  expect(calls[0]).toHaveLength(1)
+  expect(calls[0][0]).toMatch(/\.pdf\|application\/pdf$/)
+  await expect(page.getByText('Załącz PDF ręcznie')).toHaveCount(0)
+  expect(downloaded).toBe(false)
+})
+
+test('A4: błąd okna udostępniania w „Wyślij mailem" → pobranie i potwierdzenie załącznika (v1.16)', async ({ page }) => {
+  await fakeWebShare(page, 'fail')
+  await seedReports(page, [serviceReport('r_a4fail')])
+  await page.goto('/#/service/r_a4fail')
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await clickMailAndForce(page)
+  await dl
+  await expect(page.getByText('Załącz PDF ręcznie')).toBeVisible({ timeout: 30_000 })
+  expect(await page.evaluate(() => window.__shareCalls.length)).toBe(1)
+  await page.getByRole('dialog').getByRole('button', { name: 'Anuluj' }).click()
+})
 
 test('A5: duplikat numeru sprzed v1.12 nie dostaje „-2" przy edycji nagłówka (v1.13)', async ({ page }) => {
   const h = { reportNumber: 'RPT-99-700-2026-11-30', projectNumber: '99-700', projectName: 'P', machineName: 'M', date: '2026-11-30', author: 'Jan', client: 'K', location: 'H' }

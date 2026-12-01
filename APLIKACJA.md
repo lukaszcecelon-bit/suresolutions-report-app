@@ -403,10 +403,14 @@ w trzech rzędach:
 - **Rząd 1 (zawsze):** „👁 Podgląd" (podgląd PDF w aplikacji, patrz wyżej) +
   „💾 Zapisz PDF na urządzenie" (zapis lekkiego PDF na dysk komputera / do Plików
   telefonu — najlepszy do wysyłki).
-- **Rząd 2 — telefon (Web Share dostępny):** „📲 Udostępnij PDF" +
-  „📦 Udostępnij ZIP" — wprost do systemowego okna (Teams/Mail/Pliki).
-- **Rząd 2 — komputer:** „📦 Zapisz ZIP" + **„✉️ Wyślij mailem"** (pobiera PDF
-  i otwiera Outlooka z gotowym tematem — załączasz pobrany plik).
+- **Rząd 2 — Web Share dostępny (telefon, też Edge/Chrome na Windows):**
+  „📲 Udostępnij PDF" + „📦 Udostępnij ZIP" — wprost do systemowego okna
+  (Teams/Mail/Pliki).
+- **Rząd 2 — bez Web Share:** „📦 Zapisz ZIP".
+- **„✉️ Wyślij mailem" — zawsze (od v1.16):** z Web Share otwiera systemowe okno,
+  PDF idzie do poczty jako załącznik; bez niego (albo gdy okno zgłosi błąd)
+  pobiera PDF, prosi o potwierdzenie ręcznego załączenia i otwiera Outlooka
+  z gotowym tematem.
 - **Rząd 3:** „✓ Oznacz ukończony" (jeśli dotyczy) + „🔄 Przenieś na inne
   urządzenie" + **„💾 Zapisz do Plików"** (tylko telefon — ten sam plik zapisany
   lokalnie zamiast udostępnionego; patrz §13, Teams na iOS) + „Zapisz i wyjdź".
@@ -792,6 +796,10 @@ nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizac
 eksport analityczny stempluje nim pliki.
 
 **Aktualna wersja: v1.15.** Skrót ostatnich zmian:
+- **v1.16** — „✉️ Wyślij mailem" widoczny na każdym urządzeniu (L7/A4): Edge
+  i Chrome na Windows umieją udostępniać pliki, więc przycisk znikał tam, gdzie
+  był najbardziej potrzebny; teraz z udostępnianiem PDF idzie jako załącznik,
+  a błąd okna udostępniania kończy się pobraniem z potwierdzeniem (§7).
 - **v1.15** — odporność (przegląd 2026-11-30, W8–W9): „Wymuś odświeżenie" najpierw
   sprawdza, czy serwer odpowiada — bez sieci nic nie kasuje i mówi o tym (W8);
   ekran błędu ma przycisk „Zapisz kopię wszystkich raportów" (gdy pełna kopia

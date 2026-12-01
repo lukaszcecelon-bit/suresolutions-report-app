@@ -71,16 +71,20 @@ export default function ReportActionBar({ page, status, navigate, showFinish = t
           >
             {page.downloading ? '⏳' : (canShare ? '📦 Udostępnij ZIP' : '📦 Zapisz ZIP')}
           </button>
-          {!canShare && (
-            <button
-              onClick={page.emailReport}
-              disabled={page.downloading}
-              className="btn-secondary flex-1"
-              title="Pobiera PDF i otwiera pocztę (Outlook) z tematem — załącz pobrany plik"
-            >
-              {page.downloading ? '⏳' : '✉️ Wyślij mailem'}
-            </button>
-          )}
+          {/* L7/A4 (v1.16, D7): widoczny ZAWSZE. Edge/Chrome na Windows też umieją
+              udostępniać pliki (canShare = true), a wtedy przycisk znikał z komputera.
+              Z udostępnianiem → PDF jako załącznik; bez → pobranie + mailto
+              z potwierdzeniem (logika w useReportPage.emailReport). */}
+          <button
+            onClick={page.emailReport}
+            disabled={page.downloading}
+            className="btn-secondary flex-1"
+            title={canShare
+              ? 'Otwiera okno udostępniania — wybierz pocztę (Outlook), PDF będzie załącznikiem'
+              : 'Pobiera PDF i otwiera pocztę (Outlook) z tematem — załącz pobrany plik'}
+          >
+            {page.downloading ? '⏳' : '✉️ Wyślij mailem'}
+          </button>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">

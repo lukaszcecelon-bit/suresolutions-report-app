@@ -143,9 +143,10 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
   const sharePdf = () => runArtifact(buildPdf || buildPackage, { share: true, mime: 'application/pdf' })
   const sharePackage = () => runArtifact(buildPackage, { share: true, mime: 'application/zip' })
 
-  // Wyślij mailem (desktop) — pobiera PDF i otwiera domyślny klient poczty
-  // (Outlook) z tematem i treścią. Załącznik user przeciąga z Pobranych
-  // (mailto nie potrafi załączać plików). Na telefonie od tego jest „Udostępnij".
+  // Wyślij mailem (każde urządzenie, od v1.16) — gdzie da się udostępnić plik,
+  // PDF idzie do poczty jako załącznik; inaczej pobiera PDF i otwiera domyślny
+  // klient poczty (Outlook) z tematem i treścią, a załącznik user przeciąga
+  // z Pobranych (mailto nie potrafi załączać plików).
   const emailReport = async () => {
     const builder = buildPdf || buildPackage
     if (!builder) return
