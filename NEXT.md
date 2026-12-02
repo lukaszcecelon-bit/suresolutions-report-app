@@ -4,9 +4,9 @@ Postęp: przegląd 2026-11-30 — sekcje 1–4 zamknięte (29/31 ✔, P7 i P9 od
 
 ## Stan (2026-12-02, partia v1.20 — `removeItem`)
 - Wybór człowieka 2026-12-02: „1 robimy oraz 4 pozostałe dwa w ogóle nie robimy” → `removeItem` teraz, potem sekcja 5; P7 i P9 odrzucone (D8).
-- v1.20 (niewdrożone, commit na `fix/partia-2-pdf-data`): `MediaUploader.removeItem` nie kasuje plików od razu; `queueMediaDelete` w `storage.js` wpisuje id do kolejki, `saveReport` po udanym zapisie kasuje tylko pliki, których nie wskazuje żaden raport (bez niezapisanych raportów i importu w toku). Zamyka też kasowanie zdjęcia wspólnego z kopią sprzed v1.9.
+- Produkcja = `main` = `fix/partia-2-pdf-data` = v1.20 (`33ea35f`). Zgoda człowieka 2026-12-02: „Tak, wdrażaj”. Workflow Pages: success; index → `index-DyOZnOdf.js` zawiera `v1.20`.
+- v1.20: `MediaUploader.removeItem` nie kasuje plików od razu; `queueMediaDelete` w `storage.js` wpisuje id do kolejki, `saveReport` po udanym zapisie kasuje tylko pliki, których nie wskazuje żaden raport (bez niezapisanych raportów i importu w toku). Zamyka też kasowanie zdjęcia wspólnego z kopią sprzed v1.9.
 - Build OK; `test:e2e` 55/55. Nowy test „removeItem” pada na v1.19 (plik skasowany mimo nieudanego zapisu), przechodzi na v1.20.
-- Wdrożenie (merge do `main` → Pages) czeka na zgodę człowieka.
 - Otwarte poza kolejką: pamięć Safari przy 30 zdjęciach niezmierzona; CI na `ubuntu-24.04` — odpiąć po aktualizacji Playwrighta.
 - Niesprawdzone na sprzęcie: Edge/Chrome na Windows `canShareFiles()` + Outlook (v1.16); dwie karty na iPhonie (W7); adnotacja 48 MP na iPhonie Pro (v1.19).
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/` — nie ruszane.
