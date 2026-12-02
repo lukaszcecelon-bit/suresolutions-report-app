@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { compressImageBlob } from '../../utils/imageCompressor.js'
-import { newId } from '../../utils/storage.js'
+import { newId, queueMediaDelete } from '../../utils/storage.js'
 import { useToast, useConfirm } from './Toast.jsx'
 import {
   putImage, getImages, deleteImage, replaceImage,
-  putVideo, deleteVideo,
+  putVideo,
   putOriginal, getOriginal, deleteOriginal, replaceOriginal,
 } from '../../utils/imageStore.js'
 
@@ -180,21 +180,18 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     onChange((media || []).map((m) => (m.id === id ? { ...m, ...patch } : m)))
   }
 
+  // Pliki znikają dopiero po udanym zapisie raportu bez nich (v1.20) — patrz
+  // queueMediaDelete w storage.js. Wcześniej kasowane od razu, także gdy zapis padł.
   const removeItem = (id) => {
     const m = (media || []).find((x) => x.id === id)
+    if (m) {
+      queueMediaDelete({
+        photos: [m.photoId],
+        originals: [m.originalId, m.editBaseId],
+        videos: [m.videoId],
+      })
+    }
     onChange((media || []).filter((x) => x.id !== id))
-    if (m?.photoId) {
-      deleteImage(m.photoId).catch((e) => console.warn('deleteImage failed', e))
-    }
-    if (m?.originalId) {
-      deleteOriginal(m.originalId).catch((e) => console.warn('deleteOriginal failed', e))
-    }
-    if (m?.editBaseId) {
-      deleteOriginal(m.editBaseId).catch((e) => console.warn('deleteOriginal(editBase) failed', e))
-    }
-    if (m?.videoId) {
-      deleteVideo(m.videoId).catch((e) => console.warn('deleteVideo failed', e))
-    }
   }
 
   // Usunięcie zdjęcia/filmu tylko po potwierdzeniu (v1.9, K5). Wcześniej jeden

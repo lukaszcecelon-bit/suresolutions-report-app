@@ -128,6 +128,8 @@ przepadła po cichu:
 
 ### Ochrona przed utratą danych (v1.9, przegląd `PRZEGLAD-2026-11-30.md`)
 - **Usunięcie zdjęcia/filmu pyta o potwierdzenie** (K5); ✕ i ✎ mają 44 px.
+  Plik znika z IndexedDB dopiero po udanym zapisie raportu i tylko wtedy, gdy
+  nie wskazuje go żaden raport (`queueMediaDelete` → `saveReport`, v1.20).
 - **Usunięcie raportu kasuje tylko media, których nie używa inny raport** (K1).
 - **Import zapisuje media dopiero po decyzji** (K2): „Pomiń" nie rusza niczego,
   „Nadpisz" plikiem `lite` nie podmienia pełnego oryginału pomniejszonym,

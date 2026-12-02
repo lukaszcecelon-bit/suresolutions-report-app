@@ -1776,3 +1776,47 @@ test('W7: raport usunięty w innej karcie nie wraca bez pytania (v1.17)', async 
   await page.getByRole('button', { name: 'Przywróć raport z moimi zmianami' }).click()
   expect(await projectNumberOnDisk(page, 'r_w7c')).toBe('55-555')
 })
+
+// =====================================================================
+// v1.20 — usunięcie zdjęcia kasuje plik dopiero po udanym zapisie raportu.
+// =====================================================================
+
+test('removeItem: nieudany zapis nie kasuje pliku zdjęcia; udany kasuje, wspólnego nie (v1.20)', async ({ page }) => {
+  // Id bez znacznika czasu → sprzątanie na starcie ich nie rusza (wiek nieznany).
+  const own = { id: 'm1', kind: 'image', photoId: 'p_rm_own', originalId: 'o_rm_own', filename: 'a.jpg', description: '' }
+  const shared = { id: 'm2', kind: 'image', photoId: 'p_rm_shared', originalId: 'o_rm_shared', filename: 'b.jpg', description: '' }
+  await seedReports(page, [
+    serviceReport('r_rm', { actions: [{ id: 'a1', description: 'Czynność', media: [own, shared] }] }),
+    serviceReport('r_rm_inny', { actions: [{ id: 'a1', description: 'Inny', media: [shared] }] }),
+  ])
+  await failReportWritesWhen(page, 'rm.fail')
+  await page.goto('/#/service/r_rm')
+  await idb(page, 'put', { store: 'images', entries: [['p_rm_own', 'data:image/jpeg;base64,AAAA'], ['p_rm_shared', 'data:image/jpeg;base64,AAAA']] })
+  await idb(page, 'put', { store: 'originals', entries: [['o_rm_own', 'blob'], ['o_rm_shared', 'blob']] })
+  const del = page.getByRole('button', { name: 'Usuń zdjęcie' })
+  await expect(del).toHaveCount(2)
+
+  // Pełna pamięć: zapis pada → na dysku raport nadal ze zdjęciem, więc plik zostaje.
+  await page.evaluate(() => sessionStorage.setItem('rm.fail', '1'))
+  await del.first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click()
+  await expect(page.getByText('NIE ZAPISANO')).toBeVisible()
+  await page.waitForTimeout(500)
+  expect((await readReport(page, 'r_rm')).actions[0].media.map((m) => m.id)).toEqual(['m1', 'm2'])
+  expect(await idb(page, 'keys', { store: 'images' })).toContain('p_rm_own')
+  expect(await idb(page, 'keys', { store: 'originals' })).toContain('o_rm_own')
+
+  // Miejsce wróciło: zapis przy wyjściu się udaje → dopiero teraz plik znika.
+  await page.evaluate(() => { sessionStorage.removeItem('rm.fail'); window.dispatchEvent(new Event('pagehide')) })
+  await expect.poll(async () => (await readReport(page, 'r_rm')).actions[0].media.map((m) => m.id)).toEqual(['m2'])
+  await expect.poll(async () => (await idb(page, 'keys', { store: 'images' })).includes('p_rm_own')).toBe(false)
+  await expect.poll(async () => (await idb(page, 'keys', { store: 'originals' })).includes('o_rm_own')).toBe(false)
+
+  // Zdjęcie wspólne z innym raportem (kopia sprzed v1.9): usunięte z tego raportu, plik zostaje.
+  await del.first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click()
+  await expect.poll(async () => (await readReport(page, 'r_rm')).actions[0].media.length).toBe(0)
+  await page.waitForTimeout(500)
+  expect(await idb(page, 'keys', { store: 'images' })).toContain('p_rm_shared')
+  expect(await idb(page, 'keys', { store: 'originals' })).toContain('o_rm_shared')
+})

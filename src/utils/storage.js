@@ -186,6 +186,44 @@ export async function withMediaWriteLock(fn) {
   }
 }
 
+// KASOWANIE PO ZAPISIE (v1.20). Usunięcie zdjęcia/filmu z raportu kasowało plik
+// z IndexedDB od razu — zanim zapis raportu się powiódł. Gdy zapis padł (pełna
+// pamięć) albo czekał na wybór w konflikcie dwóch kart, na dysku zostawał raport
+// wskazujący skasowane zdjęcie; nie sprawdzało też, czy ten sam plik wskazuje
+// inny raport (kopia sprzed v1.9). Teraz usunięcie tylko wpisuje id do kolejki,
+// a pliki znikają po UDANYM zapisie i tylko wtedy, gdy nie wskazuje ich żaden
+// raport. Kolejka żyje w RAM — gdy aplikacja zginie wcześniej, plik sprzątnie
+// sweepOrphanedMedia (po 7 dniach).
+const pendingDeletes = { photos: new Set(), originals: new Set(), videos: new Set() }
+export function queueMediaDelete({ photos = [], originals = [], videos = [] } = {}) {
+  for (const x of photos) if (x) pendingDeletes.photos.add(x)
+  for (const x of originals) if (x) pendingDeletes.originals.add(x)
+  for (const x of videos) if (x) pendingDeletes.videos.add(x)
+}
+
+function flushMediaDeletes() {
+  const { photos, originals, videos } = pendingDeletes
+  if (photos.size + originals.size + videos.size === 0) return
+  // RAM ≠ dysk albo import zapisuje bloby → referencje niepewne, czekamy.
+  if (unsavedIds.size > 0 || mediaWrites > 0) return
+  const ref = { photos: new Set(), originals: new Set(), videos: new Set() }
+  for (const r of loadAll()) collectMediaIds(r, ref)
+  const take = (queue, refs) => {
+    const out = []
+    for (const id of queue) {
+      // Wskazywany (np. przez inny raport) → zostaje w kolejce; nie kasujemy.
+      if (!refs.has(id)) { out.push(id); queue.delete(id) }
+    }
+    return out
+  }
+  const p = take(photos, ref.photos)
+  const o = take(originals, ref.originals)
+  const v = take(videos, ref.videos)
+  if (p.length) deleteImages(p).catch((e) => console.warn('deleteImages failed', e))
+  if (o.length) deleteOriginals(o).catch((e) => console.warn('deleteOriginals failed', e))
+  if (v.length) deleteVideos(v).catch((e) => console.warn('deleteVideos failed', e))
+}
+
 // W3 (v1.12): przed stemplem wersji — migracja. Wcześniej zapis raportu ze
 // starym schematem (import starego backupu) stemplował aktualną wersję bez
 // przerobienia pól, więc migracja już nigdy się nie uruchamiała.
@@ -205,6 +243,7 @@ export function saveReport(report, { keepUpdatedAt = false } = {}) {
   try {
     localStorage.setItem(reportKey(next.id), JSON.stringify(next))
     unsavedIds.delete(next.id)
+    flushMediaDeletes()
     return { ok: true, report: next, error: null }
   } catch (e) {
     unsavedIds.add(next.id)
