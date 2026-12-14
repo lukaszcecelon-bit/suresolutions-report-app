@@ -172,6 +172,62 @@ test('ticket z montażu: PDF karty + eksport rejestru do XLSX (v0.40, nazwy v1.3
   expect(xlsxBuf.subarray(0, 2).toString('latin1')).toBe('PK')
 })
 
+test('szybki ticket: kilka punktów → PDF z punktami + wiersz rejestru na punkt (v1.21)', async ({ page }) => {
+  // Seed PRZED pierwszym wejściem — zmiana samego hasha nie przeładowuje
+  // dokumentu, więc addInitScript dodany później by nie zadziałał.
+  const report = {
+    id: 'r_lesson_pts', type: 'lesson', status: 'draft', schemaVersion: 3,
+    createdAt: '2026-12-14T08:00:00.000Z', updatedAt: '2026-12-14T08:00:00.000Z',
+    header: { reportNumber: 'LL-77-701-2026-12-14', projectNumber: '77-701', date: '2026-12-14', author: 'Jan' },
+    partNos: [], drawingNo: '', stage: 'Montaż', category: '', impact: '', lessons: [],
+    points: [
+      { id: 'p1', text: 'Otwór pod czujnik 5 mm za nisko.', media: [], severity: 'major' },
+      { id: 'p2', text: 'Brak dostępu do śruby mocującej silnik.', media: [], severity: 'critical' },
+    ],
+  }
+  await page.addInitScript((r) => {
+    try { localStorage.setItem('suresolutions.report.v2:' + r.id, JSON.stringify(r)) } catch {}
+  }, report)
+  // --- 1) Formularz: nowy ticket startuje z jednym punktem, „+ Dodaj kolejny
+  // punkt" dokłada następny; szczegóły (kategoria, wnioski) są zwinięte i nieobowiązkowe.
+  await page.goto('/#/lesson')
+  const pts = page.getByTestId('lesson-point')
+  await expect(pts).toHaveCount(1)
+  await page.getByRole('button', { name: '+ Dodaj kolejny punkt' }).click()
+  await expect(pts).toHaveCount(2)
+  await expect(page.locator('#sec-more')).not.toHaveAttribute('open', '')
+
+  // --- 2) Ticket z dwoma punktami, bez kategorii i wniosków: PDF bez modala
+  // walidacji (wymagany tylko numer projektu i jeden wypełniony punkt).
+  await page.goto('/#/lesson/r_lesson_pts')
+  await page.reload()
+  await page.waitForTimeout(400)
+  const dlPdf = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Zapisz PDF/ }).click()
+  const pdf = await dlPdf
+  const parser = new PDFParse({ data: new Uint8Array(await fs.readFile(await pdf.path())) })
+  const text = (await parser.getText()).text
+  await parser.destroy()
+  expect(text).toMatch(/Punkty do poprawy \(2\)/i)
+  expect(text).toContain('Otwór pod czujnik')
+  expect(text).toContain('Brak dostępu do śruby')
+  expect(text).not.toMatch(/Brak wniosków|Wnioski \/ rekomendacje/i)   // puste opcjonalne sekcje pominięte
+
+  // --- 3) Rejestr: dwa wiersze „LL-… #1”, „#2” z istotnością punktu ---
+  await page.goto('/#/reports')
+  await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
+  const dlXlsx = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('menuitem', { name: /Rejestr ticketów/ }).click()
+  const xlsx = await dlXlsx
+  const mod = await import('xlsx')
+  const XLSX = mod.utils ? mod : mod.default
+  const wb = XLSX.read(await fs.readFile(await xlsx.path()))
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]])
+  const mine = rows.filter((r) => String(r['Numer']).startsWith('LL-77-701'))
+  expect(mine.map((r) => r['Numer'])).toEqual(['LL-77-701-2026-12-14 #1', 'LL-77-701-2026-12-14 #2'])
+  expect(mine.map((r) => r['Istotność'])).toEqual(['Poważny', 'Krytyczny'])
+})
+
 test('eksport analityczny: XLSX z zakładkami + JSONL z wyliczonymi miarami (v0.52)', async ({ page }) => {
   // Serwis SPECJALNIE w starym schemacie (v1, klient w `visit`) — sprawdza przy
   // okazji migrację v3→v4, która przenosi klienta/lokalizację do `header`.

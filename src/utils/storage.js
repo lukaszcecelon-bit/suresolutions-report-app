@@ -591,6 +591,7 @@ export function cloneReport(source) {
       severity: '',                        // reset — nowy ticket
       problem: '',
       problemMedia: [],
+      points: [],                          // reset — punkty to treść ticketu (v1.21)
       impact: '',
       lessons: [],                         // rekordy {id,text,media}
     }

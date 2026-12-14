@@ -5,7 +5,7 @@ import { buildLessonRegisterXlsx } from '../utils/registerExport.js'
 import { buildAnalyticsXlsx, buildAnalyticsJsonl } from '../utils/analyticsExport.js'
 import { LESSON_SEVERITIES } from '../utils/settings.js'
 import { TYPE_LABELS, TYPE_ICONS, typeCategory, CATEGORY_ACCENT } from '../utils/reportMeta.js'
-import { reportClient, reportLocation, isBlankReport } from '../utils/reportFields.js'
+import { reportClient, reportLocation, isBlankReport, lessonPoints } from '../utils/reportFields.js'
 import { exportAllReportsPackage, shareOrDownload, shareFileOrDownload, downloadBlob, canShareFiles, backupAllReports } from '../utils/syncPackage.js'
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import PackageImportDialog from '../components/common/PackageImportDialog.jsx'
@@ -87,7 +87,8 @@ function getSearchableText(r) {
     for (const pp of (r.participants?.client || [])) { push(pp.name); push(pp.role) }
     for (const pp of (r.participants?.vendor || [])) { push(pp.name); push(pp.role) }
   } else if (r.type === 'lesson') {
-    push(r.stage); push(r.category); push(r.drawingNo); push(r.problem); push(r.impact)
+    push(r.stage); push(r.category); push(r.drawingNo); push(r.impact)
+    for (const pt of lessonPoints(r)) push(pt.text)   // punkty (v1.21) albo stary opis
     for (const p of (r.partNos || [])) push(p.no)   // ticket po numerze części (v1.3)
     pushList(r.lessons)       // wnioski (lista rekordów)
   }
@@ -400,7 +401,7 @@ export default function Reports({ navigate }) {
       if (statusFilter.size > 0 && !statusFilter.has(statusKey)) return false
       // Podfiltry rejestru — zawężają WYŁĄCZNIE do pasujących lekcji.
       if (categoryFilter.size > 0 && !(r.type === 'lesson' && categoryFilter.has(r.category))) return false
-      if (severityFilter.size > 0 && !(r.type === 'lesson' && severityFilter.has(r.severity))) return false
+      if (severityFilter.size > 0 && !(r.type === 'lesson' && lessonPoints(r).some((pt) => severityFilter.has(pt.severity)))) return false
       if (q && !getSearchableText(r).includes(q)) return false
       return true
     })

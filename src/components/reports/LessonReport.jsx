@@ -8,7 +8,8 @@ import ReportActionBar, { LockBanner } from '../common/ReportActionBar.jsx'
 import NotesList from '../common/NotesList.jsx'
 import { MicTextarea } from '../common/VoiceMic.jsx'
 import SuggestInput from '../common/SuggestInput.jsx'
-import { suggestPartCatalogNos } from '../../utils/suggestions.js'
+import { suggestPartCatalogNos, suggestProjectNumbers } from '../../utils/suggestions.js'
+import { lessonPoints } from '../../utils/reportFields.js'
 import { getById, newId } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
 import { getDefaultAuthor, getLessonCategories, LESSON_STAGES } from '../../utils/settings.js'
@@ -23,14 +24,16 @@ const SEVERITY_ITEMS = [
   { key: 'minor',    label: 'Drobny',    icon: '⚪', activeClass: 'bg-gray-200 text-gray-700 border-gray-400 font-semibold dark:bg-gray-600 dark:text-gray-100 dark:border-gray-400/50' },
 ]
 
+// Szybki ticket (v1.21): nagłówek → punkty → zwinięte szczegóły. Monter na hali
+// zgłasza, CO jest źle (zdjęcie + opis głosem + istotność), a klasyfikację,
+// skutek i wnioski może dopisać konstrukcja — dlatego są opcjonalne i schowane.
 const SECTIONS = [
   { id: 'sec-header', label: 'Nagłówek' },
-  { id: 'sec-a',      label: 'A. Kontekst' },
-  { id: 'sec-b',      label: 'B. Opis błędu' },
-  { id: 'sec-c',      label: 'C. Klasyfikacja' },
-  { id: 'sec-d',      label: 'D. Skutek' },
-  { id: 'sec-e',      label: 'E. Wnioski' },
+  { id: 'sec-points', label: 'Punkty' },
+  { id: 'sec-more',   label: 'Szczegóły' },
 ]
+
+const newPoint = () => ({ id: newId(), text: '', media: [], severity: '' })
 
 const todayISO = todayLocal
 const nowISO = () => new Date().toISOString()
@@ -52,11 +55,11 @@ function defaultReport() {
     },
     partNos: [],        // numery części, których dotyczy ticket — [{id, no}]
     drawingNo: '',      // nr rysunku / DTR (opcjonalny)
-    stage: '',          // etap, na którym wykryto błąd
+    stage: 'Montaż',    // etap, na którym wykryto błąd (ticket z montażu → domyślnie Montaż)
     category: '',       // kategoria błędu (klasyfikacja rejestru)
-    severity: '',       // istotność
-    problem: '',        // opis błędu projektowego
-    problemMedia: [],   // zdjęcia błędu
+    points: [newPoint()], // punkty do poprawy (v1.21) — {id, text, media, severity}
+    // problem / problemMedia / severity — format sprzed v1.21 (jeden opis);
+    // czyta je lessonPoints(), pierwsza edycja punktów przepisuje je na punkt.
     impact: '',         // skutek / wpływ
     lessons: [],        // wnioski/rekomendacje — rekordy {id, text, media}
   }
@@ -102,6 +105,30 @@ export default function LessonReport({ navigate, reportId }) {
     ...r, partNos: (r.partNos || []).filter((p) => p.id !== id),
   }))
 
+  // Punkty (v1.21). Stary ticket bez `points` pokazuje swój opis jako punkt
+  // (lessonPoints); pierwsza zmiana zapisuje listę i czyści stare pola — bez
+  // przepisywania danych przy samym otwarciu (ukończony ticket zostaje nietknięty).
+  const points = lessonPoints(report)
+  const setPoints = (fn) => setReport((r) => ({
+    ...r, points: fn(lessonPoints(r)), problem: '', problemMedia: [], severity: '',
+  }))
+  const updatePoint = (id, patch) => setPoints((list) => list.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+  const addPoint = () => setPoints((list) => [...list, newPoint()])
+  const removePoint = async (p) => {
+    const hasContent = (p.text || '').trim() || (p.media || []).length
+    if (hasContent && !(await confirm('Usunąć ten punkt razem z opisem i zdjęciami?', { title: 'Usuń punkt', confirmLabel: 'Usuń' }))) return
+    setPoints((list) => list.filter((x) => x.id !== p.id))
+  }
+
+  // Ostatnie numery projektów jako przyciski — na hali szybciej niż pisanie.
+  const recentProjects = useMemo(() => suggestProjectNumbers().slice(0, 3), [])
+
+  // Szczegóły rozwinięte, gdy coś w nich już jest (np. starsze, pełne tickety).
+  // Liczone RAZ przy otwarciu — inaczej wyczyszczenie pola zwijałoby sekcję
+  // pod palcem.
+  const [hasDetails] = useState(() => !!(report.drawingNo || report.category || (report.impact || '').trim() ||
+    (report.lessons || []).length || (report.stage && report.stage !== 'Montaż')))
+
   return (
     <div className="space-y-4 pb-4">
       <ReportTopBar page={page} report={report} navigate={navigate} />
@@ -124,7 +151,21 @@ export default function LessonReport({ navigate, reportId }) {
           showProject={false}
           showMachine={false}
           extra={(
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-3">
+              {!report.header.projectNumber && recentProjects.length > 0 && (
+                <div>
+                  <span className="text-xs text-gray-500 dark:text-gray-400 mr-2">Ostatnie projekty:</span>
+                  {recentProjects.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => updateHeader({ ...report.header, projectNumber: n })}
+                      className="btn-sm mr-2 mb-1 bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600"
+                    >{n}</button>
+                  ))}
+                </div>
+              )}
+              <div className="min-w-0">
               <label className="field-label">Numery części (opcjonalnie)</label>
               {partNos.length === 0 && (
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
@@ -156,13 +197,66 @@ export default function LessonReport({ navigate, reportId }) {
               >
                 + Dodaj numer części
               </button>
+              </div>
             </div>
           )}
         />
       </div>
 
-      <div id="sec-a" className="card">
-        <h3 className="section-title">A. Kontekst</h3>
+      <div id="sec-points" className="card">
+        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
+          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">Co jest do poprawy?</h3>
+          <span className="text-xs text-gray-500 dark:text-gray-400">{points.length}</span>
+        </div>
+        <div className="space-y-4">
+          {points.map((p, i) => (
+            <div key={p.id} className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-3" data-testid="lesson-point">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-sure-dark dark:text-gray-100">Punkt {i + 1}</span>
+                {points.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removePoint(p)}
+                    className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40"
+                    aria-label={`Usuń punkt ${i + 1}`}
+                  >✕</button>
+                )}
+              </div>
+              <MediaUploader
+                photoOnly
+                media={p.media || []}
+                onChange={(m) => updatePoint(p.id, { media: m })}
+              />
+              <MicTextarea
+                placeholder="Co jest źle? Powiedz albo wpisz — np. „otwór pod czujnik 5 mm za nisko”."
+                value={p.text}
+                onChange={(e) => updatePoint(p.id, { text: e.target.value })}
+              />
+              <ToggleGroup
+                size="sm"
+                items={SEVERITY_ITEMS}
+                value={p.severity}
+                onChange={(k) => updatePoint(p.id, { severity: p.severity === k ? '' : k })}
+              />
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={addPoint}
+          className="btn-sm w-full mt-3 bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600"
+        >
+          + Dodaj kolejny punkt
+        </button>
+      </div>
+
+      <details id="sec-more" className="card" open={hasDetails}>
+        <summary className="cursor-pointer text-lg font-semibold text-sure-dark dark:text-gray-100">
+          Więcej szczegółów (opcjonalnie)
+        </summary>
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-3">
+          Etap, rysunek, kategoria, skutek i wnioski — może je uzupełnić konstrukcja.
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="min-w-0">
             <label className="field-label">Etap, na którym wykryto błąd</label>
@@ -172,11 +266,11 @@ export default function LessonReport({ navigate, reportId }) {
               onChange={(e) => setField('stage', e.target.value)}
             >
               <option value="">— wybierz —</option>
-              {LESSON_STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
+              {LESSON_STAGES.map((st) => <option key={st} value={st}>{st}</option>)}
             </select>
           </div>
           <div className="min-w-0">
-            <label className="field-label">Nr rysunku / DTR (opcjonalny)</label>
+            <label className="field-label">Nr rysunku / DTR</label>
             <input
               type="text"
               className="field-input"
@@ -186,78 +280,52 @@ export default function LessonReport({ navigate, reportId }) {
             />
           </div>
         </div>
-      </div>
 
-      <div id="sec-b" className="card">
-        <h3 className="section-title">B. Opis błędu projektowego</h3>
-        <MicTextarea
-          placeholder="Co konkretnie było źle zaprojektowane? Opisz błąd tak, aby konstruktor go zrozumiał bez dopytywania."
-          value={report.problem}
-          onChange={(e) => setField('problem', e.target.value)}
-        />
-        <div className="mt-3">
-          <label className="field-label">Zdjęcia błędu (opcjonalne)</label>
-          <MediaUploader
-            photoOnly
-            media={report.problemMedia || []}
-            onChange={(m) => setField('problemMedia', m)}
-          />
+        <div className="mt-4 min-w-0">
+          <label className="field-label">Kategoria błędu</label>
+          <div className="flex flex-wrap gap-2">
+            {categories.map((c) => {
+              const active = report.category === c
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setField('category', active ? '' : c)}
+                  className={'btn-sm border ' + (active
+                    ? 'bg-sure-blue text-white border-transparent'
+                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600')}
+                >{c}</button>
+              )
+            })}
+          </div>
         </div>
-      </div>
 
-      <div id="sec-c" className="card">
-        <h3 className="section-title">C. Klasyfikacja</h3>
-        <div className="min-w-0">
-          <label className="field-label field-required">Kategoria błędu</label>
-          <select
-            className="field-input"
-            value={report.category || ''}
-            onChange={(e) => setField('category', e.target.value)}
-          >
-            <option value="">— wybierz —</option>
-            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            Kategorie edytujesz w Ustawieniach. To ona (obok istotności) pozwala filtrować rejestr.
-          </p>
-        </div>
         <div className="mt-4">
-          <label className="field-label">Istotność</label>
-          <ToggleGroup
-            items={SEVERITY_ITEMS}
-            value={report.severity}
-            onChange={(k) => setField('severity', k)}
+          <label className="field-label">Skutek / wpływ</label>
+          <MicTextarea
+            placeholder="Co ten błąd spowodował? (przestój, przeróbka, opóźnienie, koszt, ryzyko…)"
+            value={report.impact}
+            onChange={(e) => setField('impact', e.target.value)}
           />
         </div>
-      </div>
 
-      <div id="sec-d" className="card">
-        <h3 className="section-title">D. Skutek / wpływ</h3>
-        <MicTextarea
-          placeholder="Co ten błąd spowodował? (przestój, przeróbka, opóźnienie, koszt, ryzyko bezpieczeństwa…)"
-          value={report.impact}
-          onChange={(e) => setField('impact', e.target.value)}
-        />
-      </div>
-
-      <div id="sec-e" className="card">
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">E. Wnioski / rekomendacje dla konstrukcji</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{report.lessons.length}</span>
+        <div className="mt-4">
+          <label className="field-label">Wnioski / rekomendacje dla konstrukcji</label>
+          <NotesList
+            items={report.lessons}
+            onChange={(v) => setField('lessons', v)}
+            confirm={confirm}
+            addLabel="+ Dodaj wniosek"
+            placeholder="Co zmienić w projekcie / procesie, żeby błąd się nie powtórzył?"
+            emptyIcon="🎓"
+            emptyTitle="Brak wniosków"
+            emptyHint="Opcjonalne — wnioski może dopisać konstrukcja."
+            removeConfirm="Usunąć ten wniosek?"
+            newItemLabel="Nowy wniosek"
+          />
         </div>
-        <NotesList
-          items={report.lessons}
-          onChange={(v) => setField('lessons', v)}
-          confirm={confirm}
-          addLabel="+ Dodaj wniosek"
-          placeholder="Co zmienić w projekcie / procesie, żeby błąd się nie powtórzył?"
-          emptyIcon="🎓"
-          emptyTitle="Brak wniosków"
-          emptyHint={'Kliknij „+ Dodaj wniosek" poniżej. Każdy wniosek to osobny wpis — możesz dodać zdjęcie i zmieniać kolejność (≡).'}
-          removeConfirm="Usunąć ten wniosek?"
-          newItemLabel="Nowy wniosek"
-        />
-      </div>
+      </details>
 
       </fieldset>
 

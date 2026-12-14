@@ -356,8 +356,14 @@ analitycznego (przedtem trzy kopie tej samej funkcji).
   ticketów. Wyszukiwarka na liście raportów indeksuje je, więc ticket znajdziesz po
   numerze części. `partNosLabel()` w `reportFields.js` to jedno źródło formatu
   („25-104-03, 25-104-07") dla PDF, rejestru i eksportu analitycznego.
-- **Pozostałe pola:** kontekst (etap wykrycia `stage`, nr rysunku `drawingNo`), opis
-  błędu (`problem` + zdjęcia), klasyfikacja (`category` — konfigurowalna lista +
+- **Punkty (v1.21):** treść ticketu to `points: [{id, text, media, severity}]` —
+  jedno zgłoszenie z hali obejmuje zwykle kilka rzeczy. Format sprzed v1.21
+  (`problem`, `problemMedia`, `severity`) czyta `lessonPoints()` jako jeden punkt;
+  formularz przepisuje go na punkt dopiero przy pierwszej edycji punktów (otwarcie
+  ukończonego ticketu niczego nie zmienia). Istotność ticketu w filtrach i eksporcie
+  analitycznym = najwyższa z punktów (`lessonTopSeverity()`).
+- **Pozostałe pola (opcjonalne od v1.21, zwinięte):** kontekst (etap wykrycia `stage`,
+  domyślnie „Montaż”, nr rysunku `drawingNo`), klasyfikacja (`category` — konfigurowalna lista +
   „Inne"; `severity` — krytyczny/poważny/drobny), skutek (`impact`), wnioski
   (`lessons` — rekordy `NotesList`).
 - **„Baza" bez SharePointa:** PDF to karta pojedynczego ticketu; kategoryzowalny
@@ -527,7 +533,7 @@ może importować `pdf/core.js` (ściągnąłby jsPDF z fontami do bundla import
 ### Rejestr ticketów z montażu → XLSX (v0.40)
 Osobna ścieżka eksportu (nie PDF): w menu ⋯ zakładki Raporty **„📊 Rejestr
 ticketów → Excel"** (widoczny gdy istnieje ≥1 ticket) zbiera WSZYSTKIE tickety w
-jeden arkusz — wiersz = ticket, kolumny = pola (numer, data, nr projektu, numery
+jeden arkusz — wiersz = punkt ticketu (od v1.21; „LL-… #1”, „#2”), kolumny = pola (numer, data, nr projektu, numery
 części, projekt, maszyna, nr
 rysunku, etap, kategoria, istotność, opis, skutek, wnioski, liczba zdjęć, autor,
 status), z autofiltrem. To filtrowalna „baza" bez backendu (sort/filtr/tabela
@@ -817,7 +823,15 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.19.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.21.** Skrót ostatnich zmian:
+- **v1.21** — **szybki ticket z montażu z punktami**: ticket to lista punktów
+  (zdjęcie + opis głosem + istotność), „+ Dodaj kolejny punkt”; etap domyślnie
+  „Montaż”, ostatnie numery projektów jako przyciski, kategoria jako przyciski;
+  kategoria, skutek i wnioski opcjonalne i zwinięte w „Więcej szczegółów”.
+  Wymagany tylko numer projektu i jeden punkt z opisem lub zdjęciem. PDF: tabela
+  „Punkty do poprawy”, puste sekcje pominięte. Rejestr XLSX: wiersz = punkt
+  („LL-… #1”, „#2”). Stare tickety (jeden opis) czytane jako jeden punkt
+  (`lessonPoints()` w `reportFields.js`).
 - **v1.19** — adnotacje na zdjęciach 48 MP (P5): edytor pracuje na kopii
   pomniejszonej do limitu canvasu iOS, więc „Zapisz” działa; błąd zapisu daje
   komunikat zamiast cichej utraty adnotacji.

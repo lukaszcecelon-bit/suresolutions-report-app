@@ -20,7 +20,7 @@
 // tabel przestawnych) oraz JSONL (klucze ASCII snake_case — dla Power BI /
 // Pythona). Każda kolumna zna oba nazewnictwa: `key` (PL) i `id` (snake).
 import { collectMediaIds, SCHEMA_VERSION } from './storage.js'
-import { reportClient, reportLocation, reportTimeRange, reportMinutes, travelKm, partNosLabel } from './reportFields.js'
+import { reportClient, reportLocation, reportTimeRange, reportMinutes, travelKm, partNosLabel, lessonTopSeverity } from './reportFields.js'
 import { APP_VERSION } from './version.js'
 import { LESSON_SEVERITIES } from './settings.js'
 import { localDateOf } from './time.js'
@@ -209,8 +209,8 @@ const FACT_COLUMNS = [
   { key: 'Numery części',  id: 'numery_czesci',    width: 22, get: (r) => (r.type === 'lesson' ? partNosLabel(r) : '') },
   { key: 'Etap wykrycia',  id: 'etap_wykrycia',    width: 14, get: (r) => (r.type === 'lesson' ? txt(r.stage) : '') },
   { key: 'Kategoria błędu', id: 'kategoria_bledu', width: 20, get: (r) => (r.type === 'lesson' ? txt(r.category) : '') },
-  { key: 'Istotność',      id: 'istotnosc',        width: 12, get: (r) => (r.type === 'lesson' ? label(SEV_LABEL, r.severity) : '') },
-  { key: 'istotnosc_key',  id: 'istotnosc_key',    width: 13, get: (r) => (r.type === 'lesson' ? txt(r.severity) : '') },
+  { key: 'Istotność',      id: 'istotnosc',        width: 12, get: (r) => (r.type === 'lesson' ? label(SEV_LABEL, lessonTopSeverity(r)) : '') },
+  { key: 'istotnosc_key',  id: 'istotnosc_key',    width: 13, get: (r) => (r.type === 'lesson' ? txt(lessonTopSeverity(r)) : '') },
   { key: 'Nr rysunku',     id: 'nr_rysunku',       width: 14, get: (r) => (r.type === 'lesson' ? txt(r.drawingNo) : '') },
   // — reklamacja —
   { key: 'Część',          id: 'czesc',            width: 20, get: (r) => (r.type === 'complaint' ? txt(r.partNo) : '') },

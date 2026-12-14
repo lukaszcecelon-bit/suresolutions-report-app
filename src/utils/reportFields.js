@@ -38,6 +38,29 @@ export function partNosLabel(r) {
     .join(', ')
 }
 
+// Punkty ticketu z montażu (v1.21) — jeden ticket = kilka rzeczy do poprawy,
+// każda z własnym opisem, zdjęciami i istotnością ({id, text, media, severity}).
+// Tickety sprzed v1.21 mają jeden opis (`problem`, `problemMedia`, `severity`) —
+// zwracamy go jako jeden punkt, żeby PDF, rejestr i wyszukiwarka nie znały dwóch
+// formatów. Formularz przepisuje stary opis na punkt przy otwarciu.
+export function lessonPoints(r) {
+  if (Array.isArray(r?.points) && r.points.length) return r.points
+  const media = Array.isArray(r?.problemMedia) ? r.problemMedia : []
+  if (!(r?.problem || '').trim() && media.length === 0) return []
+  return [{ id: 'legacy', text: r.problem || '', media, severity: r.severity || '' }]
+}
+
+// Najwyższa istotność spośród punktów ('' gdy żadnej) — dla kolumn i filtrów,
+// które mają jedną wartość na ticket.
+const SEVERITY_RANK = { critical: 3, major: 2, minor: 1 }
+export function lessonTopSeverity(r) {
+  let top = ''
+  for (const p of lessonPoints(r)) {
+    if ((SEVERITY_RANK[p.severity] || 0) > (SEVERITY_RANK[top] || 0)) top = p.severity
+  }
+  return top
+}
+
 // Pola wypełniane AUTOMATYCZNIE (data = dziś, autor i rola z Ustawień, domyślne
 // statusy/tryby) albo techniczne. Nie świadczą o tym, że użytkownik cokolwiek
 // wprowadził, więc przy ocenie „czy raport jest pusty" ich nie liczymy.

@@ -10,7 +10,7 @@
 // projektu → numer raportu, data), w serwisie godziny i odbiór prac, w
 // uruchomieniu poprawny przedział sesji.
 import { minutesBetween, durationLabel, VISIT_SANITY_MINUTES } from './time.js'
-import { travelKmInvalid } from './reportFields.js'
+import { travelKmInvalid, lessonPoints } from './reportFields.js'
 
 function get(obj, path) {
   return path.split('.').reduce((acc, k) => acc?.[k], obj)
@@ -91,9 +91,11 @@ function buildChecks(report) {
     req(report.tests, 'Co najmniej 1 test (sekcja C)', 'sec-c')
   }
   if (report.type === 'lesson') {
-    req(report.problem, 'Opis błędu (sekcja B)', 'sec-b')
-    req(report.category, 'Kategoria błędu (sekcja C)', 'sec-c')
-    req(report.lessons, 'Co najmniej 1 wniosek (sekcja E)', 'sec-e')
+    // Szybki ticket (v1.21): monter zgłasza, CO jest źle — wymagany jest tylko
+    // jeden punkt z opisem albo zdjęciem. Kategoria, skutek i wnioski są
+    // opcjonalne: to analiza, którą może dopisać konstrukcja.
+    const filled = lessonPoints(report).some((p) => (p.text || '').trim() || (p.media || []).length)
+    checks.push({ ok: filled, label: 'Co najmniej 1 punkt z opisem lub zdjęciem', sectionId: 'sec-points', hard: false })
   }
   return checks
 }
