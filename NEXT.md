@@ -4,10 +4,10 @@ Postęp: szybki ticket — 1/3 etapów (punkty ✔, wysyłka do konstrukcji, wys
 
 ## Stan (2026-12-14, partia v1.21 — szybki ticket z punktami)
 - Nowe zadanie człowieka 2026-12-14: monterom za dużo klikania w tickecie z montażu; „szybki ticket mógł być budowany z kilku rzeczy do zrobienia”, „sposób udostępniania … uciążliwy”.
-- v1.21 zrobione lokalnie (commit na `fix/partia-2-pdf-data`, NIE wypchnięte — produkcja nadal v1.20): ticket = `points[]` (zdjęcie + opis głosem + istotność), etap domyślnie „Montaż”, ostatnie projekty jako przyciski, kategoria jako przyciski, szczegóły zwinięte i opcjonalne; PDF z tabelą punktów; rejestr XLSX wiersz = punkt („#1”, „#2”); stare tickety czytane przez `lessonPoints()`.
+- Produkcja = `main` = `fix/partia-2-pdf-data` = v1.21 (`70c2440`). Zgoda człowieka 2026-12-14: „Tak, wdrażaj”. Workflow Pages: success; index → `index-CBrhDGwo.js` zawiera `v1.21`.
+- v1.21: ticket = `points[]` (zdjęcie + opis głosem + istotność), etap domyślnie „Montaż”, ostatnie projekty jako przyciski, kategoria jako przyciski, szczegóły zwinięte i opcjonalne; PDF z tabelą punktów; rejestr XLSX wiersz = punkt („#1”, „#2”); stare tickety czytane przez `lessonPoints()`.
 - Build OK; `test:e2e` 56/56 (nowy test „szybki ticket”; stary test ticketu w dawnym formacie przechodzi = zgodność).
 - Sprawdzone w podglądzie 375 px: układ punktu i zwinięte szczegóły. Niesprawdzone na telefonie: aparat i mikrofon w punkcie.
-- Wdrożenie v1.21 czeka na zgodę człowieka („wdrażaj” = push `main`).
 - Sekcja 5a przeglądu (`pdfjs-dist` CVE) przesunięta za ticket — w kolejce niżej.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/` — nie ruszane.
 
