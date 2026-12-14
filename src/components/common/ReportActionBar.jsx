@@ -1,6 +1,7 @@
 import LoadingOverlay from './LoadingOverlay.jsx'
 import PdfPreview from './PdfPreview.jsx'
 import { canShareFiles } from '../../utils/syncPackage.js'
+import { getDesignEmail } from '../../utils/settings.js'
 
 // Baner blokady ukończonego raportu (F4). Renderowany NAD treścią strony,
 // poza <fieldset disabled> — przycisk „Odblokuj" musi być klikalny.
@@ -22,15 +23,27 @@ export function LockBanner({ locked, onUnlock }) {
 // Wspólny pasek akcji stron raportów + overlay generowania.
 // `page` to wynik useReportPage(). showFinish=false dla typów bez przycisku
 // „Oznacz ukończony" (uruchomienie — tam kończy się SESJĘ, nie raport).
-export default function ReportActionBar({ page, status, navigate, showFinish = true }) {
+// ticket=true (ticket z montażu, v1.22): jedna główna akcja „Wyślij do konstrukcji”
+// + „Zapisz i wyjdź”; reszta zwinięta pod „Więcej opcji” — monter nie wybiera
+// spośród 9 przycisków, gdy w 95% chce jednego.
+export default function ReportActionBar({ page, status, navigate, showFinish = true, ticket = false }) {
   // Telefon (iOS/Android) → systemowe okno udostępniania wprost do Teams/Maila.
   // Desktop → klasyczne pobranie pliku.
   const canShare = canShareFiles()
-  return (
-    <>
-      <LoadingOverlay visible={page.downloading} />
-
-      <div className="action-bar space-y-2">
+  const designEmail = ticket ? getDesignEmail() : ''
+  const onSendToDesign = async () => {
+    if (await page.sendToDesign()) return
+    if (await page.confirm('Nie ustawiono adresu konstrukcji. Ustaw go raz w Ustawieniach — potem ticket idzie jednym przyciskiem.', {
+      title: 'Brak adresu konstrukcji', confirmLabel: 'Przejdź do Ustawień', cancelLabel: 'Anuluj',
+    })) navigate('settings')
+  }
+  const exitButton = (
+    <button onClick={() => navigate('')} className="btn-secondary flex-1">
+      Zapisz i wyjdź
+    </button>
+  )
+  const actions = (
+    <div className="space-y-2">
         {/* Podgląd + ZAPIS PDF na urządzenie (dysk komputera / Pliki telefonu). */}
         <div className="flex flex-col sm:flex-row gap-2">
           <button
@@ -118,11 +131,41 @@ export default function ReportActionBar({ page, status, navigate, showFinish = t
               {page.sending ? '⏳' : '💾 Zapisz do Plików'}
             </button>
           )}
-          <button onClick={() => navigate('')} className="btn-secondary flex-1">
-            Zapisz i wyjdź
-          </button>
+          {!ticket && exitButton}
         </div>
-      </div>
+    </div>
+  )
+
+  return (
+    <>
+      <LoadingOverlay visible={page.downloading} />
+
+      {ticket ? (
+        <div className="action-bar space-y-2">
+          <button
+            onClick={onSendToDesign}
+            disabled={page.downloading}
+            className="btn-primary w-full text-base"
+            title={canShare
+              ? 'Otwiera okno udostępniania z PDF-em; adres konstrukcji trafia do schowka'
+              : 'Pobiera PDF i otwiera pocztę z adresem konstrukcji — załącz pobrany plik'}
+          >
+            {page.downloading ? '⏳ Przygotowanie…' : '📨 Wyślij do konstrukcji'}
+          </button>
+          <p className="text-xs text-center text-gray-500 dark:text-gray-400" data-testid="design-email-hint">
+            {designEmail ? `Do: ${designEmail}` : 'Adres konstrukcji: nieustawiony (Ustawienia)'}
+          </p>
+          <div className="flex">{exitButton}</div>
+          <details className="pt-1">
+            <summary className="cursor-pointer text-sm font-medium text-gray-600 dark:text-gray-300 py-2">
+              Więcej opcji
+            </summary>
+            <div className="pt-2">{actions}</div>
+          </details>
+        </div>
+      ) : (
+        <div className="action-bar">{actions}</div>
+      )}
 
       {page.preview && (
         <PdfPreview

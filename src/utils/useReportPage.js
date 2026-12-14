@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import { useAutoSave } from './useAutoSave.js'
-import { isBlankReport } from './reportFields.js'
+import { isBlankReport, lessonPoints } from './reportFields.js'
+import { getDesignEmail } from './settings.js'
 import { remove, collectMediaIds } from './storage.js'
 import { formatBytes } from './text.js'
 import { TRANSFER_BUILDERS } from './pdfGenerator.js'
@@ -151,7 +152,10 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
   // PDF idzie do poczty jako załącznik; inaczej pobiera PDF i otwiera domyślny
   // klient poczty (Outlook) z tematem i treścią, a załącznik user przeciąga
   // z Pobranych (mailto nie potrafi załączać plików).
-  const emailReport = async () => {
+  // `to`/`subject`/`body` — od v1.22 ten sam przebieg wysyła ticket do konstrukcji
+  // (sendToDesign). Okno udostępniania nie przyjmuje adresata, więc adres idzie
+  // wtedy do schowka; mailto (bez udostępniania) dostaje go wprost w polu „Do”.
+  const mailPdf = async ({ to = '', subject, body, beforeShare } = {}) => {
     const builder = buildPdf || buildPackage
     if (!builder) return
     if (!(await ensureValidOrConfirm(report, confirm))) return
@@ -166,7 +170,9 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
       // Audyt v1.12: błąd systemowego okna (np. wygasła aktywacja po długim
       // generowaniu PDF) nie może kończyć się cichym pobraniem — wtedy idziemy
       // ścieżką mailto z potwierdzeniem, jak na urządzeniu bez udostępniania.
-      const outcome = canShareFiles() ? await shareOrDownloadOutcome(blob, filename) : null
+      const sharing = canShareFiles()
+      if (sharing && beforeShare) beforeShare()
+      const outcome = sharing ? await shareOrDownloadOutcome(blob, filename) : null
       if (outcome === 'shared') { toast.success('Udostępniono'); return }
       if (outcome === 'cancelled') return
       if (outcome !== 'downloaded') downloadBlob(blob, filename)
@@ -176,10 +182,11 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
         { title: 'Załącz PDF ręcznie', confirmLabel: 'Otwórz pocztę', cancelLabel: 'Anuluj' },
       ))) return
       const num = report.header?.reportNumber || 'raport'
-      const subject = `Raport ${num}`
-      const body = `Dzień dobry,\n\nw załączeniu raport ${num}.\n\n(Załącz pobrany plik „${filename}" z folderu Pobrane.)\n\nPozdrawiam`
+      const subj = subject || `Raport ${num}`
+      const text = `Dzień dobry,\n\n${body || `w załączeniu raport ${num}.`}\n\n(Załącz pobrany plik „${filename}" z folderu Pobrane.)\n\nPozdrawiam`
       const a = document.createElement('a')
-      a.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+      // „@” zostaje czytelne — część klientów poczty nie dekoduje %40 w polu „Do”.
+      a.href = `mailto:${encodeURIComponent(to).replace(/%40/g, '@')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(text)}`
       document.body.appendChild(a)
       a.click()
       a.remove()
@@ -189,6 +196,31 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     } finally {
       setDownloading(false)
     }
+  }
+
+  const emailReport = () => mailPdf()
+
+  // „Wyślij do konstrukcji” (ticket z montażu, v1.22). Adres z Ustawień (D11).
+  // Schowek PRZED generowaniem PDF-a: zapis do schowka wymaga świeżego kliknięcia,
+  // a generowanie ze zdjęciami trwa — po nim przeglądarka mogłaby odmówić.
+  // Zwraca false, gdy adresu brak — pasek akcji kieruje wtedy do Ustawień.
+  const sendToDesign = async () => {
+    const to = getDesignEmail()
+    if (!to) return false
+    let copied = false
+    try { await navigator.clipboard.writeText(to); copied = true } catch {}
+    const num = report.header?.reportNumber || 'ticket'
+    const n = lessonPoints(report).filter((p) => (p.text || '').trim() || p.media?.length).length
+    await mailPdf({
+      to,
+      subject: `Ticket z montażu ${num}`,
+      body: `w załączeniu ticket z montażu ${num}${n ? ` (punkty: ${n})` : ''}.`,
+      // Toast przed oknem udostępniania — po nim monter jest już w poczcie/Teams.
+      beforeShare: () => toast.info(copied
+        ? `Adres ${to} skopiowany — wklej go w polu „Do”`
+        : `Wyślij na adres: ${to}`, { duration: 6000 }),
+    })
+    return true
   }
 
   // Podgląd PDF w aplikacji — BEZ bramki walidacji (można podejrzeć też szkic).
@@ -215,6 +247,6 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     downloading, sending, previewing, preview,
     locked, unlock,
     finishReport, sendToDevice, downloadPdf, downloadPackage, sharePdf, sharePackage,
-    emailReport, openPreview, closePreview,
+    emailReport, sendToDesign, openPreview, closePreview,
   }
 }

@@ -71,7 +71,14 @@ const DEFAULTS = {
   stopReasons: DEFAULT_STOP_REASONS,
   // Konfigurowalne kategorie błędu (lekcja projektowa).
   lessonCategories: DEFAULT_LESSON_CATEGORIES,
+  // Adres, na który ticket z montażu idzie przyciskiem „Wyślij do konstrukcji”
+  // (skrzynka działu albo adres e-mail kanału Teams). Tylko tutaj, nie w kodzie —
+  // repo jest publiczne (D11).
+  designEmail: '',
 }
+
+// Adres konstrukcji dla ticketów (pusty = nieustawiony).
+export function getDesignEmail() { return (loadSettings().designEmail || '').trim() }
 
 // Autor/rola do prefilla nowych raportów.
 export function getDefaultAuthor() { return loadSettings().defaultAuthor || '' }

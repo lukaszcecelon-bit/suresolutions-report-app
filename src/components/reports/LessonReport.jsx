@@ -329,7 +329,7 @@ export default function LessonReport({ navigate, reportId }) {
 
       </fieldset>
 
-      <ReportActionBar page={page} status={report.status} navigate={navigate} />
+      <ReportActionBar page={page} status={report.status} navigate={navigate} ticket />
     </div>
   )
 }

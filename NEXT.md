@@ -1,14 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: ticket — przycisk „📨 Wyślij do konstrukcji” (adres w Ustawieniach, kopiowany do schowka; desktop: mailto z adresatem), reszta akcji pod „Więcej opcji”; potem wysyłka zbiorcza ticketów z dnia + skrót PWA „Nowy ticket” | model: Opus medium | Codex: brak (zmiana UI w 2–3 plikach)
-Postęp: szybki ticket — 1/3 etapów (punkty ✔, wysyłka do konstrukcji, wysyłka zbiorcza + skrót PWA); przegląd 2026-11-30 sekcja 5: 0/4
+Następna partia: ticket — wysyłka zbiorcza (wszystkie tickety z dnia jednym PDF, ten sam adres konstrukcji) + skrót PWA „Nowy ticket” w manifeście | model: Opus medium | Codex: brak (zmiana UI w 2–3 plikach)
+Postęp: szybki ticket — 2/3 etapów (punkty ✔, wysyłka do konstrukcji ✔, wysyłka zbiorcza + skrót PWA); przegląd 2026-11-30 sekcja 5: 0/4
 
-## Stan (2026-12-14, partia v1.21 — szybki ticket z punktami)
-- Nowe zadanie człowieka 2026-12-14: monterom za dużo klikania w tickecie z montażu; „szybki ticket mógł być budowany z kilku rzeczy do zrobienia”, „sposób udostępniania … uciążliwy”.
-- Produkcja = `main` = `fix/partia-2-pdf-data` = v1.21 (`70c2440`). Zgoda człowieka 2026-12-14: „Tak, wdrażaj”. Workflow Pages: success; index → `index-CBrhDGwo.js` zawiera `v1.21`.
-- v1.21: ticket = `points[]` (zdjęcie + opis głosem + istotność), etap domyślnie „Montaż”, ostatnie projekty jako przyciski, kategoria jako przyciski, szczegóły zwinięte i opcjonalne; PDF z tabelą punktów; rejestr XLSX wiersz = punkt („#1”, „#2”); stare tickety czytane przez `lessonPoints()`.
-- Build OK; `test:e2e` 56/56 (nowy test „szybki ticket”; stary test ticketu w dawnym formacie przechodzi = zgodność).
-- Sprawdzone w podglądzie 375 px: układ punktu i zwinięte szczegóły. Niesprawdzone na telefonie: aparat i mikrofon w punkcie.
-- Sekcja 5a przeglądu (`pdfjs-dist` CVE) przesunięta za ticket — w kolejce niżej.
+## Stan (2026-12-14, partia v1.22 — „Wyślij do konstrukcji”)
+- Produkcja = `main` = v1.21 (`70c2440`). v1.22 zacommitowana na `fix/partia-2-pdf-data`, NIE wdrożona — wdrożenie (merge do `main` + push) czeka na zgodę człowieka.
+- v1.22: pasek ticketu = „📨 Wyślij do konstrukcji” + „Zapisz i wyjdź”, reszta pod „Więcej opcji”; adres `designEmail` w Ustawieniach (sekcja „Adres konstrukcji”). Z udostępnianiem: adres do schowka (przed generowaniem PDF), PDF do okna udostępniania; bez: pobranie + `mailto:<adres>` z tematem „Ticket z montażu <nr>”. Brak adresu → pytanie „Przejdź do Ustawień”. `emailReport` = `mailPdf()` (wspólny przebieg).
+- Build OK; `test:e2e` 59/59 (3 nowe testy „ticket: …” v1.22; 2 stare testy ticketu rozwijają „Więcej opcji”).
+- Sprawdzone w podglądzie 375 px: pasek zwinięty i rozwinięty. Niesprawdzone na telefonie: schowek + okno udostępniania (iOS/Teams), aparat i mikrofon w punkcie.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/` — nie ruszane.
 
 ## Obowiązujące decyzje
@@ -32,7 +30,6 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Ticket: wysyłka zbiorcza (wszystkie tickety z dnia jednym PDF) + skrót PWA „Nowy ticket” w manifeście | model: Opus medium
 - Sekcja 5a: `pdfjs-dist` (CVE-2024-4367: podnieść albo `isEvalSupported: false`) + `npm audit --omit=dev` | model: Opus medium
 - Sekcja 5b: `DEPLOY.md` do stanu z kontem GitHub i Pages | model: Sonnet medium
 - Sekcja 5c: przegląd luk w testach (import z konfliktem, pełna pamięć, usuwanie, północ) — dopisać tylko brakujące | model: Opus medium
