@@ -362,13 +362,13 @@ analitycznego (przedtem trzy kopie tej samej funkcji).
   formularz przepisuje go na punkt dopiero przy pierwszej edycji punktów (otwarcie
   ukończonego ticketu niczego nie zmienia). Istotność ticketu w filtrach i eksporcie
   analitycznym = najwyższa z punktów (`lessonTopSeverity()`).
-- **Wysyłka do konstrukcji (v1.22):** pasek akcji ticketu ma jeden główny przycisk
-  „📨 Wyślij do konstrukcji” i „Zapisz i wyjdź”; reszta (podgląd, PDF, ZIP, mail,
-  przeniesienie, ukończenie) jest pod „Więcej opcji”. Adres (`designEmail`, skrzynka
-  albo e-mail kanału Teams) ustawia się raz w Ustawieniach — nie ma go w kodzie, bo
-  repo jest publiczne. Z udostępnianiem plików: adres idzie do schowka, PDF do okna
-  udostępniania (okno nie przyjmuje adresata). Bez niego: pobranie PDF + `mailto:`
-  z adresem i tematem. Brak adresu → pytanie „Przejdź do Ustawień”.
+- **Wysyłka do konstruktora (v1.22–v1.23):** pasek akcji ticketu ma jeden główny
+  przycisk „📨 Wyślij do konstruktora” i „Zapisz i wyjdź”; reszta (podgląd, PDF, ZIP,
+  mail, przeniesienie, ukończenie) jest pod „Więcej opcji”. Przebieg jak „Wyślij
+  mailem” (`sendTicket` → `mailPdf`): z udostępnianiem plików PDF idzie do okna
+  udostępniania, bez niego — pobranie PDF + `mailto:` z tematem „Ticket z montażu <nr>”.
+  Adresata wybiera monter. Stały adres konstrukcji w Ustawieniach (v1.22) zamrożony
+  w v1.23 — kod w historii Gita (`daec1df`).
 - **Pozostałe pola (opcjonalne od v1.21, zwinięte):** kontekst (etap wykrycia `stage`,
   domyślnie „Montaż”, nr rysunku `drawingNo`), klasyfikacja (`category` — konfigurowalna lista +
   „Inne"; `severity` — krytyczny/poważny/drobny), skutek (`impact`), wnioski

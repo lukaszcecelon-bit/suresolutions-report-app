@@ -1,8 +1,6 @@
 import LoadingOverlay from './LoadingOverlay.jsx'
 import PdfPreview from './PdfPreview.jsx'
 import { canShareFiles } from '../../utils/syncPackage.js'
-import { getDesignEmail } from '../../utils/settings.js'
-
 // Baner blokady ukończonego raportu (F4). Renderowany NAD treścią strony,
 // poza <fieldset disabled> — przycisk „Odblokuj" musi być klikalny.
 export function LockBanner({ locked, onUnlock }) {
@@ -23,20 +21,13 @@ export function LockBanner({ locked, onUnlock }) {
 // Wspólny pasek akcji stron raportów + overlay generowania.
 // `page` to wynik useReportPage(). showFinish=false dla typów bez przycisku
 // „Oznacz ukończony" (uruchomienie — tam kończy się SESJĘ, nie raport).
-// ticket=true (ticket z montażu, v1.22): jedna główna akcja „Wyślij do konstrukcji”
+// ticket=true (ticket z montażu, v1.22): jedna główna akcja „Wyślij do konstruktora”
 // + „Zapisz i wyjdź”; reszta zwinięta pod „Więcej opcji” — monter nie wybiera
 // spośród 9 przycisków, gdy w 95% chce jednego.
 export default function ReportActionBar({ page, status, navigate, showFinish = true, ticket = false }) {
   // Telefon (iOS/Android) → systemowe okno udostępniania wprost do Teams/Maila.
   // Desktop → klasyczne pobranie pliku.
   const canShare = canShareFiles()
-  const designEmail = ticket ? getDesignEmail() : ''
-  const onSendToDesign = async () => {
-    if (await page.sendToDesign()) return
-    if (await page.confirm('Nie ustawiono adresu konstrukcji. Ustaw go raz w Ustawieniach — potem ticket idzie jednym przyciskiem.', {
-      title: 'Brak adresu konstrukcji', confirmLabel: 'Przejdź do Ustawień', cancelLabel: 'Anuluj',
-    })) navigate('settings')
-  }
   const exitButton = (
     <button onClick={() => navigate('')} className="btn-secondary flex-1">
       Zapisz i wyjdź
@@ -143,18 +134,15 @@ export default function ReportActionBar({ page, status, navigate, showFinish = t
       {ticket ? (
         <div className="action-bar space-y-2">
           <button
-            onClick={onSendToDesign}
+            onClick={page.sendTicket}
             disabled={page.downloading}
             className="btn-primary w-full text-base"
             title={canShare
-              ? 'Otwiera okno udostępniania z PDF-em; adres konstrukcji trafia do schowka'
-              : 'Pobiera PDF i otwiera pocztę z adresem konstrukcji — załącz pobrany plik'}
+              ? 'Otwiera okno udostępniania z PDF-em ticketu — wybierz pocztę albo Teams'
+              : 'Pobiera PDF i otwiera pocztę z tematem ticketu — załącz pobrany plik'}
           >
-            {page.downloading ? '⏳ Przygotowanie…' : '📨 Wyślij do konstrukcji'}
+            {page.downloading ? '⏳ Przygotowanie…' : '📨 Wyślij do konstruktora'}
           </button>
-          <p className="text-xs text-center text-gray-500 dark:text-gray-400" data-testid="design-email-hint">
-            {designEmail ? `Do: ${designEmail}` : 'Adres konstrukcji: nieustawiony (Ustawienia)'}
-          </p>
           <div className="flex">{exitButton}</div>
           <details className="pt-1">
             <summary className="cursor-pointer text-sm font-medium text-gray-600 dark:text-gray-300 py-2">

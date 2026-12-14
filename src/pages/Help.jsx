@@ -34,7 +34,7 @@ const REPORT_TYPES = [
   {
     icon: '🎓',
     name: 'Ticket z montażu (Lesson Learned)',
-    desc: 'Zgłoszenie z hali do konstrukcji: co było źle zaprojektowane, jaki to miało skutek i jaki z tego wniosek na przyszłość. Nagłówek jest chudy — numer projektu i opcjonalnie numery części — żeby dało się to wypełnić w biegu. Gotowy ticket wysyłasz przyciskiem „📨 Wyślij do konstrukcji” — adres ustawiasz raz w Ustawieniach. Wszystkie tickety eksportujesz jednym kliknięciem do arkusza Excel: to filtrowalny rejestr.',
+    desc: 'Zgłoszenie z hali do konstrukcji: co było źle zaprojektowane, jaki to miało skutek i jaki z tego wniosek na przyszłość. Nagłówek jest chudy — numer projektu i opcjonalnie numery części — żeby dało się to wypełnić w biegu. Gotowy ticket wysyłasz przyciskiem „📨 Wyślij do konstruktora” (PDF do poczty albo Teams). Wszystkie tickety eksportujesz jednym kliknięciem do arkusza Excel: to filtrowalny rejestr.',
   },
 ]
 

@@ -1879,7 +1879,8 @@ test('removeItem: nieudany zapis nie kasuje pliku zdjęcia; udany kasuje, wspól
   expect(await idb(page, 'keys', { store: 'originals' })).toContain('o_rm_shared')
 })
 
-// v1.22: ticket idzie do konstrukcji jednym przyciskiem; adres z Ustawień (D11).
+// v1.22–v1.23: ticket idzie do konstruktora jednym przyciskiem; adresata wybiera
+// monter (stały adres w Ustawieniach zamrożony, D11).
 const ticketToSend = (id) => ({
   id, type: 'lesson', status: 'draft', schemaVersion: 3,
   createdAt: '2026-12-14T08:00:00.000Z', updatedAt: '2026-12-14T08:00:00.000Z',
@@ -1887,47 +1888,21 @@ const ticketToSend = (id) => ({
   partNos: [], drawingNo: '', stage: 'Montaż', category: '', impact: '', lessons: [],
   points: [{ id: 'p1', text: 'Kolizja węża z osłoną.', media: [], severity: 'minor' }],
 })
-const seedDesignEmail = (page, email) => page.addInitScript((e) => {
-  try { localStorage.setItem('suresolutions.settings.v1', JSON.stringify({ designEmail: e })) } catch {}
-}, email)
-const fakeClipboard = (page) => page.addInitScript(() => {
-  window.__clip = null
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true, value: { writeText: async (t) => { window.__clip = t } },
-  })
-})
 
-test('ticket: bez adresu „Wyślij do konstrukcji” prowadzi do Ustawień, adres się zapisuje (v1.22)', async ({ page }) => {
-  await seedReports(page, [ticketToSend('r_tk_noaddr')])
-  await page.goto('/#/lesson/r_tk_noaddr')
-  // Reszta akcji zwinięta — na wierzchu tylko wysyłka i wyjście.
-  await expect(page.getByRole('button', { name: /Zapisz PDF/ })).toBeHidden()
-  await expect(page.getByTestId('design-email-hint')).toContainText('nieustawiony')
-  await page.getByRole('button', { name: /Wyślij do konstrukcji/ }).click()
-  await expect(page.getByText('Brak adresu konstrukcji')).toBeVisible()
-  await page.getByRole('dialog').getByRole('button', { name: 'Przejdź do Ustawień' }).click()
-  await expect(page).toHaveURL(/#\/?settings/)
-  await page.getByLabel('Adres konstrukcji').fill('konstrukcja@example.com')
-  await page.goto('/#/lesson/r_tk_noaddr')
-  await expect(page.getByTestId('design-email-hint')).toHaveText('Do: konstrukcja@example.com')
-})
-
-test('ticket: z udostępnianiem — PDF do okna udostępniania, adres w schowku (v1.22)', async ({ page }) => {
+test('ticket: „Wyślij do konstruktora” z udostępnianiem — PDF do okna udostępniania (v1.23)', async ({ page }) => {
   await fakeWebShare(page, 'ok')
-  await fakeClipboard(page)
-  await seedDesignEmail(page, 'konstrukcja@example.com')
   await seedReports(page, [ticketToSend('r_tk_share')])
   await page.goto('/#/lesson/r_tk_share')
-  await page.getByRole('button', { name: /Wyślij do konstrukcji/ }).click()
+  // Reszta akcji zwinięta — na wierzchu tylko wysyłka i wyjście.
+  await expect(page.getByRole('button', { name: /Zapisz PDF/ })).toBeHidden()
+  await page.getByRole('button', { name: /Wyślij do konstruktora/ }).click()
   await expect(page.getByText('Udostępniono')).toBeVisible({ timeout: 120_000 })
-  expect(await page.evaluate(() => window.__clip)).toBe('konstrukcja@example.com')
   const calls = await page.evaluate(() => window.__shareCalls)
   expect(calls).toHaveLength(1)
   expect(calls[0][0]).toMatch(/^LL-77-702.*\.pdf\|application\/pdf$/)
 })
 
-test('ticket: bez udostępniania — pobranie PDF i mailto z adresem konstrukcji (v1.22)', async ({ page }) => {
-  await seedDesignEmail(page, 'konstrukcja@example.com')
+test('ticket: „Wyślij do konstruktora” bez udostępniania — pobranie PDF i mailto z tematem ticketu (v1.23)', async ({ page }) => {
   await seedReports(page, [ticketToSend('r_tk_mailto')])
   await page.addInitScript(() => {
     window.__mailto = null
@@ -1939,11 +1914,11 @@ test('ticket: bez udostępniania — pobranie PDF i mailto z adresem konstrukcji
   })
   await page.goto('/#/lesson/r_tk_mailto')
   const dl = page.waitForEvent('download', { timeout: 120_000 })
-  await page.getByRole('button', { name: /Wyślij do konstrukcji/ }).click()
+  await page.getByRole('button', { name: /Wyślij do konstruktora/ }).click()
   expect((await dl).suggestedFilename()).toMatch(/^LL-77-702.*\.pdf$/)
   await page.getByRole('dialog').getByRole('button', { name: 'Otwórz pocztę' }).click()
   const href = await page.evaluate(() => window.__mailto)
-  expect(href).toMatch(/^mailto:konstrukcja@example\.com\?subject=/)
+  expect(href).toMatch(/^mailto:\?subject=/)
   expect(decodeURIComponent(href)).toContain('Ticket z montażu LL-77-702-2026-12-14')
   expect(decodeURIComponent(href)).toContain('(punkty: 1)')
 })

@@ -159,24 +159,6 @@ export default function Settings({ navigate }) {
         </button>
       </section>
 
-      {/* === Adres konstrukcji (ticket z montażu) === */}
-      <section className="card">
-        <h2 className="section-title">📨 Adres konstrukcji (ticket z montażu)</h2>
-        <p className="text-sm text-gray-600 dark:text-gray-300 mb-2 leading-relaxed">
-          Tu trafia ticket przyciskiem „Wyślij do konstrukcji”. Skrzynka działu albo adres e-mail
-          kanału Teams (w Teams: ⋯ przy kanale → „Pobierz adres e-mail”).
-        </p>
-        <input
-          type="email"
-          inputMode="email"
-          className="field-input"
-          value={settings.designEmail || ''}
-          onChange={(e) => setSettings(saveSettings({ designEmail: e.target.value }))}
-          placeholder="konstrukcja@firma.pl"
-          aria-label="Adres konstrukcji"
-        />
-      </section>
-
       {/* === Integracja SharePoint === */}
       <section className="card">
         <h2 className="section-title">☁️ Integracja SharePoint</h2>

@@ -4,5 +4,6 @@ Najnowsze na górze. Obowiązujące decyzje są w tabeli w `NEXT.md`.
 
 | # | decyzja | uzasadnienie (1 linia) | wykonana |
 |---|---|---|---|
+| D11 | Wysyłka ticketów bez serwera (D3 nadal), jeden odbiorca: adres skrzynki / kanału Teams w Ustawieniach, nie w kodzie (repo publiczne) | człowiek 2026-12-14: „Bez serwera, teraz”, „Jeden adres / kanał” | zastąpiona przez D12 (adres zamrożony), v1.23, 2026-12-14 |
 | D6 | Kolejność: W8+W9 → L7/A4 → W7 (osobno, większe) | człowiek 2026-12-01: „W8+W9 (Recommended)” | v1.15–v1.17, 2026-12-01 |
 | D7 | L7/A4: „Wyślij mailem” widoczny zawsze; z udostępnianiem → PDF jako załącznik, bez → mailto + pobranie + potwierdzenie | człowiek 2026-12-01: „Pokaż wszędzie” | v1.16, 2026-12-01 |
