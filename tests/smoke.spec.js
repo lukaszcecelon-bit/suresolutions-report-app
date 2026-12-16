@@ -8,7 +8,18 @@ import sharp from 'sharp'
 // z poprawnymi polskimi znakami. Strzeże celu migracji PDF→tekst natywny
 // (jsPDF + osadzony font Roboto) przed regresją zanim trafi na produkcję.
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
+  // PDF_DUMP_DIR=<katalog> → kopia każdego pobranego PDF-a (porównanie wyjść
+  // przed/po aktualizacji jspdf). Bez zmiennej nic się nie dzieje.
+  if (process.env.PDF_DUMP_DIR) {
+    let n = 0
+    const slug = testInfo.title.replace(/[^\p{L}\p{N}.-]+/gu, '_').slice(0, 80)
+    page.on('download', (d) => {
+      if (!/\.pdf$/i.test(d.suggestedFilename())) return
+      const file = `${process.env.PDF_DUMP_DIR}/${slug}__${++n}.pdf`
+      fs.mkdir(process.env.PDF_DUMP_DIR, { recursive: true }).then(() => d.saveAs(file)).catch(() => {})
+    })
+  }
   // Onboarding-tour zasłania UI przy pierwszej wizycie — wyłącz przed startem.
   // Web Share wyłączamy, żeby pasek akcji pokazał przyciski „Pobierz" (a nie
   // „Udostępnij") — w headless i tak nie da się przejść systemowego okna share.

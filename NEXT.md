@@ -1,5 +1,6 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: brak zaplanowanej — temat wybiera człowiek (propozycje w „Kolejne partie”) | model: —
+Następna partia: jspdf 4 + autotable 5, potem vite 8, jeden push na końcu | model: Opus high
+Dyspozycja (człowiek 2026-12-16, ta sesja): „najpierw wykonaj WSZYSTKO co zaplanowałeś na kolejne partie, tak żeby zrobić push jeden ale większy” — kilka wyników w sesji, bez progu kontekstu; commit po każdym wyniku.
 
 ## Stan (2026-12-16, partia 5f: npm audit fix)
 - `npm audit fix` bez `--force`: zgłoszenia 28 → 15 (krytyczne 3 → 2). Zmienił tylko `package-lock.json` (też pole wersji 0.44 → 1.26.0); kod i `package.json` bez zmian, więc bez bumpu wersji (D1 dotyczy kodu).

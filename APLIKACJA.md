@@ -32,7 +32,7 @@ SharePointem) tylko po wyraźnej decyzji biznesowej.
 | Bundler | Vite 5 |
 | PWA / offline | vite-plugin-pwa + Workbox (`registerType: 'prompt'`) |
 | Routing | własny, oparty o hash (`#/typ/id`) — bez react-router |
-| Generowanie PDF | jsPDF 2.5.2 + jspdf-autotable 3.8.2 + osadzony font Roboto |
+| Generowanie PDF | jsPDF 4.2 + jspdf-autotable 5.0 + osadzony font Roboto |
 | Podgląd PDF w apce | pdf.js (pdfjs-dist 3.11.174) → render na `<canvas>` |
 | Paczki ZIP / sync | JSZip |
 | Eksport rejestru (XLSX) | SheetJS (`xlsx`) — leniwie, wykluczony z precache |
@@ -756,7 +756,11 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.26.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.27.** Skrót ostatnich zmian:
+- **v1.27** — aktualizacja zależności (bez zmiany zachowania): jsPDF 2→4 i
+  jspdf-autotable 3→5 (luki krytyczne); 14 PDF-ów z testów porównane przed/po —
+  tekst i liczba stron identyczne, układ bez zmian. `PDF_DUMP_DIR=<katalog>`
+  przy `npm run test:e2e` zapisuje kopie pobranych PDF-ów do takiego porównania.
 - **v1.26** — **wspólny szkielet formularzy** (przegląd §5, bez zmiany zachowania):
   `useReportState` i `useListField` (`utils/useReportForm.js`), `SectionCard`,
   `ListItemCard` + `AddButton`, `ClientLocationFields`; Uruchomienie podzielone —
