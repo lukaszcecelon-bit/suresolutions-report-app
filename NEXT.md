@@ -6,7 +6,7 @@ Postęp: zakres D25 10/12 poprawek (v1.33); zostają A17, D5
 - v1.33 (commit „Partia 5”): A16 `MediaUploader` oddaje zmiany jako funkcje, rodzic stosuje je do najnowszego rekordu po id (`resolveUpdate` w `useReportForm.js`, `useListField.updateMedia`); zatrzymanie ma `id` od otwarcia, zdjęcia wczytane po „Zapisz i wznów” trafiają do zapisanego zatrzymania (`patchStopMedia`). A15 zapis adnotacji pod nowe id w jednej transakcji (`putPhotoVersion` w `imageStore.js`), stare pliki → `queueMediaDelete`, błąd nic nie zmienia i zostawia edytor otwarty.
 - Bramki: build OK, E2E 93/93 (pierwszy przebieg 92/93: A9 czytał eksport pod starym `originalId` — poprawiony test, nie kod). 3 nowe testy, każdy pada na v1.32 (sprawdzone na buildzie v1.32). P5, A14, A9 czytają pliki pod nowymi id.
 - Decyzje wykonawcy: A15 — przy pierwszej adnotacji bez kadru czystą bazą zostaje dotychczasowy oryginał (bez kopii); A16 — zdjęcia wczytane do anulowanego zatrzymania albo usuniętej pozycji nie trafiają nigdzie (pliki sprząta `sweepOrphanedMedia` po 7 dniach); zatrzymanie otwarte przed v1.33 (bez `id`) wiąże się po braku id.
-- v1.33 tylko na gałęzi `fix/partia-2-pdf-data`; `main` = f89de60 (v1.32). Na produkcję — na polecenie człowieka. Na iPhonie v1.31–v1.33 niesprawdzone.
+- v1.33 na produkcji: `main` = 37ca4bd (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Wypchnij na main”), deploy OK, strona serwuje v1.33; na iPhonie v1.31–v1.33 niesprawdzone.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
