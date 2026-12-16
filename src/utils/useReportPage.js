@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
-import { useAutoSave } from './useAutoSave.js'
+import { useAutoSave, flushPendingSaves } from './useAutoSave.js'
 import { isBlankReport } from './reportFields.js'
 import { remove, collectMediaIds } from './storage.js'
 import { formatBytes } from './text.js'
@@ -85,6 +85,9 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
 
   const sendToDevice = async (forceDownload = false) => {
     setSending(true)
+    // B4 (Z13): oczekujący autozapis najpierw na dysk — paczka bierze z niego
+    // aktualny czas edycji, żeby drugie urządzenie nie wzięło jej za starą.
+    flushPendingSaves()
     try {
       const buildTransfer = TRANSFER_BUILDERS[report.type]
       const { blob, filename, missingPhotos } = buildTransfer

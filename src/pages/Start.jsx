@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { loadAll } from '../utils/storage.js'
 import { getDefaultAuthor, getLastBackupAt } from '../utils/settings.js'
 import { getStorageEstimate } from '../utils/imageStore.js'
-import { backupAllReports } from '../utils/syncPackage.js'
+import { backupAllReports, reportBackupResult } from '../utils/syncPackage.js'
 import { useToast } from '../components/common/Toast.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
 import { TYPE_LABELS, TYPE_SHORT, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType } from '../utils/reportMeta.js'
@@ -87,9 +87,8 @@ export default function Start({ navigate }) {
     if (backupBusy) return
     setBackupBusy(true)
     try {
-      const n = await backupAllReports()
-      if (n === null) { toast.info('Backup anulowany — kopia nie powstała'); return }
-      toast.success(`Backup gotowy — ${n} ${n === 1 ? 'raport' : n < 5 ? 'raporty' : 'raportów'}`)
+      reportBackupResult(toast, await backupAllReports(),
+        (n) => `Backup gotowy — ${n} ${n === 1 ? 'raport' : n < 5 ? 'raporty' : 'raportów'}`)
     } catch (e) {
       toast.error('Błąd backupu: ' + (e.message || e))
     } finally {

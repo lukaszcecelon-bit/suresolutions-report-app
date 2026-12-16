@@ -18,11 +18,11 @@
 // │   └─ videos/{id}.ext         — pliki wideo
 
 import {
-  getImages, getOriginals, getVideos, getMediums, putMedium,
+  getImages, getOriginals, getVideos, getMediums, putMedium, mediumIsCurrent,
   replaceImage, replaceOriginal, replaceVideo,
 } from './imageStore.js'
-import { downsampleBlobToDataUrl, dataUrlToBlob } from './imageScale.js'
-import { collectMediaIds, loadAll, saveReport, newId, withMediaWriteLock, migrateReport, SCHEMA_VERSION } from './storage.js'
+import { downsampleBlobToDataUrl, dataUrlToBlob, imageBlobDims } from './imageScale.js'
+import { collectMediaIds, loadAll, getById, saveReport, newId, withMediaWriteLock, queueMediaDelete, migrateReport, SCHEMA_VERSION } from './storage.js'
 import { TYPE_LABELS, REMOVED_TYPE_LABELS } from './reportMeta.js'
 import { isPdfFile, extractPackageFromPdf } from './pdfAttachment.js'
 import { slugify } from './text.js'
@@ -78,22 +78,25 @@ function extFromVideoBlob(blob) {
 async function addLiteOriginalsToZip(zip, ids) {
   const [mediums, originals] = await Promise.all([getMediums(ids), getOriginals(ids)])
   const folder = zip.folder('originals')
+  let packed = 0
 
   for (const id of ids) {
     const source = originals.get(id) || null
     let blob = null
 
-    // Cache 'medium' z generowania PDF-a — {d,w,h} albo legacy sam string.
+    // Cache 'medium' z generowania PDF-a — {d,w,h,s} albo legacy sam string.
+    // B6 (Z18): wpis z innym rozmiarem źródła (`s`) to cache starej wersji zdjęcia.
     const cached = mediums.get(id)
-    const cachedUrl = cached && typeof cached === 'object' ? cached.d
-      : (typeof cached === 'string' ? cached : null)
+    const cachedUrl = mediumIsCurrent(cached, source)
+      ? (typeof cached === 'object' ? cached.d : cached)
+      : null
     if (cachedUrl) blob = dataUrlToBlob(cachedUrl)
 
     if (!blob && source) {
       try {
         const r = await downsampleBlobToDataUrl(source)
         blob = dataUrlToBlob(r.dataUrl)
-        putMedium(id, { d: r.dataUrl, w: r.w, h: r.h }).catch(() => {})
+        putMedium(id, { d: r.dataUrl, w: r.w, h: r.h }, source).catch(() => {})
       } catch (e) {
         console.warn('paczka lite: downsample nieudany, pakuję oryginał', e)
       }
@@ -105,34 +108,48 @@ async function addLiteOriginalsToZip(zip, ids) {
     if (!blob) continue
 
     folder.file(`orig_${id}.${extFromImageBlob(blob) || 'jpg'}`, blob)
+    packed++
   }
+  return packed
 }
 
+// Zwraca liczbę plików, które raporty wskazują, a których NIE MA na tym
+// urządzeniu (więc nie weszły do paczki) — B3 (audyt v1.29, Z12): backup
+// meldował „gotowy" i stemplował datę także wtedy, gdy brakowało w nim zdjęć.
+// Profil 'lite' celowo pomija wideo — tych nie liczymy jako brak.
 async function addMediaToZip(zip, mediaIds, { profile = 'full' } = {}) {
+  const missing = { photos: 0, originals: 0, videos: 0 }
+
   // Photos (miniatury — stored as base64 dataURL stringów w IDB)
   if (mediaIds.photos.size > 0) {
     const images = await getImages(Array.from(mediaIds.photos))
     const folder = zip.folder('images')
+    let packed = 0
     for (const [id, dataUrl] of images.entries()) {
       const m = (dataUrl || '').match(/^data:image\/([a-z0-9.+-]+);base64,(.+)$/i)
       if (!m) continue
       const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase()
       folder.file(`thumb_${id}.${ext}`, m[2], { base64: true })
+      packed++
     }
+    missing.photos = mediaIds.photos.size - packed
   }
 
   // Originals (pełna rozdzielczość, stored as Blob)
   if (mediaIds.originals.size > 0) {
+    let packed = 0
     if (profile === 'lite') {
-      await addLiteOriginalsToZip(zip, Array.from(mediaIds.originals))
+      packed = await addLiteOriginalsToZip(zip, Array.from(mediaIds.originals))
     } else {
       const originals = await getOriginals(Array.from(mediaIds.originals))
       const folder = zip.folder('originals')
       for (const [id, blob] of originals.entries()) {
         const ext = extFromImageBlob(blob) || 'jpg'
         folder.file(`orig_${id}.${ext}`, blob)
+        packed++
       }
     }
+    missing.originals = mediaIds.originals.size - packed
   }
 
   // Videos (Blob) — profil 'lite' ich nie niesie: jeden film z telefonu bywa
@@ -147,7 +164,54 @@ async function addMediaToZip(zip, mediaIds, { profile = 'full' } = {}) {
       const ext = extFromVideoBlob(blob) || 'mp4'
       folder.file(`${id}.${ext}`, blob)
     }
+    missing.videos = mediaIds.videos.size - videos.size
   }
+  return missing
+}
+
+// Deep-map pozycji zdjęć raportu (obiekty `kind: 'image'`) — reszta bez zmian.
+function mapImageItems(value, fn) {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map((v) => mapImageItems(v, fn))
+  const out = {}
+  for (const k of Object.keys(value)) out[k] = mapImageItems(value[k], fn)
+  return out.kind === 'image' ? fn(out) : out
+}
+
+const hasSize = (s) => !!s && s.w > 0 && s.h > 0
+
+// B1 (audyt v1.29, Z4): profil 'lite' pomniejsza też czystą bazę adnotacji
+// (editBaseId), a kształty zostają w układzie pełnej bazy — na drugim urządzeniu
+// strzałka lądowała w złym miejscu. Pozycjom bez zapisanego układu (sprzed
+// v1.31) dopisujemy wymiary bazy SPRZED pomniejszenia; edytor przeskaluje kształty.
+async function withShapesSizes(report) {
+  const need = new Set()
+  mapImageItems(report, (m) => {
+    if (m.editBaseId && Array.isArray(m.shapes) && m.shapes.length && !hasSize(m.shapesSize)) need.add(m.editBaseId)
+    return m
+  })
+  if (need.size === 0) return report
+  const bases = await getOriginals(Array.from(need))
+  const dims = new Map()
+  for (const id of need) {
+    const b = bases.get(id)
+    const d = b ? await imageBlobDims(b) : null
+    if (d) dims.set(id, d)
+  }
+  return mapImageItems(report, (m) => (need.has(m.editBaseId) && !hasSize(m.shapesSize) && dims.has(m.editBaseId)
+    ? { ...m, shapesSize: dims.get(m.editBaseId) }
+    : m))
+}
+
+// B4 (audyt v1.29, Z13): strona raportu trzyma `updatedAt` z chwili otwarcia,
+// a autozapis stempluje nowszy tylko na dysku. PDF-ED wysłany po autozapisie
+// niósł stary czas → drugie urządzenie widziało „tę samą wersję" i proponowało
+// „Pomiń". Bierzemy nowszy z dwóch: stanu strony i zapisu na dysku.
+function withStoredUpdatedAt(report) {
+  const stored = getById(report.id)
+  const t = (iso) => (iso ? new Date(iso).getTime() || 0 : 0)
+  if (stored && t(stored.updatedAt) > t(report.updatedAt)) return { ...report, updatedAt: stored.updatedAt }
+  return report
 }
 
 // ---------- Export single report ----------
@@ -155,11 +219,13 @@ async function addMediaToZip(zip, mediaIds, { profile = 'full' } = {}) {
 // `media`: 'full' (domyślnie — backup, pełne oryginały i wideo) albo 'lite'
 // (przenoszenie między urządzeniami — zdjęcia w rozdzielczości raportu,
 // bez wideo; patrz addLiteOriginalsToZip).
-export async function exportReportPackage(report, { media = 'full' } = {}) {
+export async function exportReportPackage(reportArg, { media = 'full' } = {}) {
   const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
-  const mediaIds = collectMediaIds(report)
   const lite = media === 'lite'
+  let report = withStoredUpdatedAt(reportArg)
+  if (lite) report = await withShapesSizes(report)
+  const mediaIds = collectMediaIds(report)
 
   zip.file('manifest.json', JSON.stringify({
     format: FORMAT,
@@ -192,6 +258,12 @@ export async function exportReportPackage(report, { media = 'full' } = {}) {
 // z wybranymi raportami (multi-select na Home) — ten sam format 'all-reports',
 // więc import po drugiej stronie działa identycznie.
 export async function exportAllReportsPackage(reportsArg) {
+  return (await buildAllReportsPackage(reportsArg)).blob
+}
+
+// Paczka + liczba brakujących plików ({photos, originals, videos}) — backup
+// z brakami nie może udawać kompletnego (B3, Z12).
+async function buildAllReportsPackage(reportsArg) {
   const reports = reportsArg || loadAll()
   const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
@@ -205,6 +277,10 @@ export async function exportAllReportsPackage(reportsArg) {
     for (const id of m.videos) allMedia.videos.add(id)
   }
 
+  zip.file('reports.json', JSON.stringify(reports))
+
+  const missing = await addMediaToZip(zip, allMedia)
+
   zip.file('manifest.json', JSON.stringify({
     format: FORMAT,
     bundleType: 'all-reports',
@@ -215,14 +291,11 @@ export async function exportAllReportsPackage(reportsArg) {
       photoCount: allMedia.photos.size,
       originalCount: allMedia.originals.size,
       videoCount: allMedia.videos.size,
+      missing,
     },
   }, null, 2))
 
-  zip.file('reports.json', JSON.stringify(reports))
-
-  await addMediaToZip(zip, allMedia)
-
-  return await zip.generateAsync({ type: 'blob', compression: 'STORE' })
+  return { blob: await zip.generateAsync({ type: 'blob', compression: 'STORE' }), missing }
 }
 
 // ---------- Import — odczyt manifestu ----------
@@ -370,6 +443,13 @@ function indexPackageMedia(zip) {
   return idx
 }
 
+// Ta sama treść obrazu w dwóch dataURL-ach — porównujemy samą część base64:
+// odczyt z paczki może dać inny nagłówek MIME niż zapis lokalny.
+function sameDataUrlPayload(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false
+  return a.slice(a.indexOf(',') + 1) === b.slice(b.indexOf(',') + 1)
+}
+
 function newMediaId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
@@ -485,36 +565,87 @@ async function importPackageUnlocked(zip, payload, resolutions, manifest) {
         updatedAt: new Date().toISOString(),
       }
     } else {
-      // 'overwrite' — replace existing (lub wstaw nowy jeśli nie istnieje)
-      const local = lite && ids.originals.size > 0
-        ? await getOriginals(Array.from(ids.originals))
-        : new Map()
-      // Z1 (v1.11): id wskazywane też przez INNY lokalny raport (wspólne id po
-      // imporcie „Kopia" sprzed v1.9) → plik z paczki idzie pod nowe id, żeby
-      // nie podmienić zdjęcia tamtemu raportowi (np. pominiętemu w tym imporcie).
-      const others = { photos: new Set(), originals: new Set(), videos: new Set() }
-      for (const o of loadAll()) if (o.id !== r.id) collectMediaIds(o, others)
+      // 'overwrite' — replace existing (lub wstaw nowy jeśli nie istnieje).
+      //
+      // B5 (audyt v1.29, Z11): plik, który ZMIENIA treść pod id używanym przez
+      // jakikolwiek lokalny raport (ten nadpisywany albo inny — Z1, v1.11), idzie
+      // pod NOWE id. Wcześniej podmienialiśmy plik w miejscu jeszcze przed zapisem
+      // raportu: gdy zapis padł (pełna pamięć), stary raport pokazywał nowe zdjęcia.
+      // Stare pliki znikają dopiero po udanym zapisie (queueMediaDelete, D9).
+      // Plik identyczny z lokalnym nie jest zapisywany wcale.
+      //
+      // B2 (audyt v1.29, Z3): paczka 'lite' niesie pomniejszone oryginały, więc
+      // pełny lokalny oryginał zostaje — ale tylko, gdy zdjęcie się NIE zmieniło
+      // (ta sama miniatura). Zdjęcie edytowane na drugim urządzeniu (adnotacja,
+      // kadr) bierze z paczki i oryginał, i czystą bazę — inaczej miniatura
+      // pokazywała strzałkę, a PDF/ZIP zdjęcie sprzed edycji.
+      const prev = existingById.get(r.id) || null
+      const used = { photos: new Set(), originals: new Set(), videos: new Set() }
+      for (const o of loadAll()) collectMediaIds(o, used)
+      const [localThumbs, localOriginals, localVideos] = await Promise.all([
+        getImages(Array.from(ids.photos)),
+        getOriginals(Array.from(ids.originals)),
+        getVideos(Array.from(ids.videos)),
+      ])
       const maps = { photos: new Map(), originals: new Map(), videos: new Map() }
-      const target = (kind, prefix, id) => {
-        if (!others[kind].has(id)) return id
-        const nid = newMediaId(prefix)
-        maps[kind].set(id, nid)
-        return nid
+      const write = async (kind, prefix, id, value, put) => {
+        const tid = used[kind].has(id) ? newMediaId(prefix) : id
+        if (tid !== id) maps[kind].set(id, tid)
+        await put(tid, value)
       }
+
+      // Miniatury: identyczna treść (te same bajty) = zdjęcie bez zmian.
+      const changedPhotos = new Set()
       for (const id of ids.photos) {
         const f = pkg.photos.get(id)
-        if (f) await replaceImage(target('photos', 'p', id), await blobToDataUrl(await zip.files[f].async('blob')))
+        if (!f) continue
+        const data = await blobToDataUrl(await zip.files[f].async('blob'))
+        if (sameDataUrlPayload(localThumbs.get(id), data)) continue
+        changedPhotos.add(id)
+        await write('photos', 'p', id, data, replaceImage)
       }
+
+      // Oryginał/baza → miniatura jego pozycji (decyzja „zdjęcie zmienione").
+      const photoOf = new Map()
+      mapImageItems(r, (m) => {
+        if (m.photoId && m.originalId) photoOf.set(m.originalId, m.photoId)
+        if (m.photoId && m.editBaseId) photoOf.set(m.editBaseId, m.photoId)
+        return m
+      })
       for (const id of ids.originals) {
         const f = pkg.originals.get(id)
-        if (!f || local.has(id)) continue   // lite nie psuje pełnego oryginału
-        await replaceOriginal(target('originals', 'o', id), await zip.files[f].async('blob'))
+        if (!f) continue
+        const cur = localOriginals.get(id)
+        const p = photoOf.get(id)
+        let keep = false
+        if (cur && lite) keep = !(p && changedPhotos.has(p))   // pomniejszony nie psuje pełnego
+        const blob = keep ? null : await zip.files[f].async('blob')
+        if (cur && !lite) keep = cur.size === blob.size && !(p && changedPhotos.has(p))
+        if (keep) continue
+        await write('originals', 'o', id, blob, replaceOriginal)
       }
+
       for (const id of ids.videos) {
         const f = pkg.videos.get(id)
-        if (f) await replaceVideo(target('videos', 'v', id), await zip.files[f].async('blob'))
+        if (!f) continue
+        const blob = await zip.files[f].async('blob')
+        const cur = localVideos.get(id)
+        if (cur && cur.size === blob.size) continue
+        await write('videos', 'v', id, blob, replaceVideo)
       }
       toSave = remapMediaIds(r, maps)
+
+      // Pliki starej wersji, których nowa już nie wskazuje → do skasowania PO
+      // udanym zapisie (flushMediaDeletes sprawdza jeszcze inne raporty).
+      if (prev) {
+        const before = collectMediaIds(prev)
+        const after = collectMediaIds(toSave)
+        queueMediaDelete({
+          photos: [...before.photos].filter((x) => !after.photos.has(x)),
+          originals: [...before.originals].filter((x) => !after.originals.has(x)),
+          videos: [...before.videos].filter((x) => !after.videos.has(x)),
+        })
+      }
     }
 
     // W4: „Nadpisz"/nowy zachowuje czas ostatniej edycji ze źródła — ponowny
@@ -678,14 +809,38 @@ export function makeBackupFilename() {
 
 // Wspólny przepływ pełnego backupu (Reports „💾 Backup" + baner ostrzeżeń o
 // pamięci). Buduje paczkę ze WSZYSTKICH raportów, udostępnia/pobiera i stempluje
-// znacznik ostatniego backupu. Zwraca liczbę zapakowanych raportów albo null,
-// gdy użytkownik anulował okno udostępniania — wtedy znacznika NIE stemplujemy
-// (v1.9, W1), bo kopii nie ma, a przypomnienie o backupie musi dalej działać.
+// znacznik ostatniego backupu. Zwraca { count, missingPhotos, missingVideos }
+// albo null, gdy użytkownik anulował okno udostępniania — wtedy znacznika NIE
+// stemplujemy (v1.9, W1), bo kopii nie ma, a przypomnienie musi dalej działać.
+// B3 (audyt v1.29, Z12): brak zdjęcia (miniatury albo oryginału) na tym
+// urządzeniu = kopia NIEPEŁNA — plik i tak wychodzi (ma resztę danych), ale
+// bez stempla daty i bez „gotowy". Samo wideo bez pliku stempla nie blokuje:
+// „Przenieś na inne urządzenie" celowo go nie niesie (zostaje na źródłowym).
 export async function backupAllReports() {
   const count = loadAll().length
-  const blob = await exportAllReportsPackage()
+  const { blob, missing } = await buildAllReportsPackage()
   const outcome = await shareOrDownloadOutcome(blob, makeBackupFilename())
   if (outcome === 'cancelled') return null
-  setLastBackupAt()
-  return count
+  const missingPhotos = missing.photos + missing.originals
+  if (missingPhotos === 0) setLastBackupAt()
+  return { count, missingPhotos, missingVideos: missing.videos }
+}
+
+// Jeden komunikat po backupie dla wszystkich miejsc, które go uruchamiają.
+// `okText(count)` — tekst sukcesu danego miejsca.
+export function reportBackupResult(toast, res, okText) {
+  if (res === null) { toast.info('Backup anulowany — kopia nie powstała'); return }
+  const { count, missingPhotos, missingVideos } = res
+  if (missingPhotos > 0) {
+    toast.error(
+      `Backup NIEPEŁNY — brak ${missingPhotos} ${missingPhotos === 1 ? 'pliku zdjęcia' : 'plików zdjęć'} na tym urządzeniu, nie ${missingPhotos === 1 ? 'trafił' : 'trafiły'} do kopii. ` +
+      'Plik zapisano z resztą danych, ale nie usuwaj raportów na podstawie tej kopii — zrób backup tam, gdzie zdjęcia dodano.',
+      { duration: 12000 },
+    )
+    return
+  }
+  const vids = missingVideos > 0
+    ? ` (bez ${missingVideos} ${missingVideos === 1 ? 'pliku wideo — nie ma go' : 'plików wideo — nie ma ich'} na tym urządzeniu)`
+    : ''
+  toast.success(okText(count) + vids)
 }

@@ -166,11 +166,37 @@ export async function replaceOriginal(id, blob) {
 // z oryginałem (deleteOriginals) i przy jego podmianie (replaceOriginal).
 export const getMediums = (ids) => getManyGeneric(STORE_MEDIUM, ids)
 
-export async function putMedium(id, dataUrl) {
+// B6 (audyt v1.29, Z18): wpis cache pamięta rozmiar oryginału, z którego
+// powstał (`s`). Skalowanie trwa, a w tym czasie druga karta może zapisać
+// adnotację (replaceOriginal kasuje cache) — spóźniony putMedium odtwarzał
+// wtedy obraz SPRZED edycji i następny PDF go brał. Teraz:
+//   - zapis sprawdza w tej samej transakcji, że oryginał nadal jest tym,
+//     który skalowano (rozmiar i typ) — inaczej nic nie zapisuje,
+//   - odczyt odrzuca wpis, którego `s` nie zgadza się z obecnym oryginałem.
+// Wpisy bez `s` (sprzed v1.31) i bez oryginału do porównania — jak dotąd.
+export function mediumIsCurrent(cached, original) {
+  if (!cached) return false
+  if (typeof cached === 'string') return true
+  if (typeof cached !== 'object' || !cached.d) return false
+  return !(original && typeof cached.s === 'number' && cached.s !== original.size)
+}
+
+export async function putMedium(id, value, source = null) {
   const db = await openDb()
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_MEDIUM, 'readwrite')
-    tx.objectStore(STORE_MEDIUM).put(dataUrl, id)
+    const tx = db.transaction([STORE_ORIGINALS, STORE_MEDIUM], 'readwrite')
+    const stored = source && value && typeof value === 'object' ? { ...value, s: source.size } : value
+    if (!source) {
+      tx.objectStore(STORE_MEDIUM).put(stored, id)
+    } else {
+      const req = tx.objectStore(STORE_ORIGINALS).get(id)
+      req.onsuccess = () => {
+        const cur = req.result
+        if (cur && cur.size === source.size && (cur.type || '') === (source.type || '')) {
+          tx.objectStore(STORE_MEDIUM).put(stored, id)
+        }
+      }
+    }
     tx.oncomplete = () => resolve(id)
     tx.onerror = () => reject(tx.error)
     tx.onabort = () => reject(tx.error)

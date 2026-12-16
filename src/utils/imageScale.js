@@ -50,6 +50,25 @@ export async function downsampleBlobToDataUrl(blob, maxW = 1200, maxH = 900, qua
   })
 }
 
+// Wymiary obrazu (po orientacji EXIF — tak jak widzi je edytor przez <img>).
+// B1 (audyt v1.29, Z4): paczka lite zapisuje je przy adnotacjach, zanim
+// pomniejszy czystą bazę. Zwraca {w, h} albo null, gdy obrazu nie da się wczytać.
+export function imageBlobDims(blob) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob)
+    const img = new Image()
+    const done = (v) => {
+      img.onload = img.onerror = null
+      img.src = ''
+      URL.revokeObjectURL(url)
+      resolve(v)
+    }
+    img.onload = () => done(img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth, h: img.naturalHeight } : null)
+    img.onerror = () => done(null)
+    img.src = url
+  })
+}
+
 // dataURL → Blob bez pośredniego stringa base64 w pamięci ZIP-a. Zwraca null
 // dla wejścia, które nie jest dataURL-em.
 export function dataUrlToBlob(dataUrl) {

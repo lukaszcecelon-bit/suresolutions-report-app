@@ -7,7 +7,7 @@
 // jspdf, jspdf-autotable i fonty (base64) są CIĘŻKIE — ładowane leniwie,
 // dopiero przy realnym "Pobierz paczkę". warmupLibs() pre-fetchuje w tle.
 import logoUrl from '../../assets/logo.png'
-import { getImages, getVideos, getOriginals, getMediums, putMedium } from '../imageStore.js'
+import { getImages, getVideos, getOriginals, getMediums, putMedium, mediumIsCurrent } from '../imageStore.js'
 import { downsampleBlobToDataUrl } from '../imageScale.js'
 import { slugify } from '../text.js'
 
@@ -141,16 +141,18 @@ export async function resolveReportPhotos(report) {
   // Zdjęcia z cache 'medium' nie są dekodowane, więc kolejka kosztuje mało.
   for (const m of imageItems) {
     if (m.dataUrl) continue
-    if (m.originalId && mediumsMap.has(m.originalId)) {
+    // B6 (Z18): cache starszej wersji zdjęcia (inny rozmiar źródła) pomijamy.
+    if (m.originalId && mediumIsCurrent(mediumsMap.get(m.originalId), originalsMap.get(m.originalId))) {
       const c = mediumsMap.get(m.originalId)
-      if (c && typeof c === 'object' && c.d) { m.dataUrl = c.d; m._w = c.w; m._h = c.h; continue }
-      if (typeof c === 'string') { m.dataUrl = c; continue } // legacy cache (sam string) — wymiary dobierzemy niżej
+      if (typeof c === 'object') { m.dataUrl = c.d; m._w = c.w; m._h = c.h; continue }
+      m.dataUrl = c; continue // legacy cache (sam string) — wymiary dobierzemy niżej
     }
     if (m.originalId && originalsMap.has(m.originalId)) {
       try {
-        const r = await downsampleBlobToDataUrl(originalsMap.get(m.originalId))
+        const source = originalsMap.get(m.originalId)
+        const r = await downsampleBlobToDataUrl(source)
         m.dataUrl = r.dataUrl; m._w = r.w; m._h = r.h
-        putMedium(m.originalId, { d: r.dataUrl, w: r.w, h: r.h }).catch(() => {})
+        putMedium(m.originalId, { d: r.dataUrl, w: r.w, h: r.h }, source).catch(() => {})
         continue
       } catch (e) {
         console.warn('downsample failed, falling back to thumbnail', e)

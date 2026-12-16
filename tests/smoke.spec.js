@@ -677,16 +677,27 @@ const idb = (page, op, args) => page.evaluate(([op, args]) => new Promise((resol
         createImageBitmap(blob).then((b) => resolve({ w: b.width, h: b.height }), reject)
       }
       r.onerror = () => reject(r.error)
+    } else if (op === 'meta') {
+      // Wpis cache 'medium' bez samego obrazu: {s, w, h} (v1.31, B6).
+      const r = db.transaction(args.store).objectStore(args.store).get(args.key)
+      r.onsuccess = () => { db.close(); const v = r.result; resolve(v && typeof v === 'object' ? { s: v.s ?? null, w: v.w, h: v.h } : null) }
+      r.onerror = () => reject(r.error)
     } else if (op === 'red') {
       // Liczba „czerwonych" pikseli (adnotacja domyślnym kolorem) w obrazie albo w
-      // prostokącie `box` — zdjęcia testowe są jednolicie niebieskie.
+      // prostokącie `box` — zdjęcia testowe są jednolicie niebieskie. Obraz:
+      // Blob (originals), dataURL (images) albo {d: dataURL} (medium).
       const r = db.transaction(args.store).objectStore(args.store).get(args.key)
       r.onsuccess = () => {
         db.close()
         const v = r.result
-        const blob = v instanceof Blob ? v : v?.blob
-        if (!blob) { resolve(-1); return }
-        createImageBitmap(blob).then((bmp) => {
+        const url = typeof v === 'string' ? v : typeof v?.d === 'string' ? v.d : null
+        const blobP = v instanceof Blob ? Promise.resolve(v) : v?.blob ? Promise.resolve(v.blob)
+          : url && url.startsWith('data:') ? fetch(url).then((x) => x.blob()) : Promise.resolve(null)
+        blobP.then((blob) => {
+          if (!blob) { resolve(-1); return null }
+          return createImageBitmap(blob)
+        }).then((bmp) => {
+          if (!bmp) return
           const c = new OffscreenCanvas(bmp.width, bmp.height)
           const ctx = c.getContext('2d')
           ctx.drawImage(bmp, 0, 0)
@@ -1164,6 +1175,7 @@ test('P5: adnotacja na zdjęciu 48 MP mieści się w limicie canvasu iOS, nieuda
     const m = r.actions[0].media.find((x) => x.kind === 'image')
     m.editBaseId = 'p5_big48'
     m.shapes = m.shapes.map((q) => ({ ...q, x1: q.x1 * sx, y1: q.y1 * sy, x2: q.x2 * sx, y2: q.y2 * sy, w: q.w * Math.sqrt(sx * sy) }))
+    delete m.shapesSize // pozycja sprzed v1.31 nie ma układu kształtów (B1)
     localStorage.setItem(k, JSON.stringify(r))
   }, { id: 'r_p5', sx: up, sy: upY })
   await page.reload()
@@ -2457,4 +2469,195 @@ test('audyt-D1: SAT/FAT — nowy test i odbiór „nie oceniono", ostrzeżenie �
   expect(text).toContain('Nie oceniono')
   expect(text).not.toContain('Zaakceptowano')
   expect(text).not.toMatch(/Zaliczony/)
+})
+
+// =====================================================================
+// v1.31 — audyt v1.29, pakiet B (przenoszenie raportów i kopie):
+// B1 (Z4) B2 (Z3) B3 (Z12) B4 (Z13) B5 (Z11) B6 (Z18).
+// =====================================================================
+
+// Raport wpisany tylko przy pierwszym wczytaniu karty — przeładowanie go nie cofa.
+const seedOnce = (page, report) => page.addInitScript((r) => {
+  const f = 'seeded.' + r.id
+  if (sessionStorage.getItem(f)) return
+  localStorage.setItem('suresolutions.report.v2:' + r.id, JSON.stringify(r))
+  sessionStorage.setItem(f, '1')
+}, report)
+
+// Drugie urządzenie = osobny kontekst (czyste localStorage i IndexedDB).
+const secondDevice = async (browser) => {
+  const ctx = await browser.newContext()
+  const p = await ctx.newPage()
+  await p.addInitScript(() => {
+    try { localStorage.setItem('suresolutions.onboarding.v2.dismissed', '1') } catch {}
+    try { Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }) } catch {}
+    try { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }) } catch {}
+  })
+  return p
+}
+const transferPdf = async (p) => {
+  const dl = p.waitForEvent('download', { timeout: 120_000 })
+  await p.getByRole('button', { name: /Przenieś na inne urządzenie/ }).click()
+  return (await dl).path()
+}
+const importPdf = async (p, file, label) => {
+  await p.goto('/#/reports')
+  await p.locator('input[type="file"]').first().setInputFiles(file)
+  if (label) await p.getByRole('button', { name: new RegExp(label) }).first().click({ timeout: 30_000 })
+  await p.getByRole('button', { name: 'Importuj' }).click({ timeout: 30_000 })
+}
+
+test('B1: adnotacje przeniesione plikiem PDF-ED trafiają w to samo miejsce na pomniejszonej bazie (v1.31)', async ({ page, browser }) => {
+  test.setTimeout(240_000)
+  await seedOnce(page, serviceReport('r_b1'))
+  await addPhoto(page, 'r_b1', await bluePhoto(2400, 1800))
+  await openAnnotator(page)
+  const at = await imgToScreen(page, 2400, 1800)
+  await dragMouse(page, at(1600, 600), at(2000, 1000))
+  await saveAnnotator(page)
+  await expect.poll(async () => (await savedShapes(page, 'r_b1')).length).toBe(1)
+  // Edytor zapisuje układ współrzędnych kształtów przy pozycji.
+  expect(firstImage(await readReport(page, 'r_b1')).shapesSize).toEqual({ w: 2400, h: 1800 })
+
+  // Pozycja sprzed v1.31 (bez układu) — paczka sama dopisze wymiary bazy.
+  await page.evaluate(() => {
+    const k = 'suresolutions.report.v2:r_b1'
+    const r = JSON.parse(localStorage.getItem(k))
+    delete r.actions[0].media.find((m) => m.kind === 'image').shapesSize
+    localStorage.setItem(k, JSON.stringify(r))
+  })
+  await page.reload()
+  const pdf = await transferPdf(page)
+
+  const pc = await secondDevice(browser)
+  await importPdf(pc, pdf)
+  await expect(pc.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+  const got = firstImage(await readReport(pc, 'r_b1'))
+  expect(got.shapesSize).toEqual({ w: 2400, h: 1800 })
+  // Warunek scenariusza: baza przyjechała pomniejszona.
+  expect(await idb(pc, 'dims', { store: 'originals', key: got.editBaseId })).toEqual({ w: 1200, h: 900 })
+
+  // v1.30: strzałka zostawała w punkcie (1600, 600) — poza obrazem 1200 × 900.
+  await pc.goto('/#/service/r_b1')
+  await openAnnotator(pc)
+  await saveAnnotator(pc)
+  await expect.poll(async () => firstImage(await readReport(pc, 'r_b1')).shapesSize?.w, { timeout: 30_000 }).toBe(1200)
+  const s = (await savedShapes(pc, 'r_b1'))[0]
+  expect(Math.abs(s.x1 - 800)).toBeLessThan(6)
+  expect(Math.abs(s.y1 - 300)).toBeLessThan(6)
+  const flat = firstImage(await readReport(pc, 'r_b1')).originalId
+  expect(await idb(pc, 'red', { store: 'originals', key: flat, box: { x: 780, y: 280, w: 240, h: 240 } })).toBeGreaterThan(100)
+  await pc.context().close()
+})
+
+test('B5+B2: nieudany „Nadpisz" nie rusza zdjęć starego raportu; udany bierze zdjęcie edytowane na drugim urządzeniu (v1.31)', async ({ page, browser }) => {
+  test.setTimeout(300_000)
+  await seedOnce(page, serviceReport('r_b2'))
+  await failReportWritesWhen(page, 'b5.fail')
+  await addPhoto(page, 'r_b2', await bluePhoto(2400, 1800))
+  const phone = firstImage(await readReport(page, 'r_b2'))
+  const fullSize = await idb(page, 'size', { store: 'originals', key: phone.originalId })
+  const pdf1 = await transferPdf(page)
+
+  // Komputer: import, strzałka, odesłanie pliku PDF-ED.
+  const pc = await secondDevice(browser)
+  await importPdf(pc, pdf1)
+  await expect(pc.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+  await pc.goto('/#/service/r_b2')
+  await openAnnotator(pc)
+  const at = await imgToScreen(pc, 1200, 900)
+  await dragMouse(pc, at(300, 300), at(700, 600))
+  await saveAnnotator(pc)
+  await expect.poll(async () => (await savedShapes(pc, 'r_b2')).length).toBe(1)
+  const pdf2 = await transferPdf(pc)
+
+  // B5: telefon, „Nadpisz" przy pełnej pamięci — zapis raportu pada.
+  await page.goto('/#/reports')
+  await page.evaluate(() => sessionStorage.setItem('b5.fail', '1'))
+  await importPdf(page, pdf2, 'Nadpisz')
+  await expect(page.getByText('Błąd importu')).toBeVisible({ timeout: 30_000 })
+  await page.evaluate(() => sessionStorage.removeItem('b5.fail'))
+  await page.reload()
+  // Na dysku stary raport — i jego pliki bez zmian (v1.30: miniatura już ze strzałką).
+  const kept = firstImage(await readReport(page, 'r_b2'))
+  expect(kept.photoId).toBe(phone.photoId)
+  expect(await idb(page, 'red', { store: 'images', key: phone.photoId, rule: 'ink' })).toBe(0)
+  expect(await idb(page, 'size', { store: 'originals', key: phone.originalId })).toBe(fullSize)
+
+  // B2: udany „Nadpisz" — oryginał (PDF/ZIP) też ze strzałką, nie sprzed edycji.
+  await importPdf(page, pdf2, 'Nadpisz')
+  await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+  const now = firstImage(await readReport(page, 'r_b2'))
+  expect(now.shapes.length).toBe(1)
+  expect(await idb(page, 'red', { store: 'images', key: now.photoId, rule: 'ink' })).toBeGreaterThan(20)
+  expect(await idb(page, 'red', { store: 'originals', key: now.originalId })).toBeGreaterThan(200)
+  expect(await idb(page, 'red', { store: 'originals', key: now.editBaseId })).toBe(0)
+  await pc.context().close()
+})
+
+test('B3: backup bez pliku zdjęcia nie melduje „gotowy" i nie stempluje daty; brak samego wideo — tak (v1.31)', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+    Object.defineProperty(navigator, 'share', { value: () => Promise.resolve(), configurable: true })
+  })
+  await seedOnce(page, serviceReport('r_b3', { actions: [{ id: 'a1', description: 'Czynność', media: [
+    { id: 'm1', kind: 'image', photoId: 'p_brak_b3', originalId: 'o_brak_b3', filename: 'x.jpg', description: '' },
+  ] }] }))
+  await page.goto('/#/reports')
+  const lastBackup = () => page.evaluate(() => localStorage.getItem('suresolutions.lastBackupAt'))
+  const runBackup = async () => {
+    await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
+    await page.getByRole('menuitem', { name: /Backup wszystkich/ }).click()
+  }
+
+  await runBackup()
+  await expect(page.getByText(/Backup NIEPEŁNY — brak 2 plików zdjęć/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Backup gotowy')).toHaveCount(0)
+  expect(await lastBackup()).toBeNull()
+
+  // Sam brak wideo (plik PDF-ED go nie niesie) — kopia kompletna co do zdjęć.
+  await page.evaluate(() => {
+    const k = 'suresolutions.report.v2:r_b3'
+    const r = JSON.parse(localStorage.getItem(k))
+    r.actions[0].media = [{ id: 'v1', kind: 'video', videoId: 'v_brak_b3', filename: 'IMG.MOV', mimeType: 'video/mp4', description: '' }]
+    localStorage.setItem(k, JSON.stringify(r))
+  })
+  await page.reload()
+  await runBackup()
+  await expect(page.getByText(/Backup gotowy \(bez 1 pliku wideo/)).toBeVisible({ timeout: 30_000 })
+  await expect.poll(lastBackup).not.toBeNull()
+})
+
+test('B4: PDF-ED wysłany po autozapisie niesie aktualny czas edycji — drugie urządzenie nadpisuje, nie pomija (v1.31)', async ({ page }) => {
+  // Seed przy KAŻDYM wczytaniu = drugie urządzenie z wersją sprzed zmiany.
+  await seedReports(page, [serviceReport('r_b4')])
+  await page.goto('/#/service/r_b4')
+  const field = page.locator('input.field-input').first()
+  await expect(field).toBeVisible()
+  await field.fill('99-404')
+  await expect.poll(async () => (await readReport(page, 'r_b4')).updatedAt).not.toBe('2026-11-30T08:00:00.000Z')
+  const pdf = await transferPdf(page)
+
+  await page.goto('/#/reports')
+  await page.reload()
+  expect(JSON.stringify(await readReport(page, 'r_b4'))).not.toContain('99-404')
+  await importPdf(page, pdf)   // bez wyboru — domyślna decyzja dialogu
+  await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+  // v1.30: paczka miała czas sprzed zmiany → „ta sama wersja" → Pomiń.
+  expect(JSON.stringify(await readReport(page, 'r_b4'))).toContain('99-404')
+})
+
+test('B6: spóźniony cache starszej wersji zdjęcia nie trafia do PDF-a (v1.31)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_b6')])
+  await addPhoto(page, 'r_b6', await bluePhoto(800, 600))
+  const item = firstImage(await readReport(page, 'r_b6'))
+  const size = await idb(page, 'size', { store: 'originals', key: item.originalId })
+  const red = (await sharp({ create: { width: 800, height: 600, channels: 3, background: { r: 220, g: 20, b: 20 } } }).jpeg().toBuffer()).toString('base64')
+  // Wpis z innego, starszego oryginału — tak zostawiał go spóźniony zapis z drugiej karty.
+  await idb(page, 'put', { store: 'medium', entries: [[item.originalId, { d: 'data:image/jpeg;base64,' + red, w: 800, h: 600, s: size + 1 }]] })
+
+  await savePdf(page)
+  // Cache odrzucony i odtworzony z obecnego oryginału (v1.30: czerwony obraz szedł do PDF-a).
+  await expect.poll(() => idb(page, 'meta', { store: 'medium', key: item.originalId }), { timeout: 30_000 }).toEqual({ s: size, w: 800, h: 600 })
+  expect(await idb(page, 'red', { store: 'medium', key: item.originalId })).toBe(0)
 })

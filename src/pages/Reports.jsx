@@ -4,7 +4,7 @@ import { buildCommissioningPdf, buildServicePdf, buildSatFatPdf } from '../utils
 import { buildAnalyticsXlsx, buildAnalyticsJsonl } from '../utils/analyticsExport.js'
 import { TYPE_LABELS, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType } from '../utils/reportMeta.js'
 import { reportClient, reportLocation, isBlankReport } from '../utils/reportFields.js'
-import { exportAllReportsPackage, shareOrDownload, shareFileOrDownload, downloadBlob, canShareFiles, backupAllReports } from '../utils/syncPackage.js'
+import { exportAllReportsPackage, shareOrDownload, shareFileOrDownload, downloadBlob, canShareFiles, backupAllReports, reportBackupResult } from '../utils/syncPackage.js'
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import PackageImportDialog from '../components/common/PackageImportDialog.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
@@ -139,9 +139,7 @@ export default function Reports({ navigate }) {
     try {
       // Wspólny helper — buduje paczkę, udostępnia/pobiera i stempluje znacznik
       // ostatniego backupu (napędza przypomnienie na pulpicie).
-      const n = await backupAllReports()
-      if (n === null) toast.info('Backup anulowany — kopia nie powstała')
-      else toast.success('Backup gotowy')
+      reportBackupResult(toast, await backupAllReports(), () => 'Backup gotowy')
     } catch (e) {
       toast.error('Błąd backupu: ' + (e.message || e))
     } finally {

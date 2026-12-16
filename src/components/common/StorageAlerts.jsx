@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useToast } from './Toast.jsx'
-import { backupAllReports } from '../../utils/syncPackage.js'
+import { backupAllReports, reportBackupResult } from '../../utils/syncPackage.js'
 
 // Globalny baner błędu zapisu (v0.47, od v1.9 dla KAŻDEGO błędu — K4).
 // Reaguje na zdarzenie `suresolutions:save-failed` emitowane przez
@@ -30,9 +30,8 @@ export default function StorageAlerts() {
     if (busy) return
     setBusy(true)
     try {
-      const n = await backupAllReports()
-      if (n === null) toast.info('Backup anulowany — kopia nie powstała')
-      else toast.success(`Backup gotowy (${n}) — teraz usuń stare raporty`)
+      // B3: przy brakach w kopii nie namawiamy do usuwania raportów.
+      reportBackupResult(toast, await backupAllReports(), (n) => `Backup gotowy (${n}) — teraz usuń stare raporty`)
     } catch (e) {
       toast.error('Nie udało się zrobić backupu: ' + (e.message || e))
     } finally {

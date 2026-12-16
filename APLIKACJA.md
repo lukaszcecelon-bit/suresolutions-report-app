@@ -106,12 +106,18 @@ SharePointem) tylko po wyraźnej decyzji biznesowej.
   **czysta baza edycji** adnotacji (`editBaseId`, patrz niżej),
 - `videos` — pliki wideo (Blob),
 - `medium` — cache 1200×900 per `originalId` (do dużych zdjęć w PDF; liczone raz).
+  Wpis `{d, w, h, s}` pamięta rozmiar oryginału (`s`); wpis z innym rozmiarem to
+  cache starszej wersji zdjęcia i jest pomijany, a spóźniony zapis nie nadpisze
+  cache nowszego oryginału (v1.31, B6).
 - Plik: `src/utils/imageStore.js`.
 - **Nie-destrukcyjne adnotacje (v0.46):** element media zdjęcia trzyma trzy
   powiązane artefakty — `originalId` (obraz SPŁASZCZONY z wypalonymi uwagami, do
   ZIP/PDF), `editBaseId` (CZYSTA baza bez uwag) i `shapes` (wektorowe adnotacje w
   `report.json`). Ponowne otwarcie edytora wczytuje czystą bazę + kształty, więc
   uwagi da się poprawić/usunąć po wyjściu (patrz §8, PhotoAnnotator).
+  Od v1.31 pozycja trzyma też `shapesSize` `{w, h}` — układ współrzędnych kształtów.
+  Edytor skaluje kształty do faktycznej bazy (paczka `lite` pomniejsza bazę;
+  pozycjom sprzed v1.31 paczka dopisuje wymiary bazy sprzed pomniejszenia) — B1.
 
 ### Bezpieczeństwo danych (v0.47)
 Jedyna kopia raportów to urządzenie, więc warstwa ochronna pilnuje, by praca nie
@@ -131,6 +137,11 @@ przepadła po cichu:
   raportach; `editBaseId` też jest liczony jako referencja).
 - Wspólny `backupAllReports()` (buduje paczkę + udostępnia/pobiera + stempluje
   znacznik); nazwa backupu z godziną (koniec kolizji kilku kopii tego samego dnia).
+  Od v1.31 (B3) liczy pliki, które raporty wskazują, a których nie ma na urządzeniu:
+  brak zdjęcia (miniatury/oryginału) = „Backup NIEPEŁNY” — plik wychodzi, ale bez
+  stempla daty i bez namawiania do usuwania raportów; brak samego wideo (PDF-ED go
+  nie niesie) — stempel jest, komunikat mówi o pominiętym pliku. Wspólny komunikat:
+  `reportBackupResult()`.
 
 ### Ochrona przed utratą danych (v1.9, przegląd `PRZEGLAD-2026-11-30.md`)
 - **Usunięcie zdjęcia/filmu pyta o potwierdzenie** (K5); ✕ i ✎ mają 44 px.
@@ -138,8 +149,14 @@ przepadła po cichu:
   nie wskazuje go żaden raport (`queueMediaDelete` → `saveReport`, v1.20).
 - **Usunięcie raportu kasuje tylko media, których nie używa inny raport** (K1).
 - **Import zapisuje media dopiero po decyzji** (K2): „Pomiń" nie rusza niczego,
-  „Nadpisz" plikiem `lite` nie podmienia pełnego oryginału pomniejszonym,
-  „Kopia" dostaje zdjęcia pod nowymi id (brakujące w paczce kopiuje z bazy).
+  „Nadpisz" plikiem `lite` nie podmienia pełnego oryginału pomniejszonym (od v1.31
+  tylko, gdy zdjęcie się nie zmieniło — edytowane na drugim urządzeniu bierze z
+  paczki oryginał i czystą bazę, B2), „Kopia" dostaje zdjęcia pod nowymi id
+  (brakujące w paczce kopiuje z bazy).
+- **„Nadpisz” bez ryzyka przy nieudanym zapisie (v1.31, B5):** plik zmieniający
+  treść pod id używanym lokalnie idzie pod nowe id, plik identyczny nie jest
+  przepisywany; stare pliki trafiają do `queueMediaDelete` i znikają dopiero po
+  udanym zapisie. Nieudany zapis zostawia stary raport z jego zdjęciami.
 - **Sprzątanie mediów (GC) wstrzymuje się**, gdy któryś wpis raportu jest
   uszkodzony, odczyt bazy padł albo baza jest pusta; blob młodszy niż 7 dni
   (wiek z id) albo o nieznanym wieku zostaje (K3). Konsola: `[GC] …`.
@@ -474,7 +491,10 @@ w 1200×900.
 **Rozwiązanie:** `exportReportPackage(report, { media: 'lite' })` — używane
 wyłącznie przez builder `transfer`:
 - zdjęcia w **rozdzielczości raportu** (1200×900, ten sam cache `medium`, którym
-  karmimy PDF; brakujące pozycje downsamplujemy w locie i cache'ujemy),
+  karmimy PDF; brakujące pozycje downsamplujemy w locie i cache'ujemy); pomniejszona
+  jest też czysta baza adnotacji, dlatego `report.json` niesie `shapesSize` (v1.31, B1),
+- czas edycji (`updatedAt`) z ostatniego zapisu na dysku, nie ze stanu strony
+  (v1.31, B4),
 - **bez wideo** (jeden film z telefonu bywa cięższy niż cała reszta raportu),
 - gdy przeskalowanie wyszłoby większe niż wejście (mały obrazek, zrzut ekranu),
   pakowany jest oryginał.
@@ -782,7 +802,16 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.30.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.31.** Skrót ostatnich zmian:
+- **v1.31** — audyt v1.29, **pakiet B** (przenoszenie i kopie, D20): B1 układ
+  współrzędnych adnotacji (`shapesSize`) — po PDF-ED strzałka trafia w to samo
+  miejsce na pomniejszonej bazie; B2 „Nadpisz” plikiem lite bierze zdjęcie
+  edytowane na drugim urządzeniu (inna miniatura = zdjęcie zmienione); B3 backup
+  z brakującym zdjęciem nie melduje „gotowy” i nie stempluje daty; B4 PDF-ED niesie
+  czas ostatniego zapisu (autozapis przed wysyłką), więc drugie urządzenie proponuje
+  „Nadpisz”, nie „Pomiń”; B5 „Nadpisz” zapisuje zmienione pliki pod nowymi id, stare
+  kasuje po udanym zapisie; B6 cache `medium` z rozmiarem źródła. Testy: 5 nowych
+  (każdy pada na v1.30).
 - **v1.30** — poprawki z audytu v1.29 (`AUDYT-2026-12-16.md`, decyzja D20):
   **pakiet A** — edytor zdjęć (A1–A11: kadr nie gubi adnotacji, blokada i
   wskaźnik zapisu, „Zapisz" z otwartym tekstem/kadrem, dotknięcie vs przeciągnięcie

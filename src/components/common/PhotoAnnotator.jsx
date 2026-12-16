@@ -97,11 +97,15 @@ function histReducer(state, a) {
 // `mimeType` — original mime (e.g. "image/png"); PNG is re-saved losslessly,
 //   everything else as high-quality JPEG (0.92). Avoids generational JPEG loss.
 // `initialShapes` — vector annotations to restore (non-destructive re-editing);
-//   they live in the same image-coordinate space as `source`.
-// `onSave` receives { blob, shapes, baseBlob }:
+//   they live in the coordinate space given by `shapesSize` ({w,h}) — or, when
+//   it's missing (items saved before v1.31), in the space of `source` itself.
+//   B1 (audyt v1.29, Z4): paczka „Przenieś" pomniejsza czystą bazę, więc baza
+//   na drugim urządzeniu bywa mniejsza niż układ kształtów — skalujemy przy wczytaniu.
+// `onSave` receives { blob, shapes, baseBlob, size }:
 //   • blob      — flattened image (base + shapes baked in) for ZIP/PDF export
 //   • shapes    — the editable vector overlay to persist for the next edit
 //   • baseBlob  — the clean base ONLY if crop/rotate changed it (else undefined)
+//   • size      — {w,h} of the coordinate space of `shapes` (= the base's size)
 //
 // EDITING MODEL:
 //   • Coordinates are stored in IMAGE space; a view transform (scale/tx/ty)
@@ -110,7 +114,7 @@ function histReducer(state, a) {
 //   • Tap a shape to select → drag to move, drag a handle to resize, restyle
 //     via color/width, "Usuń" to delete. Every action is undoable (↶/↷).
 //   • ✂ Kadruj / ⟳ Obróć transform the base image itself (and existing shapes).
-export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = '', initialShapes = [] }) {
+export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = '', initialShapes = [], shapesSize = null }) {
   const toast = useToast()
   const confirm = useConfirm()
 
@@ -230,9 +234,14 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
           baseRef.current = c
           baseDirtyRef.current = true
           size = { w, h }
-          const sx = w / nw, sy = h / nh
-          dispatch({ type: 'RESET', shapes: (initialShapes || []).map((s) => scaleShape(s, sx, sy)) })
         }
+      }
+      // B1 (Z4): układ zapisanych kształtów → układ bazy, na której pracujemy.
+      // Bez `shapesSize` (pozycje sprzed v1.31) kształty są w układzie pliku bazy.
+      const ref = shapesSize && shapesSize.w > 0 && shapesSize.h > 0 ? shapesSize : { w: nw, h: nh }
+      if (ref.w !== size.w || ref.h !== size.h) {
+        const sx = size.w / ref.w, sy = size.h / ref.h
+        dispatch({ type: 'RESET', shapes: (initialShapes || []).map((s) => scaleShape(s, sx, sy)) })
       }
       setBaseSize(size)
       setReady(true)
@@ -1098,7 +1107,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
           // Edytor zostaje zablokowany, aż rodzic skończy zapis (IndexedDB)
           // i go zamknie; gdyby go nie zamknął — odblokuj.
           Promise.resolve()
-            .then(() => onSave({ blob: flatBlob, shapes: shapesCopy, baseBlob }))
+            .then(() => onSave({ blob: flatBlob, shapes: shapesCopy, baseBlob, size: { w: B.w, h: B.h } }))
             .catch((e) => console.warn('onSave failed', e))
             .finally(unlock)
         })

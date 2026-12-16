@@ -58,6 +58,7 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
   const [annotatorIsBlob, setAnnotatorIsBlob] = useState(false)
   // vector annotations restored into the editor (non-destructive re-editing)
   const [initialShapes, setInitialShapes] = useState([])
+  const [initialShapesSize, setInitialShapesSize] = useState(null) // B1: układ kształtów
   // Tracks the active object URL so we can revoke it if the component unmounts
   // while the annotator is still open (closeAnnotator handles the normal path).
   const annotatorUrlRef = useRef(null)
@@ -71,19 +72,20 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
   }, [])
 
   const openAnnotator = async (item) => {
-    const openBlob = (blob, shapes) => {
+    const openBlob = (blob, shapes, shapesSize = null) => {
       const url = URL.createObjectURL(blob)
       annotatorUrlRef.current = url
       setAnnotatorSrc(url)
       setAnnotatorIsBlob(true)
       setInitialShapes(shapes || [])
+      setInitialShapesSize(shapesSize)
       setEditingItem(item)
     }
     // 1) Non-destructive re-edit: clean base (no annotations baked) + saved shapes.
     if (item.editBaseId) {
       try {
         const base = await getOriginal(item.editBaseId)
-        if (base) { openBlob(base, item.shapes); return }
+        if (base) { openBlob(base, item.shapes, item.shapesSize); return }
       } catch (e) { console.warn('getOriginal(editBase) failed', e) }
     }
     // 2) Full-resolution original (first edit, or legacy item annotated before
@@ -100,6 +102,7 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     setAnnotatorSrc(fallback)
     setAnnotatorIsBlob(false)
     setInitialShapes([])
+    setInitialShapesSize(null)
     setEditingItem(item)
   }
 
@@ -111,6 +114,7 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     setAnnotatorSrc(null)
     setAnnotatorIsBlob(false)
     setInitialShapes([])
+    setInitialShapesSize(null)
     setEditingItem(null)
   }
 
@@ -148,7 +152,9 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
         await replaceImage(item.photoId, thumb.dataUrl)
         setResolved((prev) => ({ ...prev, [item.photoId]: thumb.dataUrl }))
       }
-      updateItem(item.id, { editBaseId, shapes: payload.shapes || [] })
+      // B1 (Z4): układ współrzędnych kształtów zapisany przy pozycji — paczka lite
+      // pomniejsza bazę, a edytor na drugim urządzeniu przeskaluje kształty.
+      updateItem(item.id, { editBaseId, shapes: payload.shapes || [], ...(payload.size ? { shapesSize: payload.size } : {}) })
     } catch (e) {
       toast.error('Błąd zapisu zdjęcia: ' + (e.message || e))
     } finally {
@@ -415,6 +421,7 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
             source={annotatorSrc}
             mimeType={editingItem?.mimeType}
             initialShapes={initialShapes}
+            shapesSize={initialShapesSize}
             onCancel={closeAnnotator}
             onSave={onAnnotationSave}
           />
