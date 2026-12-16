@@ -26,6 +26,15 @@ function mediaKindOf(f) {
   if (t.startsWith('video/')) return 'video'
   return null
 }
+// A13 (audyt v1.29, Z19): plik z pustym `type` dostaje MIME z rozszerzenia,
+// zanim trafi do magazynu i miniatury. Przedtem rozpoznany po nazwie .jpg
+// i tak padał w compressImageBlob („Plik nie jest obrazem").
+function withMime(f) {
+  if (f.type) return f
+  const type = guessMime(f.name)
+  if (!type) return f
+  try { return new File([f], f.name, { type, lastModified: f.lastModified }) } catch { return new Blob([f], { type }) }
+}
 
 
 // Lazy-load PhotoAnnotator — używane TYLKO po tapnięciu w miniaturę, a kod
@@ -62,6 +71,12 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
   // Tracks the active object URL so we can revoke it if the component unmounts
   // while the annotator is still open (closeAnnotator handles the normal path).
   const annotatorUrlRef = useRef(null)
+  // A14 (audyt v1.29, Z17): edytor otwarty na miniaturze 400×300, bo oryginału
+  // nie ma na urządzeniu. Zapis zmienia wtedy tylko miniaturę.
+  const [annotatorLowRes, setAnnotatorLowRes] = useState(false)
+  // A18 (Z16): otwieranie trwa (odczyt z IndexedDB); drugie ✎ w tym czasie
+  // podmieniało źródło w edytorze, a kształty i pozycja zostawały z pierwszego.
+  const openingRef = useRef(false)
 
   // Final cleanup: revoke a still-open annotator blob URL on unmount (prevents
   // a leaked object URL when user navigates away with the editor open).
@@ -72,11 +87,22 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
   }, [])
 
   const openAnnotator = async (item) => {
+    if (openingRef.current || editingItem) return
+    openingRef.current = true
+    try {
+      await openAnnotatorFor(item)
+    } finally {
+      openingRef.current = false
+    }
+  }
+
+  const openAnnotatorFor = async (item) => {
     const openBlob = (blob, shapes, shapesSize = null) => {
       const url = URL.createObjectURL(blob)
       annotatorUrlRef.current = url
       setAnnotatorSrc(url)
       setAnnotatorIsBlob(true)
+      setAnnotatorLowRes(false)
       setInitialShapes(shapes || [])
       setInitialShapesSize(shapesSize)
       setEditingItem(item)
@@ -96,11 +122,13 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
         if (blob) { openBlob(blob, []); return }
       } catch (e) { console.warn('getOriginal failed', e) }
     }
-    // 3) Last resort: thumbnail dataURL.
+    // 3) Last resort: thumbnail dataURL (A14: zapis zmieni tylko miniaturę).
     const fallback = item.dataUrl || (item.photoId ? resolved[item.photoId] : null)
     if (!fallback) return
+    toast.info('Na tym urządzeniu nie ma oryginału tego zdjęcia — edytujesz miniaturę. Zmiany trafią do PDF, oryginał w paczce ZIP zostanie bez zmian.', { duration: 7000 })
     setAnnotatorSrc(fallback)
     setAnnotatorIsBlob(false)
+    setAnnotatorLowRes(true)
     setInitialShapes([])
     setInitialShapesSize(null)
     setEditingItem(item)
@@ -113,6 +141,7 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     annotatorUrlRef.current = null
     setAnnotatorSrc(null)
     setAnnotatorIsBlob(false)
+    setAnnotatorLowRes(false)
     setInitialShapes([])
     setInitialShapesSize(null)
     setEditingItem(null)
@@ -129,6 +158,19 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     if (!item || !annotatedBlob) { closeAnnotator(); return }
     annotationSavingRef.current = true
     try {
+      // A14 (Z17): edycja na miniaturze, bo oryginału brak. Przedtem wynik
+      // 400×300 lądował w magazynie oryginałów i ZIP podawał go jako pełne
+      // zdjęcie (bez pliku UWAGA). Teraz zmienia się tylko miniatura; kształty
+      // są wtopione, bo nie ma czystej bazy do ponownej edycji.
+      if (annotatorLowRes) {
+        const thumb = await compressImageBlob(annotatedBlob)
+        if (item.photoId) {
+          await replaceImage(item.photoId, thumb.dataUrl)
+          setResolved((prev) => ({ ...prev, [item.photoId]: thumb.dataUrl }))
+        }
+        updateItem(item.id, {}) // nowy obiekt → autozapis i nowe updatedAt raportu
+        return
+      }
       // Persist the EDITABLE state so annotations can be corrected later:
       //   editBaseId → clean base image (no shapes baked), shapes → vector overlay.
       let editBaseId = item.editBaseId
@@ -236,8 +278,9 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     const newlyResolved = {}
     const failed = []
     const skipped = []
-    for (const f of files) {
-      const kind = mediaKindOf(f)
+    for (const picked of files) {
+      const kind = mediaKindOf(picked)
+      const f = withMime(picked)
       if (kind === 'image') {
         let originalId = null
         let photoId = null
@@ -253,14 +296,14 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
             kind: 'image',
             photoId,            // miniatura (UI + PDF)
             originalId,         // pełna rozdzielczość (ZIP)
-            filename: f.name,
-            mimeType: f.type || guessMime(f.name),
+            filename: picked.name,
+            mimeType: f.type || guessMime(picked.name),
             size: f.size,
             description: '',
           })
         } catch (e) {
-          console.warn('dodanie zdjęcia nie powiodło się', f.name, e)
-          failed.push(f.name || 'zdjęcie')
+          console.warn('dodanie zdjęcia nie powiodło się', picked.name, e)
+          failed.push(picked.name || 'zdjęcie')
           if (originalId) deleteOriginal(originalId).catch(() => {})
           if (photoId) deleteImage(photoId).catch(() => {})
         }
@@ -271,17 +314,17 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
             id: newId(),
             kind: 'video',
             videoId,
-            filename: f.name,
-            mimeType: f.type || guessMime(f.name),
+            filename: picked.name,
+            mimeType: f.type || guessMime(picked.name),
             size: f.size,
             description: '',
           })
         } catch (e) {
-          console.warn('dodanie filmu nie powiodło się', f.name, e)
-          failed.push(f.name || 'film')
+          console.warn('dodanie filmu nie powiodło się', picked.name, e)
+          failed.push(picked.name || 'film')
         }
       } else {
-        skipped.push(f.name || 'plik')
+        skipped.push(picked.name || 'plik')
       }
     }
     if (Object.keys(newlyResolved).length > 0) {
@@ -418,6 +461,7 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
           </div>
         }>
           <PhotoAnnotator
+            key={editingItem?.id}
             source={annotatorSrc}
             mimeType={editingItem?.mimeType}
             initialShapes={initialShapes}

@@ -58,11 +58,12 @@ function buildChecks(report) {
     req(report.receivedBy, 'Odbiór prac — kto odebrał (sekcja F)', 'sec-f', true)
   }
   if (report.type === 'commissioning') {
-    checks.push({ ok: !!report.sessionStartAt, label: 'Start sesji nie został rozpoczęty', sectionId: 'sec-header', hard: true })
-    checks.push({ ok: !!report.sessionEndAt, label: 'Sesja nie została zakończona (godzina zakończenia)', sectionId: 'sec-header', hard: true })
+    // D4: 'sec-session' = start (faza 1), licznik (faza 2), godziny sesji (podsumowanie).
+    checks.push({ ok: !!report.sessionStartAt, label: 'Start sesji nie został rozpoczęty', sectionId: 'sec-session', hard: true })
+    checks.push({ ok: !!report.sessionEndAt, label: 'Sesja nie została zakończona (godzina zakończenia)', sectionId: 'sec-session', hard: true })
     if (report.sessionStartAt && report.sessionEndAt) {
       const ms = new Date(report.sessionEndAt) - new Date(report.sessionStartAt)
-      checks.push({ ok: ms > 0, label: 'Zakończenie sesji wcześniejsze niż rozpoczęcie', sectionId: 'sec-header', hard: true })
+      checks.push({ ok: ms > 0, label: 'Zakończenie sesji wcześniejsze niż rozpoczęcie', sectionId: 'sec-session', hard: true })
     }
   }
   if (report.type === 'satfat') {
@@ -127,17 +128,34 @@ export function validateReport(report) {
   }
 }
 
-function scrollTo(sectionId) {
+// D4 (audyt v1.29, Z32): sekcja może się jeszcze renderować (raport otwarty
+// przed chwilą z listy) — próbujemy przez ~2 s, zamiast poddać się od razu.
+function scrollTo(sectionId, tries = 20) {
   if (!sectionId) return
   const el = document.getElementById(sectionId)
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  else if (tries > 0) setTimeout(() => scrollTo(sectionId, tries - 1), 100)
+}
+
+// „Uzupełnij" poza stroną raportu (lista raportów): sekcja do pokazania czeka
+// w sessionStorage, strona raportu odbiera ją po otwarciu (useReportPage).
+const FOCUS_KEY = 'suresolutions.focusSection'
+export function requestSectionFocus(sectionId) {
+  try { sessionStorage.setItem(FOCUS_KEY, sectionId || '') } catch { /* tryb prywatny */ }
+}
+export function consumeSectionFocus() {
+  let id = null
+  try { id = sessionStorage.getItem(FOCUS_KEY); sessionStorage.removeItem(FOCUS_KEY) } catch { /* tryb prywatny */ }
+  if (id) scrollTo(id)
 }
 
 // Helper do uruchomienia walidacji + interakcji UI. Braki krytyczne → okno bez
 // możliwości pominięcia; pozostałe braki i ostrzeżenia → confirm „mimo to".
 // Wraca true, gdy można kontynuować. `action` — co blokujemy (tekst w oknie).
+// `onFix(sectionId)` — co robi „Uzupełnij" (domyślnie przewija do sekcji na tej stronie).
 export async function ensureValidOrConfirm(report, confirm, {
   action = 'pobrać raport', proceedLabel = 'Pobierz mimo to', blockedTitle = 'Nie można wysłać raportu',
+  onFix = scrollTo,
 } = {}) {
   const v = validateReport(report)
 
@@ -148,7 +166,7 @@ export async function ensureValidOrConfirm(report, confirm, {
       'Podgląd i „Przenieś na inne urządzenie" działają bez tego.',
       { title: blockedTitle, confirmLabel: 'Uzupełnij', cancelLabel: 'Zamknij' },
     )
-    if (fix) scrollTo(v.blocking[0].sectionId)
+    if (fix) onFix(v.blocking[0].sectionId)
     return false
   }
 
@@ -167,7 +185,7 @@ export async function ensureValidOrConfirm(report, confirm, {
   )
 
   if (!proceed) {
-    scrollTo((v.missing[0] || v.warnings[0])?.sectionId)
+    onFix((v.missing[0] || v.warnings[0])?.sectionId)
     return false
   }
   return true

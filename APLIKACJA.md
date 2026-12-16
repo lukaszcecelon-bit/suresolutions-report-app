@@ -802,7 +802,16 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.31.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.32.** Skrót ostatnich zmian:
+- **v1.32** — audyt v1.29, zakres D25: A12 edytor pokazuje komunikat, gdy zdjęcia
+  nie da się wczytać; A13 plik z pustym MIME (Android) dostaje typ z rozszerzenia;
+  A14 edycja na miniaturze (brak oryginału) zmienia tylko miniaturę, nie zapisuje
+  jej jako oryginału do ZIP; A18 jedno otwarcie edytora naraz; C1 PDF z listy
+  ostrzega o brakujących zdjęciach, a nakładka „Generowanie” (z-[90]) nie zasłania
+  komunikatów; C3 „ZIP” raportu bez mediów idzie jako PDF z właściwym komunikatem;
+  D3 (D26) data w nagłówku uruchomienia przesuwa sesję i zatrzymania; D4
+  „Uzupełnij” z listy otwiera raport na sekcji z brakiem, uruchomienie ma cele
+  `sec-header` / `sec-session`.
 - **v1.31** — audyt v1.29, **pakiet B** (przenoszenie i kopie, D20): B1 układ
   współrzędnych adnotacji (`shapesSize`) — po PDF-ED strzałka trafia w to samo
   miejsce na pomniejszonej bazie; B2 „Nadpisz” plikiem lite bierze zdjęcie

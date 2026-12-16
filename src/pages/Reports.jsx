@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadAll, remove, upsert, cloneReport } from '../utils/storage.js'
 import { buildCommissioningPdf, buildServicePdf, buildSatFatPdf } from '../utils/pdfGenerator.js'
+import { missingPhotosMessage } from '../utils/pdf/core.js'
 import { buildAnalyticsXlsx, buildAnalyticsJsonl } from '../utils/analyticsExport.js'
 import { TYPE_LABELS, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType } from '../utils/reportMeta.js'
 import { reportClient, reportLocation, isBlankReport } from '../utils/reportFields.js'
@@ -9,7 +10,7 @@ import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import PackageImportDialog from '../components/common/PackageImportDialog.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
 import { todayLocal, localDateOf } from '../utils/time.js'
-import { ensureValidOrConfirm } from '../utils/validateReport.js'
+import { ensureValidOrConfirm, requestSectionFocus } from '../utils/validateReport.js'
 
 // Zakładka 🗂 RAPORTY (v0.42) — pełna lista przeniesiona ze strony głównej
 // (Start został lekkim pulpitem). Tu mieszka wszystko „archiwalne":
@@ -212,10 +213,16 @@ export default function Reports({ navigate }) {
     if (!build) { toast.info('Pobieranie dla tego typu raportu zostanie dodane w kolejnej fazie.'); return }
     // D5: ta sama bramka co w pasku akcji raportu — szybki PDF z listy nie może
     // omijać blokady braków krytycznych (audyt v1.12).
-    if (!(await ensureValidOrConfirm(r, confirm))) return
+    // D4 (audyt v1.29, Z32): „Uzupełnij" otwiera raport na sekcji z brakiem —
+    // przedtem przewijał listę do nieistniejącej sekcji, czyli nic nie robił.
+    const onFix = (sectionId) => { requestSectionFocus(sectionId); handleOpen(r) }
+    if (!(await ensureValidOrConfirm(r, confirm, { onFix }))) return
     setBusyId(r.id)
     try {
-      const { blob, filename } = await build(r)
+      const { blob, filename, missingPhotos } = await build(r)
+      // C1 (audyt v1.29, Z28): jak w pasku akcji raportu — brakujące zdjęcia
+      // przed udostępnieniem, nie po cichu.
+      if (missingPhotos > 0) toast.error(missingPhotosMessage(missingPhotos), { duration: 8000 })
       // Telefon → systemowe okno (Teams/Mail), desktop → pobranie pliku.
       if (canShareFiles()) {
         const ok = await shareFileOrDownload(blob, filename, 'application/pdf')

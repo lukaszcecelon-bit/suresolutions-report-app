@@ -647,6 +647,12 @@ const idb = (page, op, args) => page.evaluate(([op, args]) => new Promise((resol
       for (const [k, v] of args.entries) tx.objectStore(args.store).put(v, k)
       tx.oncomplete = () => { db.close(); resolve(true) }
       tx.onerror = () => reject(tx.error)
+    } else if (op === 'putBlob') {
+      // Blob z tekstu — np. uszkodzony plik zdjęcia (v1.32, A12).
+      const tx = db.transaction(args.store, 'readwrite')
+      for (const [k, text, type] of args.entries) tx.objectStore(args.store).put(new Blob([text], { type }), k)
+      tx.oncomplete = () => { db.close(); resolve(true) }
+      tx.onerror = () => reject(tx.error)
     } else if (op === 'keys') {
       const r = db.transaction(args.store).objectStore(args.store).getAllKeys()
       r.onsuccess = () => { db.close(); resolve(r.result) }
@@ -1586,6 +1592,8 @@ const fakeWebShare = (page, mode) => page.addInitScript((m) => {
     value: async (data) => {
       window.__shareCalls.push((data.files || []).map((f) => `${f.name}|${f.type}`))
       if (m === 'fail') throw new DOMException('Wygasła aktywacja', 'NotAllowedError')
+      // 'hang': systemowe okno otwarte, użytkownik jeszcze nie wybrał (v1.32, C1).
+      if (m === 'hang') await new Promise(() => {})
     },
   })
 }, mode)
@@ -2660,4 +2668,205 @@ test('B6: spóźniony cache starszej wersji zdjęcia nie trafia do PDF-a (v1.31)
   // Cache odrzucony i odtworzony z obecnego oryginału (v1.30: czerwony obraz szedł do PDF-a).
   await expect.poll(() => idb(page, 'meta', { store: 'medium', key: item.originalId }), { timeout: 30_000 }).toEqual({ s: size, w: 800, h: 600 })
   expect(await idb(page, 'red', { store: 'medium', key: item.originalId })).toBe(0)
+})
+
+// =====================================================================
+// v1.32 — audyt v1.29 (AUDYT-2026-12-16.md), zakres D25: A12, A13, A14, A18,
+// C1, C3, D3, D4. Każdy test odtwarza scenariusz z audytu.
+// =====================================================================
+
+test('A12: zdjęcie, którego nie da się wczytać, daje komunikat w edytorze, nie pusty ekran (v1.32)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a12')])
+  await addPhoto(page, 'r_a12', await bluePhoto(600, 400))
+  const before = firstImage(await readReport(page, 'r_a12'))
+  await idb(page, 'putBlob', { store: 'originals', entries: [[before.originalId, 'to nie jest obraz', 'image/jpeg']] })
+
+  await page.getByRole('button', { name: 'Edytuj zdjęcie (adnotacje)' }).click()
+  // v1.31: czarny ekran bez komunikatu, „Zapisz" wyszarzone na zawsze.
+  await expect(page.getByTestId('annotator-load-error')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('annotator-load-error')).toContainText('Nie udało się otworzyć zdjęcia')
+  await page.getByTestId('annotator-load-error').getByRole('button', { name: 'Zamknij' }).click()
+  await expect(page.getByTestId('annotator-load-error')).toHaveCount(0)
+  await expect(annotatorSave(page)).toHaveCount(0)
+  expect(firstImage(await readReport(page, 'r_a12'))).toEqual(before)
+})
+
+test('A13: plik .jpg z pustym MIME (Android) trafia do raportu jako image/jpeg (v1.32)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a13')])
+  await page.goto('/#/service/r_a13')
+  const b64 = (await bluePhoto(500, 400)).toString('base64')
+  // Playwright uzupełnia MIME z nazwy — pusty `type` ustawiamy sami, jak Android.
+  await page.evaluate((b) => {
+    const input = document.querySelector('input[type="file"][multiple]')
+    const bytes = Uint8Array.from(atob(b), (c) => c.charCodeAt(0))
+    const dt = new DataTransfer()
+    dt.items.add(new File([bytes], 'IMG_android.jpg', { type: '' }))
+    input.files = dt.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }, b64)
+  // v1.31: „Nie udało się dodać (1): IMG_android.jpg".
+  await expect.poll(async () => firstImage(await readReport(page, 'r_a13'))?.mimeType, { timeout: 30_000 }).toBe('image/jpeg')
+  await expect(page.getByText(/Nie udało się dodać/)).toHaveCount(0)
+  const item = firstImage(await readReport(page, 'r_a13'))
+  expect(item.filename).toBe('IMG_android.jpg')
+  expect(await idb(page, 'dims', { store: 'originals', key: item.originalId })).toEqual({ w: 500, h: 400 })
+})
+
+test('A14: edycja na miniaturze (brak oryginału) zmienia miniaturę, nie zapisuje jej jako oryginału do ZIP (v1.32)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a14')])
+  await addPhoto(page, 'r_a14', await bluePhoto(1000, 800))
+  const item = firstImage(await readReport(page, 'r_a14'))
+  await idb(page, 'clear', { store: 'originals' })
+
+  await openAnnotator(page)
+  await expect(page.getByText(/nie ma oryginału tego zdjęcia/)).toBeVisible()
+  const at = await imgToScreen(page, 375, 300)
+  await dragMouse(page, at(80, 80), at(260, 220))
+  await saveAnnotator(page)
+
+  // Miniatura ma adnotację…
+  await expect.poll(() => idb(page, 'red', { store: 'images', key: item.photoId }), { timeout: 30_000 }).toBeGreaterThan(0)
+  // …a magazyn oryginałów zostaje pusty (v1.31: 375×300 jako „oryginał", ZIP bez pliku UWAGA).
+  expect(await idb(page, 'keys', { store: 'originals' })).toEqual([])
+  const after = firstImage(await readReport(page, 'r_a14'))
+  expect(after.editBaseId).toBeUndefined()
+  expect(after.shapes).toBeUndefined()
+})
+
+test('A18: dwa szybkie ✎ na dwóch zdjęciach otwierają tylko pierwsze, drugie zostaje nietknięte (v1.32)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a18')])
+  await page.goto('/#/service/r_a18')
+  await page.locator('input[type="file"][multiple]').first().setInputFiles([
+    { name: 'a.jpg', mimeType: 'image/jpeg', buffer: await bluePhoto(800, 600) },
+    { name: 'b.jpg', mimeType: 'image/jpeg', buffer: await bluePhoto(600, 800) },
+  ])
+  const pens = page.getByRole('button', { name: 'Edytuj zdjęcie (adnotacje)' })
+  await expect(pens).toHaveCount(2, { timeout: 60_000 })
+  const media = async () => (await readReport(page, 'r_a18')).actions[0].media
+  await expect.poll(async () => (await media()).filter((m) => m.originalId).length, { timeout: 30_000 }).toBe(2)
+
+  // Pierwsze zdjęcie z adnotacją (edytor już wczytany — bez opóźnienia chunku).
+  await pens.nth(0).click()
+  await expect(annotatorSave(page)).toBeEnabled({ timeout: 60_000 })
+  const at = await imgToScreen(page, 800, 600)
+  await dragMouse(page, at(200, 200), at(500, 400))
+  await saveAnnotator(page)
+  await expect.poll(async () => ((await media())[0].shapes || []).length).toBe(1)
+  const [a0, b0] = await media()
+
+  // Oba ✎ w jednym zadaniu — tak wygląda szybkie dotknięcie dwóch miniatur.
+  const tapPen = (i) => page.evaluate((n) => document.querySelectorAll('[aria-label="Edytuj zdjęcie (adnotacje)"]')[n].click(), i)
+  await page.evaluate(() => document.querySelectorAll('[aria-label="Edytuj zdjęcie (adnotacje)"]').forEach((b) => b.click()))
+  await expect(annotatorSave(page)).toBeEnabled({ timeout: 60_000 })
+  await saveAnnotator(page)
+  // Przeplot: drugie ✎ dociera, gdy edytor pierwszego już się wyrenderował
+  // (wolny odczyt dużego zdjęcia z IndexedDB). v1.31: edytor przełączał się na
+  // drugie zdjęcie z kształtami pierwszego i zapisywał je w drugim.
+  await tapPen(0)
+  await expect(annotatorSave(page)).toBeEnabled({ timeout: 60_000 })
+  await tapPen(1)
+  await page.waitForTimeout(1000)
+  await saveAnnotator(page)
+
+  // v1.31: edytor kończył na drugim zdjęciu (z kształtami pierwszego) i zapisywał je.
+  const [a1, b1] = await media()
+  expect(b1).toEqual(b0)
+  expect(a1.shapes).toEqual(a0.shapes)
+})
+
+const missingPhotoService = (id) => serviceReport(id, {
+  actions: [{ id: 'a1', description: 'Czynność', media: [
+    { id: 'm1', kind: 'image', photoId: 'brak_p', originalId: 'brak_o', filename: 'x.jpg', description: '' },
+  ] }],
+})
+
+test('C1: PDF z listy raportów ostrzega o brakującym zdjęciu (v1.32)', async ({ page }) => {
+  await seedReports(page, [missingPhotoService('r_c1l')])
+  await page.goto('/#/reports')
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /PDF/ }).first().click()
+  await dl
+  // v1.31: z listy brak zdjęcia znikał po cichu, komunikat „PDF pobrany".
+  await expect(page.getByText(/1 zdjęcia nie ma na tym urządzeniu/)).toBeVisible()
+})
+
+test('C1: ostrzeżenie o brakującym zdjęciu nie chowa się pod nakładką „Generowanie" (v1.32)', async ({ page }) => {
+  await fakeWebShare(page, 'hang')
+  await seedReports(page, [missingPhotoService('r_c1f')])
+  await page.goto('/#/service/r_c1f')
+  await page.getByRole('button', { name: /Udostępnij PDF/ }).click()
+  // Okno udostępniania „otwarte" → nakładka zostaje; ostrzeżenie musi być nad nią.
+  await expect(page.getByText('Generowanie raportu…')).toBeVisible({ timeout: 120_000 })
+  const warn = page.getByRole('button', { name: /1 zdjęcia nie ma na tym urządzeniu/ })
+  await expect(warn).toBeVisible({ timeout: 120_000 })
+  // trial: Playwright sprawdza, czy kliknięcie trafi w komunikat (v1.31: przechwytywała je nakładka).
+  await warn.click({ trial: true, timeout: 5000 })
+})
+
+test('C3: „Zapisz ZIP" raportu bez mediów daje PDF z komunikatem o PDF, nie „Paczka ZIP" (v1.32)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_c3d')])
+  await page.goto('/#/service/r_c3d')
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Zapisz ZIP/ }).click()
+  const force = page.getByRole('button', { name: 'Pobierz mimo to' })
+  await Promise.race([dl, force.click({ timeout: 120_000 }).catch(() => {})])
+  expect((await dl).suggestedFilename()).toMatch(/\.pdf$/)
+  await expect(page.getByText(/PDF pobrany — raport nie ma zdjęć ani wideo/)).toBeVisible()
+  await expect(page.getByText('Paczka ZIP pobrana')).toHaveCount(0)
+})
+
+test('C3: „Udostępnij ZIP" raportu bez mediów ogłasza plik jako PDF (v1.32)', async ({ page }) => {
+  await fakeWebShare(page, 'ok')
+  await seedReports(page, [serviceReport('r_c3s')])
+  await page.goto('/#/service/r_c3s')
+  await page.getByRole('button', { name: /Udostępnij ZIP/ }).click()
+  const force = page.getByRole('button', { name: 'Pobierz mimo to' })
+  if (await force.isVisible({ timeout: 2000 }).catch(() => false)) await force.click()
+  await expect(page.getByText(/Udostępniono PDF — raport nie ma zdjęć ani wideo/)).toBeVisible({ timeout: 120_000 })
+  const calls = await page.evaluate(() => window.__shareCalls)
+  // v1.31: „…pdf|application/zip" — iOS chował wtedy Teams i Outlooka.
+  expect(calls).toEqual([[expect.stringMatching(/\.pdf\|application\/pdf$/)]])
+})
+
+test('D3: data w nagłówku podsumowania przesuwa sesję i zatrzymania o tyle samo dni (v1.32)', async ({ page }) => {
+  const at = (s) => new Date(s).toISOString()
+  await seedReports(page, [nightReport('r_d3', {
+    manual: false,
+    sessionStartAt: at('2026-11-20T08:00:00'),
+    sessionEndAt: at('2026-11-20T16:00:00'),
+    stops: [{ id: 's1', startAt: at('2026-11-20T10:00:00'), endAt: at('2026-11-20T10:10:00'), durationMs: 600_000, reason: 'Awaria', customReason: '', comment: '', media: [] }],
+  })])
+  await page.goto('/#/commissioning/r_d3')
+  await page.locator('input[type="date"]:not(#sess-date)').fill('2026-11-23')
+  // v1.31: nagłówek zmieniał tylko siebie — sesja i zatrzymanie zostawały 20.11.
+  await expect.poll(async () => localDay((await readReport(page, 'r_d3')).sessionStartAt)).toBe('2026-11-23')
+  const r = await readReport(page, 'r_d3')
+  expect(r.header.date).toBe('2026-11-23')
+  expect(new Date(r.sessionStartAt).getHours()).toBe(8)
+  expect(new Date(r.sessionEndAt) - new Date(r.sessionStartAt)).toBe(8 * 3600_000)
+  expect(r.stops[0].startAt).toBe(at('2026-11-23T10:00:00'))
+  expect(new Date(r.stops[0].endAt) - new Date(r.stops[0].startAt)).toBe(600_000)
+})
+
+test('D4: „Uzupełnij" z listy raportów otwiera raport na sekcji z brakiem (v1.32)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_d4l', { receivedBy: '' })])
+  await page.goto('/#/reports')
+  await page.getByRole('button', { name: /PDF/ }).first().click()
+  await expect(page.getByText(/Odbiór prac — kto odebrał/)).toBeVisible()
+  await page.getByRole('button', { name: 'Uzupełnij' }).click()
+  // v1.31: okno znikało, lista zostawała — „Uzupełnij" nic nie robiło.
+  await expect(page).toHaveURL(/#\/?service\/r_d4l$/)
+  await expect(page.locator('#sec-f')).toBeInViewport({ timeout: 5000 })
+})
+
+test('D4: „Uzupełnij" w uruchomieniu przewija do godzin sesji (v1.32)', async ({ page }) => {
+  await seedReports(page, [nightReport('r_d4c', { manual: false, sessionEndAt: null })])
+  await page.goto('/#/commissioning/r_d4c')
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page.getByRole('button', { name: /Zapisz PDF/ }).click()
+  await expect(page.getByText(/Sesja nie została zakończona/)).toBeVisible()
+  await page.getByRole('button', { name: 'Uzupełnij' }).click()
+  // v1.31: cel „sec-header" nie istniał w uruchomieniu — strona stała w miejscu.
+  await expect(page.locator('#sec-session')).toBeInViewport({ timeout: 5000 })
+  await expect(page.locator('#sess-end')).toBeInViewport()
 })

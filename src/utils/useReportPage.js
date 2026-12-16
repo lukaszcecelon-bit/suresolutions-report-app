@@ -6,7 +6,7 @@ import { remove, collectMediaIds } from './storage.js'
 import { formatBytes } from './text.js'
 import { TRANSFER_BUILDERS } from './pdfGenerator.js'
 import { missingPhotosMessage } from './pdf/core.js'
-import { ensureValidOrConfirm } from './validateReport.js'
+import { ensureValidOrConfirm, consumeSectionFocus } from './validateReport.js'
 import { exportReportPackage, shareOrDownload, shareOrDownloadOutcome, shareFileOrDownload, downloadBlob, makePackageFilename, canShareFiles } from './syncPackage.js'
 
 // Wspólny szkielet strony raportu — wcześniej każdy z 5 typów raportów
@@ -37,6 +37,10 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
   useEffect(() => {
     if (reloadedAt) toast.info('Wczytano zmiany zapisane w innej karcie lub oknie')
   }, [reloadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // D4 (audyt v1.29, Z32): „Uzupełnij" z listy raportów otwiera raport i tu
+  // przewija do sekcji z brakiem.
+  useEffect(() => { consumeSectionFocus() }, [])
 
   const locked = lockOnFinish && report.status === 'completed' && !unlocked
 
@@ -130,13 +134,18 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
     try {
       const { blob, filename, missingPhotos } = await builder(report)
       warnMissing(missingPhotos) // przed udostępnieniem (audyt P3, Z2)
+      // C3 (audyt v1.29, Z33): „paczka" raportu bez zdjęć i wideo to sam PDF
+      // (assemblePackage). Przedtem szedł jako `application/zip` — iOS chował
+      // Teams/Outlooka — a komunikat mówił „Paczka ZIP pobrana".
+      const onlyPdf = mime === 'application/zip' && /\.pdf$/i.test(filename)
+      const noMedia = 'raport nie ma zdjęć ani wideo, więc bez ZIP-a'
       if (share) {
-        const ok = await shareFileOrDownload(blob, filename, mime)
+        const ok = await shareFileOrDownload(blob, filename, onlyPdf ? 'application/pdf' : mime)
         // ok=false → użytkownik anulował systemowe okno; nie pokazujemy sukcesu.
-        if (ok) toast.success('Udostępniono')
+        if (ok) toast.success(onlyPdf ? `Udostępniono PDF — ${noMedia}` : 'Udostępniono')
       } else {
         downloadBlob(blob, filename)
-        toast.success(okMsg)
+        toast.success(onlyPdf ? `PDF pobrany — ${noMedia}` : okMsg)
       }
     } catch (e) {
       toast.error('Błąd: ' + (e.message || e))

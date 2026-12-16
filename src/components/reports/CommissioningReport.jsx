@@ -24,6 +24,25 @@ import {
 
 const nowISO = () => new Date().toISOString()
 
+// Sesja i zatrzymania przeniesione na `dateISO` (D3/D26). L2: wpisy po północy
+// (koniec zmiany nocnej, zatrzymania o 01:00) zostają w dniu następnym
+// względem nowej daty. Dzień odniesienia: data z nagłówka, a gdy pole jest
+// puste (wyczyszczone w trakcie wpisywania) — dzień startu sesji.
+function withSessionOn(r, dateISO) {
+  const from = r.header?.date || (r.sessionStartAt ? localDateOf(r.sessionStartAt) : '')
+  if (!dateISO || !from || from === dateISO) return r
+  const move = (iso) => moveKeepingOffset(iso, from, dateISO)
+  return {
+    ...r,
+    sessionStartAt: move(r.sessionStartAt),
+    sessionEndAt: move(r.sessionEndAt),
+    stops: (r.stops || []).map((s) => {
+      const startAt = move(s.startAt)
+      return { ...s, startAt, endAt: new Date(new Date(startAt).getTime() + (s.durationMs || 0)).toISOString() }
+    }),
+  }
+}
+
 function defaultReport() {
   return {
     id: newId(),
@@ -118,10 +137,17 @@ export default function CommissioningReport({ navigate, reportId }) {
   // Numer raportu liczony automatycznie z numeru projektu + daty (jak w serwisie).
   // Gdy numer projektu pusty, zachowujemy ewentualny ręczny numer starszych
   // raportów (sprzed tej zmiany), by ich nie skasować.
-  const updateHeader = (h) => setReport((r) => ({
-    ...r,
-    header: { ...h, reportNumber: computeReportNumber('URU', h.projectNumber, h.date, h.reportNumber, r.id) },
-  }))
+  // D3 (audyt v1.29, Z29; D26): data w nagłówku to ta sama data co w sesji —
+  // jej zmiana przesuwa sesję i zatrzymania o tyle samo dni, jak pole „Data"
+  // w podsumowaniu. Przedtem nagłówek zmieniał tylko siebie, a PDF pokazywał
+  // datę raportu inną niż godziny sesji i zatrzymań.
+  const updateHeader = (h) => setReport((r) => {
+    const moved = h.date && h.date !== r.header?.date ? withSessionOn(r, h.date) : r
+    return {
+      ...moved,
+      header: { ...h, reportNumber: computeReportNumber('URU', h.projectNumber, h.date, h.reportNumber, r.id) },
+    }
+  })
 
   // ==== PHASE 1: START ====
   const canStart = useMemo(() => {
@@ -273,26 +299,14 @@ export default function CommissioningReport({ navigate, reportId }) {
   // edycji nagłówka.
   const setSessionDate = (dateISO) => {
     if (!dateISO) return
-    setReport((r) => {
-      // L2: wpisy po północy (koniec zmiany nocnej, zatrzymania o 01:00)
-      // zostają w dniu następnym względem nowej daty.
-      const from = r.header?.date
-      const move = (iso) => moveKeepingOffset(iso, from, dateISO)
-      return {
-        ...r,
-        header: {
-          ...r.header,
-          date: dateISO,
-          reportNumber: computeReportNumber('URU', r.header?.projectNumber, dateISO, r.header?.reportNumber, r.id),
-        },
-        sessionStartAt: move(r.sessionStartAt),
-        sessionEndAt: move(r.sessionEndAt),
-        stops: (r.stops || []).map((s) => {
-          const startAt = move(s.startAt)
-          return { ...s, startAt, endAt: new Date(new Date(startAt).getTime() + (s.durationMs || 0)).toISOString() }
-        }),
-      }
-    })
+    setReport((r) => ({
+      ...withSessionOn(r, dateISO),
+      header: {
+        ...r.header,
+        date: dateISO,
+        reportNumber: computeReportNumber('URU', r.header?.projectNumber, dateISO, r.header?.reportNumber, r.id),
+      },
+    }))
   }
 
   // Ręczne dodanie zatrzymania — gdy inżynier zapomniał kliknąć „ZATRZYMANIE"
@@ -421,14 +435,17 @@ export default function CommissioningReport({ navigate, reportId }) {
       {/* FAZA 1 */}
       {report.phase === 'setup' && (
         <>
-          <Header
-            header={report.header}
-            onChange={updateHeader}
-            reportType="commissioning"
-            showErrors={attemptedStart}
-            showClient
-          />
-          <div className="card text-center">
+          {/* D4 (audyt v1.29, Z32): cele przycisku „Uzupełnij" — sec-header i sec-session. */}
+          <div id="sec-header">
+            <Header
+              header={report.header}
+              onChange={updateHeader}
+              reportType="commissioning"
+              showErrors={attemptedStart}
+              showClient
+            />
+          </div>
+          <div id="sec-session" className="card text-center">
             <p className="text-gray-600 dark:text-gray-300 mb-4">
               Po uzupełnieniu nagłówka kliknij <strong>START MASZYNY</strong> — uruchomi się timer
               i będziesz mógł logować zatrzymania na żywo.
@@ -469,7 +486,7 @@ export default function CommissioningReport({ navigate, reportId }) {
       {(report.phase === 'running' || report.phase === 'stopped') && (
         <>
           {/* Big timer */}
-          <div className={
+          <div id="sec-session" className={
             'rounded-xl shadow-lg p-6 text-center sticky top-16 z-20 ' +
             (report.phase === 'stopped' ? 'bg-red-600 text-white' : 'bg-sure-dark text-white')
           }>
@@ -616,7 +633,7 @@ export default function CommissioningReport({ navigate, reportId }) {
           {/* Godziny sesji do wpisania/korekty. Dostępne także dla sesji
               mierzonych na żywo — po awarii telefonu koniec sesji bywa zapisany
               w złym momencie i musi dać się poprawić. */}
-          <div className="card">
+          <div id="sec-session" className="card">
             <h3 className="section-title">Czas pracy maszyny</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Data JAWNIE w formularzu — bez niej rozjazd dnia był
@@ -668,7 +685,9 @@ export default function CommissioningReport({ navigate, reportId }) {
             </p>
           </div>
 
-          <Header header={report.header} onChange={updateHeader} reportType="commissioning" showClient />
+          <div id="sec-header">
+            <Header header={report.header} onChange={updateHeader} reportType="commissioning" showClient />
+          </div>
 
           {/* Log zatrzymań pokazywany zawsze — w podsumowaniu trzeba móc dopisać
               zatrzymanie, którego nie zalogowano na żywo (albo całą listę, gdy

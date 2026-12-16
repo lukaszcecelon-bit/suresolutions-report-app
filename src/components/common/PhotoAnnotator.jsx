@@ -130,6 +130,9 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
   const [baseSize, setBaseSize] = useState({ w: 0, h: 0 })
   const [ready, setReady] = useState(false)
+  // A12 (audyt v1.29, Z20): obraz się nie wczytał (uszkodzony plik, HEIC na
+  // Androidzie, brak pamięci). Przedtem pusty czarny ekran bez komunikatu.
+  const [loadError, setLoadError] = useState(false)
   const [resizeTick, setResizeTick] = useState(0)
 
   const [tool, setTool] = useState('arrow')
@@ -246,6 +249,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       setBaseSize(size)
       setReady(true)
     }
+    img.onerror = () => setLoadError(true)
     img.src = source
     // initialShapes czytane tylko przy wczytaniu bazy (edytor montowany na nowo przy każdym otwarciu).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1140,6 +1144,14 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
         <div className="absolute inset-0 z-30 bg-black/60 flex flex-col items-center justify-center gap-3 text-white" role="status" aria-live="polite">
           <div className="w-12 h-12 border-4 border-white/30 border-t-white rounded-full animate-spin" />
           <div className="text-sm font-medium">Zapisywanie zdjęcia…</div>
+        </div>
+      )}
+
+      {loadError && (
+        <div className="absolute inset-0 z-30 bg-black/80 flex flex-col items-center justify-center gap-4 px-6 text-center text-white" role="alert" data-testid="annotator-load-error">
+          <div className="text-base font-medium">Nie udało się otworzyć zdjęcia do edycji.</div>
+          <div className="text-sm text-white/80">Plik może być uszkodzony albo w formacie, którego ta przeglądarka nie wyświetla. Zdjęcie w raporcie zostaje bez zmian.</div>
+          <button onClick={onCancel} className="text-sm px-4 py-2 rounded bg-white/15 hover:bg-white/25 font-medium">Zamknij</button>
         </div>
       )}
 
