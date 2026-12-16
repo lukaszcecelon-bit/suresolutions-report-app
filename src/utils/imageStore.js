@@ -159,6 +159,42 @@ export async function replaceOriginal(id, blob) {
   })
 }
 
+// A15 (audyt v1.29, Z2): nowa wersja zdjęcia po adnotacji — czysta baza,
+// oryginał z adnotacjami i miniatura — w JEDNEJ transakcji, pod NOWYMI id.
+// Przedtem trzy osobne podmiany w miejscu: błąd w połowie zostawiał np. nowy
+// kadr bazy ze starymi kształtami. Teraz transakcja zapisuje wszystko albo nic,
+// raport przełącza się na nowe id jednym zapisem, a stare pliki kasuje
+// queueMediaDelete dopiero po udanym zapisie raportu (D9).
+// Każde pole opcjonalne; zwraca { baseId, originalId, photoId } (null = brak).
+export async function putPhotoVersion({ base = null, original = null, thumb = null } = {}) {
+  const db = await openDb()
+  const ids = {
+    baseId: base ? genId('o') : null,
+    originalId: original ? genId('o') : null,
+    photoId: thumb ? genId('p') : null,
+  }
+  const stores = []
+  if (base || original) stores.push(STORE_ORIGINALS)
+  if (thumb) stores.push(STORE_IMAGES)
+  if (stores.length === 0) return ids
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, 'readwrite')
+    try {
+      if (base) tx.objectStore(STORE_ORIGINALS).put(base, ids.baseId)
+      if (original) tx.objectStore(STORE_ORIGINALS).put(original, ids.originalId)
+      if (thumb) tx.objectStore(STORE_IMAGES).put(thumb, ids.photoId)
+    } catch (e) {
+      // Wyjątek przy którymś put — bez abort() transakcja zatwierdziłaby poprzednie.
+      try { tx.abort() } catch {}
+      reject(e)
+      return
+    }
+    tx.oncomplete = () => resolve(ids)
+    tx.onerror = () => reject(tx.error || new Error('Zapis zdjęcia w IndexedDB nie powiódł się'))
+    tx.onabort = () => reject(tx.error || new Error('Zapis zdjęcia w IndexedDB przerwany'))
+  })
+}
+
 // ---- Medium-res cache (dataURL 1200×900, klucz = originalId) ----
 // Generowanie PDF zmniejsza oryginały do 1200×900 — to najdroższy etap
 // przygotowania zdjęć (200-400 ms/szt.). Wynik trafia tutaj, więc KOLEJNE

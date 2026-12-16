@@ -1161,7 +1161,8 @@ test('P5: adnotacja na zdjęciu 48 MP mieści się w limicie canvasu iOS, nieuda
   await expect(save).toHaveCount(0, { timeout: 60_000 })
   await expect.poll(async () => (firstImage(await readReport(page, 'r_p5'))?.shapes || []).length).toBe(1)
   const item = firstImage(await readReport(page, 'r_p5'))
-  const flat = await idb(page, 'dims', { store: 'originals', key: originalId })
+  // v1.33 (A15): nowa wersja ma nowe id — oryginał 48 MP idzie do kolejki kasowania.
+  const flat = await idb(page, 'dims', { store: 'originals', key: item.originalId })
   const base = await idb(page, 'dims', { store: 'originals', key: item.editBaseId })
   expect(flat.w * flat.h).toBeLessThanOrEqual(IOS_MAX)
   expect(flat.w).toBeGreaterThan(4000) // pomniejszone, nie miniatura
@@ -1188,10 +1189,13 @@ test('P5: adnotacja na zdjęciu 48 MP mieści się w limicie canvasu iOS, nieuda
   await openEditor()
   await save.click()
   await expect(save).toHaveCount(0, { timeout: 60_000 })
-  const big48 = await idb(page, 'dims', { store: 'originals', key: 'p5_big48' })
-  expect(big48.w * big48.h).toBeLessThanOrEqual(IOS_MAX)
   // Zapis raportu idzie z opóźnieniem — czekamy, aż kształty zejdą z układu 48 MP.
   await expect.poll(async () => firstImage(await readReport(page, 'r_p5')).shapes[0].x2, { timeout: 30_000 }).toBeLessThan(base.w)
+  // v1.33 (A15): pomniejszona baza pod nowym id zamiast podmiany 'p5_big48' w miejscu.
+  const newBase = firstImage(await readReport(page, 'r_p5')).editBaseId
+  expect(newBase).not.toBe('p5_big48')
+  const big48 = await idb(page, 'dims', { store: 'originals', key: newBase })
+  expect(big48.w * big48.h).toBeLessThanOrEqual(IOS_MAX)
   const again = firstImage(await readReport(page, 'r_p5')).shapes[0]
   for (const f of ['x1', 'y1', 'x2', 'y2']) expect(Math.abs(again[f] - s[f])).toBeLessThan(2)
   expect(Math.abs(again.w - s.w)).toBeLessThan(0.1)
@@ -2267,8 +2271,11 @@ test('A9: wielkość napisu nie zależy od ekranu; uchwyt dwuwierszowego napisu 
   await page.reload()
   await openAnnotator(page)
   await saveAnnotator(page)
-  const ink = () => idb(page, 'red', { store: 'originals', key: originalId, rule: 'ink', box: { x: 0, y: 0, w: 600, h: 400 } })
-  await expect.poll(ink, { timeout: 30_000 }).toBeGreaterThan(0) // eksport z napisem już zapisany
+  // v1.33 (A15): eksport z napisem pod nowym id — czekamy, aż raport się na nie przełączy.
+  await expect.poll(async () => firstImage(await readReport(page, 'r_a9')).originalId, { timeout: 30_000 }).not.toBe(originalId)
+  const flatId = firstImage(await readReport(page, 'r_a9')).originalId
+  const ink = () => idb(page, 'red', { store: 'originals', key: flatId, rule: 'ink', box: { x: 0, y: 0, w: 600, h: 400 } })
+  expect(await ink()).toBeGreaterThan(0)
   expect(await ink()).toBeLessThan(1500)
   await page.waitForTimeout(1000) // autozapis raportu, zanim podmienimy kształty
 
@@ -2724,8 +2731,10 @@ test('A14: edycja na miniaturze (brak oryginału) zmienia miniaturę, nie zapisu
   await dragMouse(page, at(80, 80), at(260, 220))
   await saveAnnotator(page)
 
-  // Miniatura ma adnotację…
-  await expect.poll(() => idb(page, 'red', { store: 'images', key: item.photoId }), { timeout: 30_000 }).toBeGreaterThan(0)
+  // Miniatura ma adnotację (v1.33, A15: nowa miniatura pod nowym id)…
+  await expect.poll(async () => firstImage(await readReport(page, 'r_a14')).photoId, { timeout: 30_000 }).not.toBe(item.photoId)
+  const thumbId = firstImage(await readReport(page, 'r_a14')).photoId
+  expect(await idb(page, 'red', { store: 'images', key: thumbId })).toBeGreaterThan(0)
   // …a magazyn oryginałów zostaje pusty (v1.31: 375×300 jako „oryginał", ZIP bez pliku UWAGA).
   expect(await idb(page, 'keys', { store: 'originals' })).toEqual([])
   const after = firstImage(await readReport(page, 'r_a14'))
@@ -2869,4 +2878,130 @@ test('D4: „Uzupełnij" w uruchomieniu przewija do godzin sesji (v1.32)', async
   // v1.31: cel „sec-header" nie istniał w uruchomieniu — strona stała w miejscu.
   await expect(page.locator('#sec-session')).toBeInViewport({ timeout: 5000 })
   await expect(page.locator('#sess-end')).toBeInViewport()
+})
+
+// =====================================================================
+// v1.33 — audyt v1.29 (AUDYT-2026-12-16.md), zakres D25: A16, A15.
+// =====================================================================
+
+// Wczytanie obrazu (miniatura przy imporcie zdjęcia) opóźnione o
+// window.__slowImg ms — tak wygląda duże zdjęcie z aparatu na telefonie.
+const slowImageLoads = (page) => page.evaluate(() => {
+  const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onload')
+  Object.defineProperty(HTMLImageElement.prototype, 'onload', {
+    configurable: true,
+    get() { return d.get.call(this) },
+    set(fn) {
+      d.set.call(this, typeof fn === 'function' ? function (...a) {
+        const ms = window.__slowImg || 0
+        if (ms) setTimeout(() => fn.apply(this, a), ms)
+        else fn.apply(this, a)
+      } : fn)
+    },
+  })
+})
+
+test('A16: zdjęcie wczytane do obserwacji A nie cofa tekstu wpisanego w tym czasie w obserwacji B (v1.33)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a16n', { observations: [
+    { id: 'o1', text: 'Obserwacja A', media: [] },
+    { id: 'o2', text: '', media: [] },
+  ] })])
+  await page.goto('/#/service/r_a16n')
+  const inputs = page.locator('input[type="file"][multiple]')
+  await expect(inputs).toHaveCount(3) // czynność + dwie obserwacje
+  await slowImageLoads(page)
+  await page.evaluate(() => { window.__slowImg = 2500 })
+  await inputs.nth(1).setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: await bluePhoto(800, 600) })
+  await expect(page.getByText('Przetwarzanie…')).toBeVisible()
+  await page.getByPlaceholder('Co zauważyłeś podczas wizyty?').nth(1).fill('Wyciek oleju przy pompie')
+
+  await expect.poll(async () => (await readReport(page, 'r_a16n')).observations[0].media.length, { timeout: 30_000 }).toBe(1)
+  await page.waitForTimeout(700) // autozapis (300 ms)
+  // v1.32: koniec importu wstawiał listę z chwili jego startu — tekst B znikał.
+  const obs = (await readReport(page, 'r_a16n')).observations
+  expect(obs.map((o) => o.text)).toEqual(['Obserwacja A', 'Wyciek oleju przy pompie'])
+  expect(obs[1].media).toEqual([])
+  await expect(page.getByPlaceholder('Co zauważyłeś podczas wizyty?').nth(1)).toHaveValue('Wyciek oleju przy pompie')
+})
+
+test('A16: zdjęcie zatrzymania wczytane po „Zapisz i wznów" trafia do tego zatrzymania, nie do następnego (v1.33)', async ({ page }) => {
+  await seedReports(page, [commissioningReport('r_a16s')])
+  await page.goto('/#/commissioning/r_a16s')
+  await page.getByRole('button', { name: /ZATRZYMANIE MASZYNY/ }).click()
+  await page.locator('#stop-reason').selectOption({ index: 1 })
+  await slowImageLoads(page)
+  await page.evaluate(() => { window.__slowImg = 2500 })
+  await page.locator('input[type="file"][multiple]').last().setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: await bluePhoto(800, 600) })
+  await expect(page.getByText('Przetwarzanie…')).toBeVisible()
+  // Wznowienie w trakcie importu i od razu zatrzymanie B.
+  await page.getByRole('button', { name: /Zapisz i wznów/ }).click()
+  await page.getByRole('button', { name: /ZATRZYMANIE MASZYNY/ }).click()
+  await expect(page.locator('#stop-reason')).toHaveValue('')
+
+  // v1.32: zdjęcie lądowało w zatrzymaniu B, a zapisane A zostawało bez niego.
+  await expect.poll(async () => (await readReport(page, 'r_a16s')).stops[0]?.media?.length ?? 0, { timeout: 30_000 }).toBe(1)
+  await page.waitForTimeout(700)
+  const r = await readReport(page, 'r_a16s')
+  expect(r.stops).toHaveLength(1)
+  expect(r.stops[0].media[0].originalId).toBeTruthy()
+  expect(r.activeStop.media).toEqual([])
+  expect(r.activeStop.id).toBeTruthy()
+  expect(r.activeStop.id).not.toBe(r.stops[0].id)
+})
+
+test('A15: błąd w połowie zapisu adnotacji nie rusza zdjęcia i zostawia edytor otwarty; ponowny zapis podmienia całą wersję (v1.33)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a15')])
+  await addPhoto(page, 'r_a15', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  let at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(300, 300), at(600, 500))
+  await saveAnnotator(page)
+  await expect.poll(async () => (await savedShapes(page, 'r_a15')).length).toBe(1)
+  const before = firstImage(await readReport(page, 'r_a15'))
+
+  // Druga edycja: strzałka + kadr (zmienia czystą bazę). Zapis pada na drugim
+  // pliku w magazynie oryginałów — v1.32 miało już wtedy podmienioną bazę.
+  await openAnnotator(page)
+  at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(400, 600), at(600, 700))
+  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(60, 48), at(200, 150))
+  await page.getByRole('button', { name: 'Zastosuj kadr' }).click()
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    window.__a15n = 0
+    IDBObjectStore.prototype.put = function (...a) {
+      const req = put.apply(this, a)
+      if (this.name === 'originals' && ++window.__a15n === 2) this.transaction.abort()
+      return req
+    }
+  })
+  await annotatorSave(page).click()
+  await expect(page.getByText(/Nie udało się zapisać zdjęcia/)).toBeVisible({ timeout: 30_000 })
+  await expect(annotatorSave(page)).toBeEnabled()
+  await page.waitForTimeout(700)
+  // Raport i pliki bez zmian: te same id i kształty, baza bez kadru.
+  expect(firstImage(await readReport(page, 'r_a15'))).toEqual(before)
+  expect(await idb(page, 'dims', { store: 'originals', key: before.editBaseId })).toEqual({ w: 1000, h: 800 })
+  expect(await idb(page, 'red', { store: 'originals', key: before.editBaseId })).toBe(0)
+  expect(await idb(page, 'red', { store: 'originals', key: before.originalId })).toBeGreaterThan(200)
+
+  // Ponowny zapis bez awarii: cała wersja pod nowymi id.
+  await page.evaluate(() => { window.__a15n = -1e9 })
+  await saveAnnotator(page)
+  await expect.poll(async () => (await savedShapes(page, 'r_a15')).length).toBe(2)
+  const after = firstImage(await readReport(page, 'r_a15'))
+  for (const k of ['editBaseId', 'originalId', 'photoId']) expect(after[k]).not.toBe(before[k])
+  const base = await idb(page, 'dims', { store: 'originals', key: after.editBaseId })
+  expect(Math.abs(base.w - 740)).toBeLessThan(10)
+  expect(Math.abs(base.h - 602)).toBeLessThan(10)
+  expect(await idb(page, 'dims', { store: 'originals', key: after.originalId })).toEqual(base)
+  expect(await idb(page, 'red', { store: 'originals', key: after.editBaseId })).toBe(0)
+  // Poprzednia wersja znika po udanym zapisie raportu (kolejka kasowania, D9).
+  await expect.poll(async () => {
+    const keys = await idb(page, 'keys', { store: 'originals' })
+    return [before.editBaseId, before.originalId].filter((k) => keys.includes(k))
+  }, { timeout: 30_000 }).toEqual([])
+  expect(await idb(page, 'keys', { store: 'images' })).not.toContain(before.photoId)
 })

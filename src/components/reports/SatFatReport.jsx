@@ -17,7 +17,7 @@ import { computeReportNumber } from '../../utils/reportNumber.js'
 import { nowHHMM, durationBetweenLabel, todayLocal } from '../../utils/time.js'
 import { getDefaultAuthor } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
-import { useReportState, useListField } from '../../utils/useReportForm.js'
+import { useReportState, useListField, resolveUpdate } from '../../utils/useReportForm.js'
 import { buildSatFatPackage, buildSatFatPdf } from '../../utils/pdfGenerator.js'
 
 // FAT (Factory Acceptance Test) vs SAT (Site Acceptance Test): identyczna
@@ -320,7 +320,7 @@ export default function SatFatReport({ navigate, reportId }) {
                 <label className="field-label">Media (zdjęcie HMI, pomiar, wideo)</label>
                 <MediaUploader
                   media={t.media || []}
-                  onChange={(m) => tests.update(t.id, { media: m })}
+                  onChange={(v) => tests.updateMedia(t.id, v)}
                 />
               </div>
             </ListItemCard>
@@ -372,7 +372,7 @@ export default function SatFatReport({ navigate, reportId }) {
                 <label className="field-label">Media (zdjęcie usterki, wideo)</label>
                 <MediaUploader
                   media={p.media || []}
-                  onChange={(m) => punch.update(p.id, { media: m })}
+                  onChange={(v) => punch.updateMedia(p.id, v)}
                 />
               </div>
             </ListItemCard>
@@ -398,7 +398,7 @@ export default function SatFatReport({ navigate, reportId }) {
       <SectionCard id="sec-f" title="F. Wnioski i komentarze ogólne" count={(report.conclusions || []).length}>
         <NotesList
           items={report.conclusions}
-          onChange={(v) => setReport((r) => ({ ...r, conclusions: v }))}
+          onChange={(v) => setReport((r) => ({ ...r, conclusions: resolveUpdate(v, r.conclusions || []) }))}
           confirm={confirm}
           addLabel="+ Dodaj wniosek / komentarz"
           placeholder="Podsumowanie odbioru — kluczowe ustalenia, dalsze kroki, harmonogram…"
@@ -466,7 +466,7 @@ export default function SatFatReport({ navigate, reportId }) {
         <h3 className="section-title">H. Dokumentacja fotograficzna (ogólna)</h3>
         <MediaUploader
           media={report.media}
-          onChange={(m) => setReport((r) => ({ ...r, media: m }))}
+          onChange={(v) => setReport((r) => ({ ...r, media: resolveUpdate(v, r.media || []) }))}
         />
       </div>
 

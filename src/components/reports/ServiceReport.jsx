@@ -20,7 +20,7 @@ import { nowHHMM, durationBetweenLabel, todayLocal, minutesBetween, VISIT_SANITY
 import { travelKmLabel, travelKmInvalid } from '../../utils/reportFields.js'
 import { getDefaultAuthor, getDefaultRole, ROLE_OPTIONS } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
-import { useReportState, useListField } from '../../utils/useReportForm.js'
+import { useReportState, useListField, resolveUpdate } from '../../utils/useReportForm.js'
 import { buildServicePackage, buildServicePdf } from '../../utils/pdfGenerator.js'
 
 const PRIORITY_ITEMS = [
@@ -243,7 +243,7 @@ export default function ServiceReport({ navigate, reportId }) {
                 <MediaUploader
                   photoOnly
                   media={a.media || []}
-                  onChange={(m) => actions.update(a.id, { media: m })}
+                  onChange={(v) => actions.updateMedia(a.id, v)}
                 />
               </div>
             </ListItemCard>
@@ -303,7 +303,7 @@ export default function ServiceReport({ navigate, reportId }) {
                 <MediaUploader
                   photoOnly
                   media={p.media || []}
-                  onChange={(m) => parts.update(p.id, { media: m })}
+                  onChange={(v) => parts.updateMedia(p.id, v)}
                 />
               </div>
             </ListItemCard>
@@ -317,7 +317,7 @@ export default function ServiceReport({ navigate, reportId }) {
       <SectionCard id="sec-d" title="D. Obserwacje własne" count={report.observations.length}>
         <NotesList
           items={report.observations}
-          onChange={(v) => setReport((r) => ({ ...r, observations: v }))}
+          onChange={(v) => setReport((r) => ({ ...r, observations: resolveUpdate(v, r.observations || []) }))}
           confirm={confirm}
           addLabel="+ Dodaj obserwację"
           placeholder="Co zauważyłeś podczas wizyty?"
@@ -332,7 +332,7 @@ export default function ServiceReport({ navigate, reportId }) {
       <SectionCard id="sec-e" title="E. Rekomendacje" count={report.recommendations.length}>
         <NotesList
           items={report.recommendations}
-          onChange={(v) => setReport((r) => ({ ...r, recommendations: v }))}
+          onChange={(v) => setReport((r) => ({ ...r, recommendations: resolveUpdate(v, r.recommendations || []) }))}
           confirm={confirm}
           addLabel="+ Dodaj rekomendację"
           placeholder="Co rekomendujesz klientowi / dalsze kroki…"

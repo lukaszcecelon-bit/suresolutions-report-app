@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import MediaUploader from '../../common/MediaUploader.jsx'
+import { resolveUpdate } from '../../../utils/useReportForm.js'
 import { MicTextarea } from '../../common/VoiceMic.jsx'
 import { timeHHMM } from '../../../utils/commissioningTime.js'
 
@@ -115,7 +116,7 @@ export default function EditStopModal({ stop, reasons, onPatch, onPatchStart, on
           <label className="field-label">Dokumentacja foto / wideo</label>
           <MediaUploader
             media={stop.media || []}
-            onChange={(m) => onPatch({ media: m })}
+            onChange={(v) => onPatch((s) => ({ media: resolveUpdate(v, s.media || []) }))}
           />
         </div>
 

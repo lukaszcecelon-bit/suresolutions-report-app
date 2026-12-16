@@ -1,5 +1,6 @@
 import NotesList from '../../common/NotesList.jsx'
 import SectionCard from '../../common/SectionCard.jsx'
+import { resolveUpdate } from '../../../utils/useReportForm.js'
 
 // Obserwacje + wnioski/rekomendacje — wydzielone, by były identyczne i dostępne
 // zarówno w trakcie sesji (Faza 2), jak i w podsumowaniu (Faza 3). Każda sekcja
@@ -10,7 +11,7 @@ export default function NotesSection({ report, setReport, confirm }) {
       <SectionCard title="Obserwacje" count={(report.observations || []).length}>
         <NotesList
           items={report.observations}
-          onChange={(v) => setReport((r) => ({ ...r, observations: v }))}
+          onChange={(v) => setReport((r) => ({ ...r, observations: resolveUpdate(v, r.observations || []) }))}
           confirm={confirm}
           addLabel="+ Dodaj obserwację"
           placeholder="Co zauważyłeś podczas obserwacji maszyny?"
@@ -25,7 +26,7 @@ export default function NotesSection({ report, setReport, confirm }) {
       <SectionCard title="Wnioski i rekomendacje" count={(report.conclusions || []).length}>
         <NotesList
           items={report.conclusions}
-          onChange={(v) => setReport((r) => ({ ...r, conclusions: v }))}
+          onChange={(v) => setReport((r) => ({ ...r, conclusions: resolveUpdate(v, r.conclusions || []) }))}
           confirm={confirm}
           addLabel="+ Dodaj wniosek / rekomendację"
           placeholder="Wnioski, propozycje usprawnień, dalsze kroki…"

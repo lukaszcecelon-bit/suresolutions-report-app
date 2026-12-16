@@ -3,9 +3,10 @@ import { compressImageBlob } from '../../utils/imageCompressor.js'
 import { newId, queueMediaDelete } from '../../utils/storage.js'
 import { useToast, useConfirm } from './Toast.jsx'
 import {
-  putImage, getImages, deleteImage, replaceImage,
+  putImage, getImages, deleteImage,
   putVideo,
-  putOriginal, getOriginal, deleteOriginal, replaceOriginal,
+  putOriginal, getOriginal, deleteOriginal,
+  putPhotoVersion,
 } from '../../utils/imageStore.js'
 
 // Rodzaj pliku z MIME, a gdy przeglądarka go nie podała (Android potrafi
@@ -150,6 +151,14 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
   // A2 (audyt v1.29, Z15): jeden zapis naraz. Drugi „Zapisz" przy pierwszej
   // edycji brał już spłaszczony obraz za czystą bazę (adnotacji nie dało się
   // potem usunąć). Edytor blokuje się sam; to druga linia obrony.
+  //
+  // A15 (Z2): zapis NARAZ. Przedtem 3–4 osobne podmiany plików w miejscu
+  // (baza, oryginał, miniatura, potem raport); błąd w połowie zostawiał
+  // rozjechane wersje — np. nowy kadr bazy ze starymi kształtami — a edytor
+  // i tak się zamykał. Teraz nowa wersja idzie pod NOWE id w jednej transakcji
+  // (putPhotoVersion), pozycja w raporcie przełącza się na nie jednym zapisem,
+  // a stare pliki trafiają do kolejki kasowania (D9). Błąd → nic się nie
+  // zmienia, edytor zostaje otwarty z adnotacjami.
   const annotationSavingRef = useRef(false)
   const onAnnotationSave = async (payload) => {
     if (annotationSavingRef.current) return
@@ -158,50 +167,54 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     if (!item || !annotatedBlob) { closeAnnotator(); return }
     annotationSavingRef.current = true
     try {
+      const thumb = await compressImageBlob(annotatedBlob)
       // A14 (Z17): edycja na miniaturze, bo oryginału brak. Przedtem wynik
       // 400×300 lądował w magazynie oryginałów i ZIP podawał go jako pełne
       // zdjęcie (bez pliku UWAGA). Teraz zmienia się tylko miniatura; kształty
       // są wtopione, bo nie ma czystej bazy do ponownej edycji.
       if (annotatorLowRes) {
-        const thumb = await compressImageBlob(annotatedBlob)
-        if (item.photoId) {
-          await replaceImage(item.photoId, thumb.dataUrl)
-          setResolved((prev) => ({ ...prev, [item.photoId]: thumb.dataUrl }))
-        }
-        updateItem(item.id, {}) // nowy obiekt → autozapis i nowe updatedAt raportu
+        const v = await putPhotoVersion({ thumb: thumb.dataUrl })
+        setResolved((prev) => ({ ...prev, [v.photoId]: thumb.dataUrl }))
+        updateItem(item.id, { photoId: v.photoId })
+        queueMediaDelete({ photos: [item.photoId] })
+        closeAnnotator()
         return
       }
-      // Persist the EDITABLE state so annotations can be corrected later:
-      //   editBaseId → clean base image (no shapes baked), shapes → vector overlay.
-      let editBaseId = item.editBaseId
-      if (payload.baseBlob) {
-        // Base image itself changed (crop/rotate) → store/replace the clean base.
-        if (editBaseId) await replaceOriginal(editBaseId, payload.baseBlob)
-        else editBaseId = await putOriginal(payload.baseBlob)
-      } else if (!editBaseId) {
-        // First annotation, base unchanged → snapshot the pristine original as the
-        // reusable clean base BEFORE we overwrite the original with the flat image.
-        const clean = await getOriginal(item.originalId)
-        if (clean) editBaseId = await putOriginal(clean)
+      // Czysta baza (bez wtopionych kształtów) do ponownej edycji:
+      //   kadr/obrót (baseBlob) → nowa baza;
+      //   pierwsza adnotacja bez kadru → bazą zostaje dotychczasowy oryginał
+      //     (nie jest już nadpisywany, więc kopia niepotrzebna);
+      //   kolejna adnotacja bez kadru → ta sama baza.
+      const v = await putPhotoVersion({
+        base: payload.baseBlob || null,
+        original: item.originalId ? annotatedBlob : null,
+        thumb: thumb.dataUrl,
+      })
+      const editBaseId = v.baseId || item.editBaseId || item.originalId
+      const patch = {
+        editBaseId,
+        photoId: v.photoId,
+        ...(v.originalId ? { originalId: v.originalId } : {}),
+        shapes: payload.shapes || [],
+        // B1 (Z4): układ współrzędnych kształtów zapisany przy pozycji — paczka lite
+        // pomniejsza bazę, a edytor na drugim urządzeniu przeskaluje kształty.
+        ...(payload.size ? { shapesSize: payload.size } : {}),
       }
-
-      // Bake annotations into the export original + regenerate the thumbnail.
-      if (item.originalId) {
-        await replaceOriginal(item.originalId, annotatedBlob)
-      }
-      const thumb = await compressImageBlob(annotatedBlob)
-      if (item.photoId) {
-        await replaceImage(item.photoId, thumb.dataUrl)
-        setResolved((prev) => ({ ...prev, [item.photoId]: thumb.dataUrl }))
-      }
-      // B1 (Z4): układ współrzędnych kształtów zapisany przy pozycji — paczka lite
-      // pomniejsza bazę, a edytor na drugim urządzeniu przeskaluje kształty.
-      updateItem(item.id, { editBaseId, shapes: payload.shapes || [], ...(payload.size ? { shapesSize: payload.size } : {}) })
+      setResolved((prev) => ({ ...prev, [v.photoId]: thumb.dataUrl }))
+      updateItem(item.id, patch)
+      // Poprzednia wersja: kasowana po udanym zapisie raportu i tylko wtedy,
+      // gdy nie wskazuje jej żaden raport (queueMediaDelete).
+      const keep = new Set([patch.editBaseId, patch.originalId || item.originalId])
+      queueMediaDelete({
+        photos: [item.photoId],
+        originals: [item.originalId, item.editBaseId].filter((x) => x && !keep.has(x)),
+      })
+      closeAnnotator()
     } catch (e) {
-      toast.error('Błąd zapisu zdjęcia: ' + (e.message || e))
+      console.warn('zapis adnotacji nie powiódł się', e)
+      toast.error('Nie udało się zapisać zdjęcia: ' + (e?.message || e) + '. Zdjęcie w raporcie zostało bez zmian, adnotacje są nadal w edytorze — spróbuj ponownie albo anuluj.', { duration: 9000 })
     } finally {
       annotationSavingRef.current = false
-      closeAnnotator()
     }
   }
 
@@ -227,12 +240,17 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [media])
 
+  // A16 (audyt v1.29, Z7/Z8): `onChange` dostaje FUNKCJĘ `poprzednie media →
+  // nowe`, nie gotową tablicę. Import zdjęć kończy się po kilku sekundach, a
+  // tablica policzona z `media` na jego starcie cofała zmiany z tego czasu
+  // (tekst innej obserwacji, opis zdjęcia, zapisane zatrzymanie). Rodzic
+  // stosuje funkcję do najnowszego stanu rekordu o danym id (resolveUpdate).
   const addItems = (items) => {
-    onChange([...(media || []), ...items])
+    onChange((prev) => [...(prev || []), ...items])
   }
 
   const updateItem = (id, patch) => {
-    onChange((media || []).map((m) => (m.id === id ? { ...m, ...patch } : m)))
+    onChange((prev) => (prev || []).map((m) => (m.id === id ? { ...m, ...patch } : m)))
   }
 
   // Pliki znikają dopiero po udanym zapisie raportu bez nich (v1.20) — patrz
@@ -246,7 +264,7 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
         videos: [m.videoId],
       })
     }
-    onChange((media || []).filter((x) => x.id !== id))
+    onChange((prev) => (prev || []).filter((x) => x.id !== id))
   }
 
   // Usunięcie zdjęcia/filmu tylko po potwierdzeniu (v1.9, K5). Wcześniej jeden

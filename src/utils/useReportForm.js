@@ -10,6 +10,12 @@ export function useReportState(reportId, defaultReport) {
   return useState(() => (reportId && getById(reportId)) || defaultReport())
 }
 
+// A16 (audyt v1.29, Z7/Z8): wartość albo funkcja `poprzednia → nowa`.
+// MediaUploader oddaje zmiany jako funkcje, bo import zdjęć kończy się po
+// kilku sekundach — tablica policzona na jego starcie cofała to, co w tym
+// czasie zmieniło się w raporcie. Rodzic stosuje funkcję do NAJNOWSZEGO stanu.
+export const resolveUpdate = (v, prev) => (typeof v === 'function' ? v(prev) : v)
+
 const getIn = (obj, path) => path.reduce((o, k) => o?.[k], obj)
 const setIn = (obj, [k, ...rest], value) =>
   ({ ...obj, [k]: rest.length ? setIn(obj?.[k] || {}, rest, value) : value })
@@ -24,7 +30,10 @@ export function useListField(setReport, key, { confirm, removeMessage, make = ()
   const setList = (fn) => setReport((r) => setIn(r, path, fn(getIn(r, path) || [])))
   return {
     add: () => setList((l) => [...l, { id: newId(), ...make() }]),
-    update: (id, patch) => setList((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x))),
+    // `patch` — obiekt albo funkcja pozycji (najnowszej) → obiekt zmian.
+    update: (id, patch) => setList((l) => l.map((x) => (x.id === id ? { ...x, ...resolveUpdate(patch, x) } : x))),
+    // Media pozycji: `v` z MediaUploadera (tablica albo funkcja, patrz resolveUpdate).
+    updateMedia: (id, v) => setList((l) => l.map((x) => (x.id === id ? { ...x, media: resolveUpdate(v, x.media || []) } : x))),
     remove: async (id) => {
       if (confirm && !(await confirm(removeMessage, { variant: 'danger', confirmLabel: 'Usuń' }))) return
       setList((l) => l.filter((x) => x.id !== id))

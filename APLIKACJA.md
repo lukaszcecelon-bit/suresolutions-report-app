@@ -118,6 +118,11 @@ SharePointem) tylko po wyraźnej decyzji biznesowej.
   Od v1.31 pozycja trzyma też `shapesSize` `{w, h}` — układ współrzędnych kształtów.
   Edytor skaluje kształty do faktycznej bazy (paczka `lite` pomniejsza bazę;
   pozycjom sprzed v1.31 paczka dopisuje wymiary bazy sprzed pomniejszenia) — B1.
+  Od v1.33 (A15) zapis adnotacji nie podmienia plików w miejscu: nowa baza,
+  oryginał i miniatura dostają nowe id w jednej transakcji (`putPhotoVersion`),
+  a pozycja przełącza się na nie jednym zapisem raportu. Przy pierwszej
+  adnotacji bez kadru czystą bazą zostaje dotychczasowy oryginał (bez kopii).
+  Poprzednie pliki kasuje `queueMediaDelete` po udanym zapisie raportu.
 
 ### Bezpieczeństwo danych (v0.47)
 Jedyna kopia raportów to urządzenie, więc warstwa ochronna pilnuje, by praca nie
@@ -802,7 +807,16 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.32.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.33.** Skrót ostatnich zmian:
+- **v1.33** — audyt v1.29, zakres D25: A16 zdjęcia, które kończą się wczytywać
+  po kilku sekundach, trafiają do rekordu na jego najnowszym stanie — nie cofają
+  tekstu innej obserwacji ani opisu zdjęcia; zatrzymanie ma `id` od otwarcia,
+  więc zdjęcia dodane tuż przed „Zapisz i wznów" lądują w zapisanym zatrzymaniu,
+  nie w następnym (`MediaUploader` oddaje zmiany jako funkcje, rodzic stosuje je
+  przez `resolveUpdate`); A15 zapis adnotacji idzie pod nowe id w jednej
+  transakcji (`putPhotoVersion`), pozycja przełącza się jednym zapisem, stare
+  pliki idą do `queueMediaDelete`; błąd zapisu nic nie zmienia i zostawia
+  edytor otwarty.
 - **v1.32** — audyt v1.29, zakres D25: A12 edytor pokazuje komunikat, gdy zdjęcia
   nie da się wczytać; A13 plik z pustym MIME (Android) dostaje typ z rozszerzenia;
   A14 edycja na miniaturze (brak oryginału) zmienia tylko miniaturę, nie zapisuje

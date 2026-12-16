@@ -1,12 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: v1.33 = A16 (spóźniony import zdjęć nadpisuje stan sprzed importu) + A15 (zapis adnotacji naraz), test E2E na każdą | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D25 8/12 poprawek (v1.32); zostają A15, A16, A17, D5
+Następna partia: v1.34 = A17 (pamięć płócien w edytorze na iPhonie) + D5 (układ na telefonie: pasek górny, tabela zatrzymań, przycisk zatrzymania, klient na karcie listy) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D25 10/12 poprawek (v1.33); zostają A17, D5
 
-## Stan (2026-12-16, partia 4)
-- v1.32 (3e79747): A12 komunikat edytora przy nieczytelnym zdjęciu, A13 MIME z rozszerzenia, A14 edycja na miniaturze zmienia tylko miniaturę, A18 jedno otwarcie edytora naraz, C1 ostrzeżenie o brakach przy PDF z listy + `LoadingOverlay` z-[90] pod komunikatami, C3 „ZIP” bez mediów jako PDF, D3 data nagłówka przesuwa sesję i zatrzymania (D26), D4 „Uzupełnij” z listy otwiera raport na sekcji; uruchomienie ma `sec-header` / `sec-session`.
-- Bramki: build OK, E2E 90/90; 11 nowych testów, każdy pada na v1.31 (sprawdzone na buildzie v1.31). A18: test odtwarza przeplot (drugie ✎ po wyrenderowaniu edytora) — sam podwójny klik w jednym zadaniu React scala i v1.31 go przechodzi.
-- Decyzje wykonawcy: A14 — po edycji na miniaturze kształty są wtopione (brak czystej bazy), pozycja bez `editBaseId`; D3 — przy wyczyszczonej dacie dniem odniesienia jest dzień startu sesji.
-- v1.32 na produkcji: `main` = f89de60 (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Wypchnij na main”), deploy OK, strona serwuje v1.32; na iPhonie v1.31 i v1.32 niesprawdzone.
+## Stan (2026-12-16, partia 5)
+- v1.33 (commit „Partia 5”): A16 `MediaUploader` oddaje zmiany jako funkcje, rodzic stosuje je do najnowszego rekordu po id (`resolveUpdate` w `useReportForm.js`, `useListField.updateMedia`); zatrzymanie ma `id` od otwarcia, zdjęcia wczytane po „Zapisz i wznów” trafiają do zapisanego zatrzymania (`patchStopMedia`). A15 zapis adnotacji pod nowe id w jednej transakcji (`putPhotoVersion` w `imageStore.js`), stare pliki → `queueMediaDelete`, błąd nic nie zmienia i zostawia edytor otwarty.
+- Bramki: build OK, E2E 93/93 (pierwszy przebieg 92/93: A9 czytał eksport pod starym `originalId` — poprawiony test, nie kod). 3 nowe testy, każdy pada na v1.32 (sprawdzone na buildzie v1.32). P5, A14, A9 czytają pliki pod nowymi id.
+- Decyzje wykonawcy: A15 — przy pierwszej adnotacji bez kadru czystą bazą zostaje dotychczasowy oryginał (bez kopii); A16 — zdjęcia wczytane do anulowanego zatrzymania albo usuniętej pozycji nie trafiają nigdzie (pliki sprząta `sweepOrphanedMedia` po 7 dniach); zatrzymanie otwarte przed v1.33 (bez `id`) wiąże się po braku id.
+- v1.33 tylko na gałęzi `fix/partia-2-pdf-data`; `main` = f89de60 (v1.32). Na produkcję — na polecenie człowieka. Na iPhonie v1.31–v1.33 niesprawdzone.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
@@ -35,5 +35,4 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- v1.34 = A17 (pamięć płócien w edytorze na iPhonie) + D5 (układ na telefonie: pasek górny, tabela zatrzymań, przycisk zatrzymania, klient na karcie listy) | model: Opus high
 - później (D25): C2, C4, C5, D6–D9 i propozycje P z audytu — wybór człowieka

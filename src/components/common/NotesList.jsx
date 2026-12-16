@@ -4,13 +4,20 @@ import MediaUploader from './MediaUploader.jsx'
 import { MicTextarea } from './VoiceMic.jsx'
 import { ListItemCard, AddButton } from './ListItemCard.jsx'
 import { newId } from '../../utils/storage.js'
+import { resolveUpdate } from '../../utils/useReportForm.js'
 
 // Lista powtarzalnych wpisów { id, text, media } z przyciskiem „+ Dodaj",
 // usuwaniem, zmianą kolejności (≡) i opcjonalnym zdjęciem. Wspólny wzorzec dla
 // obserwacji i rekomendacji (serwis) oraz obserwacji i wniosków (uruchomienie).
 //
-// `items` — tablica rekordów; `onChange(nextArray)` — zapis nowej tablicy
-// (rodzic robi setReport). `confirm` — z useReportPage (potwierdzenie usunięcia).
+// `items` — tablica rekordów; `onChange(v)` — zapis listy, gdzie `v` to nowa
+// tablica albo funkcja `poprzednia → nowa` (rodzic robi setReport z
+// resolveUpdate). `confirm` — z useReportPage (potwierdzenie usunięcia).
+//
+// A16 (audyt v1.29, Z8): zmiany idą jako funkcje na najnowszej liście.
+// Przedtem `update` budował całą tablicę z `list` z chwili renderu, więc
+// zdjęcie dodane do obserwacji A po kilku sekundach przywracało starszy tekst
+// obserwacji B, wpisany w tym czasie.
 export default function NotesList({
   items,
   onChange,
@@ -26,11 +33,11 @@ export default function NotesList({
 }) {
   const list = Array.isArray(items) ? items : []
 
-  const add = () => onChange([...list, { id: newId(), text: '', media: [] }])
-  const update = (id, patch) => onChange(list.map((o) => (o.id === id ? { ...o, ...patch } : o)))
+  const add = () => onChange((l) => [...(l || []), { id: newId(), text: '', media: [] }])
+  const update = (id, patch) => onChange((l) => (l || []).map((o) => (o.id === id ? { ...o, ...resolveUpdate(patch, o) } : o)))
   const remove = async (id) => {
     if (confirm && !(await confirm(removeConfirm, { variant: 'danger', confirmLabel: 'Usuń' }))) return
-    onChange(list.filter((o) => o.id !== id))
+    onChange((l) => (l || []).filter((o) => o.id !== id))
   }
 
   return (
@@ -59,7 +66,7 @@ export default function NotesList({
                   <MediaUploader
                     photoOnly
                     media={o.media || []}
-                    onChange={(m) => update(o.id, { media: m })}
+                    onChange={(v) => update(o.id, (cur) => ({ media: resolveUpdate(v, cur.media || []) }))}
                   />
                 </div>
               )}

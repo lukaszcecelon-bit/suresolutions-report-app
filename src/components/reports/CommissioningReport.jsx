@@ -13,7 +13,7 @@ import { newId, queueMediaDelete } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
 import { getDefaultAuthor, getStopReasons } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
-import { useReportState } from '../../utils/useReportForm.js'
+import { useReportState, resolveUpdate } from '../../utils/useReportForm.js'
 import { useWakeLock } from '../../utils/useWakeLock.js'
 import { buildCommissioningPackage, buildCommissioningPdf } from '../../utils/pdfGenerator.js'
 import { todayLocal, localDateOf } from '../../utils/time.js'
@@ -176,6 +176,24 @@ export default function CommissioningReport({ navigate, reportId }) {
   const patchActiveStop = (patch) =>
     setReport((r) => ({ ...r, activeStop: { ...r.activeStop, ...patch } }))
 
+  // A16 (audyt v1.29, Z7): zdjęcia zatrzymania trafiają do zatrzymania o tym
+  // ID, a nie do „bieżącego". Import trwa kilka sekund; po „Zapisz i wznów"
+  // przedtem tworzył widmowe zatrzymanie (gubione przy następnym) albo
+  // dopisywał zdjęcia do zatrzymania B rozpoczętego w tym czasie. Teraz:
+  // nadal otwarte → do niego; już zapisane → do jego wpisu na liście;
+  // anulowane → nigdzie (pliki bez właściciela sprząta sweepOrphanedMedia).
+  // Zatrzymanie otwarte przed v1.33 nie ma `id` — wtedy wiąże brak id.
+  const patchStopMedia = (stopId, v) => setReport((r) => {
+    const as = r.activeStop
+    if (as && (stopId ? as.id === stopId : !as.id)) {
+      return { ...r, activeStop: { ...as, media: resolveUpdate(v, as.media || []) } }
+    }
+    if (stopId && (r.stops || []).some((s) => s.id === stopId)) {
+      return { ...r, stops: r.stops.map((s) => (s.id === stopId ? { ...s, media: resolveUpdate(v, s.media || []) } : s)) }
+    }
+    return r
+  })
+
   // Audyt v1.29 D2 (decyzja D22): powód startuje PUSTY i jest wymagany.
   // Wcześniej okno miało z góry wybrany pierwszy powód z Ustawień, więc szybkie
   // „Zapisz i wznów" dawało błędny powód w analityce przestojów.
@@ -186,7 +204,8 @@ export default function CommissioningReport({ navigate, reportId }) {
     setReport((r) => ({
       ...r,
       phase: 'stopped',
-      activeStop: { startAt: nowISO(), reason: '', customReason: '', comment: '', media: [] },
+      // `id` od początku — ten sam przechodzi na wpis po „Zapisz i wznów" (A16).
+      activeStop: { id: newId(), startAt: nowISO(), reason: '', customReason: '', comment: '', media: [] },
     }))
   }
 
@@ -227,25 +246,25 @@ export default function CommissioningReport({ navigate, reportId }) {
       return
     }
     setReasonMissing(false)
-    const startAt = as.startAt || nowISO()
     const endAt = nowISO()
-    const durationMs = Math.max(0, new Date(endAt) - new Date(startAt))
-    const stop = {
-      id: newId(),
-      startAt,
-      endAt,
-      durationMs,
-      reason,
-      customReason: reason === 'Inne' ? (as.customReason || '') : '',
-      comment: as.comment || '',
-      media: as.media || [],
-    }
-    setReport((r) => ({
-      ...r,
-      phase: 'running',
-      activeStop: null,
-      stops: [...r.stops, stop],
-    }))
+    const fallbackId = newId()
+    // Wpis z NAJNOWSZEGO szkicu (A16): zdjęcia dodane tuż przed kliknięciem
+    // nie mogą przepaść przez szkic z chwili renderu.
+    setReport((r) => {
+      const cur = r.activeStop || as
+      const startAt = cur.startAt || endAt
+      const stop = {
+        id: cur.id || fallbackId,
+        startAt,
+        endAt,
+        durationMs: Math.max(0, new Date(endAt) - new Date(startAt)),
+        reason: cur.reason || reason,
+        customReason: (cur.reason || reason) === 'Inne' ? (cur.customReason || '') : '',
+        comment: cur.comment || '',
+        media: cur.media || [],
+      }
+      return { ...r, phase: 'running', activeStop: null, stops: [...(r.stops || []), stop] }
+    })
   }
 
   // ==== TRYB RĘCZNY (awaryjny) ====
@@ -334,10 +353,11 @@ export default function CommissioningReport({ navigate, reportId }) {
   const [editStopId, setEditStopId] = useState(null)
   const editStop = (report.stops || []).find((s) => s.id === editStopId) || null
 
+  // `patch` — obiekt albo funkcja zatrzymania (najnowszego) → zmiany (A16).
   const patchStop = (id, patch) =>
     setReport((r) => ({
       ...r,
-      stops: (r.stops || []).map((s) => (s.id === id ? { ...s, ...patch } : s)),
+      stops: (r.stops || []).map((s) => (s.id === id ? { ...s, ...resolveUpdate(patch, s) } : s)),
     }))
 
   // Korekta godziny rozpoczęcia: zachowujemy czas trwania, przeliczamy koniec.
@@ -593,7 +613,7 @@ export default function CommissioningReport({ navigate, reportId }) {
                   <label className="field-label">Dokumentacja foto / wideo</label>
                   <MediaUploader
                     media={activeStop.media || []}
-                    onChange={(m) => patchActiveStop({ media: m })}
+                    onChange={(v) => patchStopMedia(activeStop.id, v)}
                   />
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -713,7 +733,7 @@ export default function CommissioningReport({ navigate, reportId }) {
             </p>
             <MediaUploader
               media={report.generalMedia || []}
-              onChange={(m) => setReport((r) => ({ ...r, generalMedia: m }))}
+              onChange={(v) => setReport((r) => ({ ...r, generalMedia: resolveUpdate(v, r.generalMedia || []) }))}
             />
           </div>
 
