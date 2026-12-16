@@ -1,10 +1,11 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: sekcja 5d — wspólny szkielet 3 formularzy, partia „-0”: plan w `szkielet_plan.md`, kod bez zmian | model: Opus high
+Następna partia: sekcja 5d — wdrożenie szkieletu wg `szkielet_plan.md` (kroki 1–7, v1.26) | model: Opus high
 Postęp: przegląd 2026-11-30 sekcja 5: 3/4
 
-## Stan (2026-12-16, partia 5c: luki w testach)
+## Stan (2026-12-16, partia 5d-0: plan szkieletu)
 - Produkcja = `main` = v1.25 (`3364704`), deploy Pages OK. Kod aplikacji bez zmian od v1.25.
-- 5c: import z konfliktem, usuwanie zbiorcze i północ miały testy; dopisane 2 brakujące w `tests/smoke.spec.js` (usunięcie pojedynczego raportu z menu „⋯”, `QuotaExceededError` → baner „Pamięć urządzenia pełna”). Build OK, E2E 58/58. `PRZEGLAD-2026-11-30.md` §5 ✔.
+- 5d-0: plan w `szkielet_plan.md` (pomiar duplikacji, 7 kroków, ok. 150 linii zysku). L1 już naprawione centralnie, formularzy 3, więc zysk umiarkowany.
+- CZEKA NA CZŁOWIEKA (`szkielet_plan.md`, „Pytania”): 1) zakres — domyślnie kroki 1–7, tańszy wariant: tylko 6+1; 2) Uruchomienie bez blokady po ukończeniu, a „Oznacz ukończony” obiecuje blokadę — domyślnie poprawić tekst, blokady nie dodawać.
 - `fix/partia-2-pdf-data` wyprzedza `main` o commity dokumentacji i testów, bez wdrożenia (push `main` zrobi zbędny deploy tej samej v1.25).
 - Otwarte drobne: `APLIKACJA.md` §11–12 nieaktualne („12 testów”, „Aktualna wersja: v1.24”) — poprawić przy najbliższej zmianie kodu.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
@@ -30,5 +31,4 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Sekcja 5d, wdrożenie szkieletu wg `szkielet_plan.md` (po partii „-0”) | model: Opus high
 - Opcjonalnie: `npm audit fix` (bez `--force`) dla `tar`/`glob`/`semver`/`brace-expansion` + build + E2E | model: Sonnet medium
