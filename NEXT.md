@@ -1,11 +1,10 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: wdrożenie v1.26 na produkcję (merge `fix/partia-2-pdf-data` → `main`, push, deploy Pages) — po zgodzie człowieka | model: Sonnet medium
-Postęp: przegląd 2026-11-30 sekcja 5: 4/4
+Następna partia: opcjonalnie `npm audit fix` (bez `--force`) dla `tar`/`glob`/`semver`/`brace-expansion` + build + E2E — temat wybiera człowiek | model: Sonnet medium
 
-## Stan (2026-12-16, partia 5d: szkielet formularzy)
-- Produkcja = `main` = v1.25. Gałąź `fix/partia-2-pdf-data` = v1.26 (szkielet), niewdrożona.
-- 5d: kroki 1–7 z `szkielet_plan.md` zrobione — `useReportForm.js`, `SectionCard`, `ListItemCard`/`AddButton`, `ClientLocationFields`, Uruchomienie 991 → 679 linii (`commissioningTime.js`, `reports/commissioning/`).
-- Bramki: build OK, E2E 59/59 (nowy test „5d: SAT/FAT — dodaj i usuń…”; po kroku 6 było 58/58).
+## Stan (2026-12-16, partia 5e: wdrożenie v1.26)
+- Produkcja = `main` = `fix/partia-2-pdf-data` = v1.26 (wspólny szkielet formularzy). Wdrożenie za zgodą człowieka 2026-12-16.
+- Bramki: lokalnie build OK, E2E 59/59; Actions run 49744998208 success (2m26s); adres produkcyjny serwuje v1.26.
+- Przegląd 2026-11-30 sekcja 5: 4/4 zamknięta.
 - `nowISO` w Uruchomieniu zostało (7 użyć, nie alias); `package-lock.json` od dawna na 0.44 — bez zmian.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
 
@@ -31,4 +30,4 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Opcjonalnie: `npm audit fix` (bez `--force`) dla `tar`/`glob`/`semver`/`brace-expansion` + build + E2E | model: Sonnet medium
+- Brak zaplanowanych poza linią „Następna partia”; nowy temat — przed propozycją `PRZEGLAD-2026-11-30.md` i `git log -S` | model: —
