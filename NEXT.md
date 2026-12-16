@@ -1,13 +1,9 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: brak zaplanowanej — temat wybiera człowiek (propozycje w „Kolejne partie”) | model: —
+Następna partia: brak — zadanie ZAMKNIĘTE | model: —
 
-## Stan (2026-12-16, partie 6a–6d: zero zgłoszeń `npm audit`, v1.29)
-- 6a pdf.js 3→6, build `legacy` przez `src/utils/pdfjs.js` (v1.28); import z PDF: `getAttachments()` daje `Map`, treść przez `getAttachmentContent(id)`. 6b SheetJS 0.20.3 z CDN + `overrides` workbox-build → glob 15 (v1.29). 6c CI na Node 24. 6d `npm update` (jszip 3.10.2, Playwright 1.66).
-- Bramki: `npm ci` OK, build OK (precache 26 plików, lista bez zmian), E2E 61/61 (nowe strażniki: wersja pdf.js + tylko `legacy`, xlsx z CDN ≥ 0.20.2), 14 PDF przed/po 6d: tekst i strony identyczne, render różny tylko w stopce (czas) i zdjęciach testów z losowym szumem. `npm audit`: 0.
-- Wdrożone 2026-12-16 za zgodą człowieka („Tak, wypchnij”): Actions run 49760963958 success (Node 24, E2E 61/61 na CI, deploy); adres produkcyjny serwuje v1.29.
-- iPhone: podgląd i import PDF w v1.29 działają — człowiek 2026-12-16: „Działa.”
-- Z przeglądu `PRZEGLAD-2026-11-30.md` nic nie zostało poza P7/P9 (D8: nie robimy).
-- Dyspozycja człowieka 2026-12-16: „kompleksowo wszystkie zadania, chcę być na "zero" … Nie zważaj na limit kontekstu!” — zakres: ta sesja.
+## Stan (2026-12-16, aplikacja „na zero”, v1.29 na produkcji)
+- v1.29 wdrożona (Actions run 49760963958 success, Node 24, E2E 61/61) i sprawdzona na iPhonie — człowiek: „Działa.”
+- `npm audit`: 0. Z przeglądu `PRZEGLAD-2026-11-30.md` nic otwartego (P7/P9 — D8). Brak zaległości krytycznych.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane (D3).
 
 ## Obowiązujące decyzje
@@ -25,6 +21,7 @@ Następna partia: brak zaplanowanej — temat wybiera człowiek (propozycje w �
 | D16 | pdf.js tylko przez `src/utils/pdfjs.js` i tylko build `legacy` | zwykły build 6.x wymaga `Map.getOrInsertComputed`/`Math.sumPrecise` — Safari na iPhonach ich nie ma; test pilnuje |
 | D17 | `xlsx` tylko z CDN SheetJS (tarball w `package.json`), nigdy `npm install xlsx` | npm kończy się na 0.18.5 z lukami; test pilnuje |
 | D18 | `overrides`: `workbox-build` → `glob` ^15; usunąć, gdy workbox-build sam przejdzie na glob ≥ 15 | luki glob/minimatch tylko w buildzie; lista precache sprawdzona bez zmian |
+| D19 | Nie robimy: React 19, Tailwind 4, `@vitejs/plugin-react` 6, odpięcie `ubuntu-24.04` w CI — nie proponować bez nowego powodu (luka, koniec wsparcia, wymóg biblioteki) | człowiek 2026-12-16: „Nie robimy nic z powyższych” |
 
 ## Cel i środowisko
 PWA klient-only (React 18 + Vite 8, localStorage + IndexedDB), deploy GitHub Actions (Node 24) → Pages po pushu do `main`.
@@ -33,5 +30,4 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Status przeglądu: `PRZEGLAD-2026-11-30.md`. Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Opcjonalnie, tylko na życzenie (bez luk, obecne wersje wspierane): React 19, Tailwind 4, `@vitejs/plugin-react` 6 | model: Opus high
-- Odpięcie `ubuntu-24.04` w `deploy.yml`, jeśli Playwright 1.66 ma Chromium na ubuntu 26.04 (sprawdza tylko CI) | model: Sonnet medium
+- brak — nowy temat wybiera człowiek
