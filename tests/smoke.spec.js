@@ -3420,3 +3420,32 @@ test('P7: strzałka ma kontrastową obwódkę, „Brak" ją wyłącza, kształt 
   await saveAnnotator(page)
   await expect.poll(() => dark(top), { timeout: 30_000 }).toBeLessThan(20)
 })
+
+// =====================================================================
+// v1.38 (D27): C4 — załącznik zdjęć PDF
+// =====================================================================
+
+test('C4: załącznik PDF — zawsze 2 zdjęcia z opisem na stronę, długi opis zmniejsza zdjęcie (v1.38)', async ({ page }) => {
+  // Zdjęcie 4:3 z opisem dawniej zajmowało całą stronę (drugie nie mieściło się o 0,1 mm).
+  const jpg = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: { r: 30, g: 110, b: 180 } } }).jpeg().toBuffer()
+  const dataUrl = 'data:image/jpeg;base64,' + jpg.toString('base64')
+  const long = 'Widok przenośnika po regulacji napięcia pasa i wymianie rolek prowadzących, z zaznaczonym miejscem przecierania osłony bocznej. '.repeat(3)
+  const media = [0, 1, 2, 3, 4].map((i) => ({
+    id: `m${i}`, kind: 'image', photoId: `p_c4_${i}`, dataUrl, filename: `c4_${i}.jpg`,
+    description: i === 2 ? long : `Opis zdjęcia ${i + 1}`,
+  }))
+  await seedReports(page, [serviceReport('r_c4', { actions: [{ id: 'a1', description: 'Przegląd', media }] })])
+  await page.goto('/#/service/r_c4')
+  const dl = await savePdf(page)
+  const parser = new PDFParse({ data: new Uint8Array(await fs.readFile(await dl.path())) })
+  const { pages } = await parser.getText()
+  await parser.destroy()
+  const pageOf = (k) => pages.findIndex((p) => new RegExp(`Zdjęcie ${k} / 5\\b`).test(p.text))
+  const at = [1, 2, 3, 4, 5].map(pageOf)
+  expect(at.every((n) => n >= 0)).toBe(true)
+  // Po 2 na stronę, także na stronie z nagłówkiem załącznika: 5 zdjęć na 3 stronach
+  // (dawniej 5). Zdjęcie 3 (długi opis) dzieli stronę z 4.
+  expect(at[1]).toBe(at[0])
+  expect(at[3]).toBe(at[2])
+  expect(new Set(at).size).toBe(3)
+})

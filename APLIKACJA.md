@@ -389,7 +389,8 @@ Rdzeń: **`src/utils/pdf/core.js`** + 3 moduły per typ
 - **Załącznik fotograficzny** (`drawPhotoAppendix`) — na końcu PDF WSZYSTKIE
   zdjęcia raportu DUŻE (~pół strony A4, proporcje zachowane), z podpisem
   (kontekst + opis). Dzięki temu PDF jest samowystarczalny. Dodany do
-  service/commissioning/satfat.
+  service/commissioning/satfat. Zawsze 2 zdjęcia na stronę (v1.38): każde ma
+  pół wysokości strony, długi opis zmniejsza zdjęcie (maks. 118 mm, min. 60 mm).
 - **Bez hiperłączy na zdjęciach** (v0.37) — miniaturki i duże zdjęcia w PDF nie
   są już klikalnymi linkami (mylące dla odbiorcy, bo prowadziły do plików w ZIP).
   Link zostaje wyłącznie przy **nazwie pliku wideo** (wideo nie da się osadzić w PDF)
@@ -813,7 +814,14 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.37.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.38.** Skrót ostatnich zmian:
+- **v1.38** — audyt v1.29, zakres D27: C4. Załącznik zdjęć w PDF-ie mieści
+  zawsze 2 zdjęcia na stronę. Dawniej sprawdzenie miejsca zawyżało potrzebę
+  o 2,5 mm i zdjęcie 4:3 z opisem (118 mm) zajmowało całą stronę. Teraz każde
+  zdjęcie ma pół strony (na stronie z nagłówkiem załącznika — pół miejsca pod
+  nim, ok. 1–4 % mniej); przy opisie do 2 linii rozmiar się nie zmienia, dłuższy
+  opis zmniejsza zdjęcie. Nagłówek załącznika trzyma miejsce na pierwsze
+  dostępne zdjęcie, nie zostaje sam na dole strony.
 - **v1.37** — audyt v1.29, zakres D27: C5, reszta E6, P7. C5: dostępność %
   ((czas sesji − przestoje) / czas sesji) jako kafelek „Dostępność" na
   podsumowaniu uruchomienia i w PDF-ie; jedna funkcja `availabilityPct`

@@ -1,12 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: v1.38 — C4: 2 zdjęcia na stronę PDF; na starcie pytanie: zawsze czy opcja; porównanie PDF przed/po (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D27 7/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7)
+Następna partia: v1.39 — audyt-D9 (dostępność edytora, „Dalej” w samouczku, miniatura otwiera edycję) + P6 przyciski 44 px (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D27 8/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7; v1.38: C4)
 
-## Stan (2026-12-16, partia 10)
-- v1.37 gotowe: C5 kafelek „Dostępność” na podsumowaniu i w PDF (`availabilityPct` w `commissioningTime.js`, ta sama funkcja w eksporcie — test 92,5 % bez zmian); E6 znacznik „Sesja trwa” / „Postój trwa” (`StatusBadge.jsx`) na kartach Startu i listy + przypięcie trwającej sesji w „Wróć do pracy”; P7 obwódka Brak / Cienka / Gruba (D28).
-- Testy: 3 nowe E2E (wszystkie padają na v1.36); pełny zestaw 107/107, build OK. Porównania PDF przed/po nie robiono — kafelki uruchomienia: 5 zamiast 4, długa wartość zmniejsza font.
-- Partię zamknął próg kontekstu (230k). Na ekranie telefonu niesprawdzone: rząd „Obwódka” zabiera ~32 px wysokości edytora (pasek i tak przebuduje P6 w v1.39).
-- v1.37 na produkcji: `main` = 67c59d0, deploy OK (strona serwuje v1.37). Deploy (push do `main`) — za zgodą człowieka. Na iPhonie v1.31–v1.37 niesprawdzone.
+## Stan (2026-12-16, partia 11)
+- v1.38 gotowe: C4 — załącznik zdjęć PDF zawsze 2 na stronę (D29). `drawPhotoAppendix` (`src/utils/pdf/core.js`): każde zdjęcie ma pół strony (na stronie z nagłówkiem — pół miejsca pod nim), sprawdzenie miejsca liczy dokładnie to, co rysuje (dawniej +2,5 mm → zdjęcie 4:3 z opisem samo na stronie). Opis do 2 linii: rozmiar bez zmian (118 mm); dłuższy zmniejsza zdjęcie (min. 60 mm). Nagłówek trzyma miejsce na pierwsze dostępne zdjęcie.
+- Testy: nowy E2E C4 (pada na v1.37 i na wersji pośredniej bez strony z nagłówkiem); pełny zestaw 108/108, build OK. Porównanie 20 PDF-ów przed/po: 18 identycznych, C2 3→2 strony, P1 4→3 — tekst ten sam, inny tylko podział stron; render stron obejrzany.
+- Otwarte (świadomie): notki „niedostępne” na stronie z nagłówkiem zabierają miejsce — przy brakach drugie zdjęcie może przejść na następną stronę.
+- v1.38 NIE na produkcji: `main` = 67c59d0 (v1.37). Deploy (push do `main`) — za zgodą człowieka. Na iPhonie v1.31–v1.38 niesprawdzone; na telefonie niesprawdzony też rząd „Obwódka” w edytorze (~32 px, pasek przebuduje P6 w v1.39).
 - Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu — przy konflikcie kart edycja nadal ginie tą drogą.
 - Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P13/P14`).
 - Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = obwódka kształtów (zrobione). Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
@@ -30,6 +30,7 @@ Postęp: zakres D27 7/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C
 | D19 | Nie robimy: React 19, Tailwind 4, `@vitejs/plugin-react` 6, odpięcie `ubuntu-24.04` w CI — nie proponować bez nowego powodu (luka, koniec wsparcia, wymóg biblioteki) | człowiek 2026-12-16: „Nie robimy nic z powyższych” |
 | D27 | Zakres po D25 = cała reszta audytu, kolejność błędy → drobne → średnie: v1.36 C2, audyt-D6, -D7, -D8; v1.37 C5, reszta E6, P7; v1.38 C4; v1.39 audyt-D9 + P6; potem P14, P13, P2 — każda osobno | człowiek 2026-12-16: zaznaczył wszystkie 4 grupy; podział na partie i kolejność — domyślne wykonawcy |
 | D23 | Zdjęcia > 16 MP: zostaje pomniejszenie do ~16 MP przy edycji, nie trzymamy oryginału 48 MP (A19 nie robimy) | człowiek 2026-12-16: „4. A” |
+| D29 | Załącznik zdjęć PDF: zawsze 2 na stronę, bez ustawienia „1 albo 2” | człowiek 2026-12-16: „Zawsze 2” (wariant z opcją w Ustawieniach odrzucony) |
 | D28 | Obwódka P7 tylko dla kształtów z polem `o` (px obrazu); kształty sprzed v1.37 bez obwódki; nowe domyślnie „Cienka”; kolor obwódki = biały albo ciemny, ten z większym kontrastem do koloru kształtu; tekst zostaje z własnym obrysem | ponowny zapis starego zdjęcia nie może zmienić jego wyglądu; szczegóły — domyślne wykonawcy |
 
 ## Cel i środowisko
@@ -39,7 +40,6 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- v1.39 — audyt-D9 (dostępność edytora, „Dalej” w samouczku, miniatura otwiera edycję) + P6 przyciski 44 px | model: Opus high
 - v1.40 — P14: chwila wznowienia oddzielona od opisu zatrzymania | model: Opus high
 - v1.41 — P13: udostępnianie dokładnie tej wersji PDF, która była w podglądzie | model: Opus high
 - v1.42 — P2: numerowane znaczniki z legendą | model: Opus high

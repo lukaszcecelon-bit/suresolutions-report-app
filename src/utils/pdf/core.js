@@ -804,38 +804,59 @@ export function drawThumbsRow(ctx, thumbs) {
 // Numeracja idzie po PEŁNEJ liście (jak nazwy plików w ZIP-ie, `NN_…`), a zdjęcie
 // niedostępne na tym urządzeniu zostawia w PDF-ie widoczny ślad — inaczej
 // numery rozjeżdżały się z ZIP-em, a klient nie wiedział o braku (audyt P3, Z5/Z6).
+// C4 (audyt E8): zawsze 2 zdjęcia na stronę. Każde ma połowę wysokości strony
+// (`slot`; na stronie, którą otwiera nagłówek załącznika — połowę miejsca pod nim);
+// długi podpis zmniejsza zdjęcie, zamiast wypychać drugie na następną stronę.
+// Przedtem sprawdzenie miejsca zawyżało potrzebę o 2,5 mm i zdjęcie 4:3 z opisem
+// (118 mm) nie mieściło się drugi raz o 0,1 mm — każde szło na osobną stronę.
 export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszystkie zdjęcia' } = {}) {
   const list = photos || []
   if (!list.length) return
   const { doc, margin, contentW } = ctx
-  drawSectionHeader(ctx, `${title} (${list.length})`, 70)
-  const CAP_LH = 3.4
+  const CAP_LH = 3.4, TOP = 3, CAP_GAP = 1.5, GAP = 5, MAX_H = 118, MIN_H = 60
+  const bottom = ctx.pageH - margin.b
+  const SLOT_H = (bottom - margin.t - GAP) / 2
+  // Podpis i wymiary zdjęcia; `need` = wysokość bez odstępu pod zdjęciem.
+  const measure = (p, i, slot) => {
+    doc.setFont('Roboto', 'normal'); doc.setFontSize(7.5)
+    const label = `Zdjęcie ${i + 1} / ${list.length}${p._ctxLabel ? ' · ' + p._ctxLabel : ''}`
+    const labelLines = doc.splitTextToSize(label, contentW)
+    const descLines = p.description ? doc.splitTextToSize(p.description, contentW) : []
+    const capH = (labelLines.length + descLines.length) * CAP_LH
+    const maxH = Math.max(MIN_H, Math.min(MAX_H, slot - TOP - capH - CAP_GAP))
+    const [dw, dh] = fitBox(p._w, p._h, contentW, maxH)
+    return { labelLines, descLines, dw, dh, need: TOP + capH + CAP_GAP + dh }
+  }
+  // Nagłówek nie zostaje sam na dole strony: trzyma miejsce na pierwsze dostępne
+  // zdjęcie i notki o brakach przed nim (8,4 mm każda).
+  const firstIdx = list.findIndex((p) => p.dataUrl)
+  const firstNeed = firstIdx < 0 ? 12 : firstIdx * 8.4 + measure(list[firstIdx], firstIdx, SLOT_H).need
+  const pagesBefore = doc.getNumberOfPages(), yBefore = ctx.y
+  drawSectionHeader(ctx, `${title} (${list.length})`, Math.min(firstNeed, SLOT_H))
+  const headerOnTop = doc.getNumberOfPages() > pagesBefore || yBefore <= margin.t
+  let slot = headerOnTop ? (bottom - ctx.y - GAP) / 2 : SLOT_H
   list.forEach((p, i) => {
     if (!p.dataUrl) {
       doc.setFont('Roboto', 'normal'); doc.setFontSize(7.5); setInk(doc, MUT)
       const miss = doc.splitTextToSize(`Zdjęcie ${i + 1} / ${list.length}${p._ctxLabel ? ' · ' + p._ctxLabel : ''} — niedostępne w tej kopii raportu.`, contentW)
-      ensureSpace(ctx, miss.length * CAP_LH + 4)
+      if (ensureSpace(ctx, miss.length * CAP_LH + 4)) slot = SLOT_H
       let my = ctx.y + 3
       miss.forEach((l) => { doc.text(l, margin.l, my); my += CAP_LH })
       ctx.y = my + 2
       setInk(doc, INK)
       return
     }
-    const [dw, dh] = fitBox(p._w, p._h, contentW, 118) // 118 mm ≈ pół strony A4
-    doc.setFontSize(7.5)
-    const label = `Zdjęcie ${i + 1} / ${list.length}${p._ctxLabel ? ' · ' + p._ctxLabel : ''}`
-    const labelLines = doc.splitTextToSize(label, contentW)
-    const descLines = p.description ? doc.splitTextToSize(p.description, contentW) : []
-    const capH = (labelLines.length + descLines.length) * CAP_LH + 2
-    ensureSpace(ctx, capH + dh + 5)
-    let cy = ctx.y + 3
+    let m = measure(p, i, slot)
+    if (ensureSpace(ctx, m.need)) { slot = SLOT_H; m = measure(p, i, slot) }
+    const { labelLines, descLines, dw, dh } = m
+    let cy = ctx.y + TOP
     doc.setFont('Roboto', 'bold'); doc.setFontSize(7.5); setInk(doc, MUT)
     labelLines.forEach((l) => { doc.text(l, margin.l, cy); cy += CAP_LH })
     if (descLines.length) {
       doc.setFont('Roboto', 'normal'); setInk(doc, INK)
       descLines.forEach((l) => { doc.text(l, margin.l, cy); cy += CAP_LH })
     }
-    ctx.y = cy + 1.5
+    ctx.y = cy + CAP_GAP
     const x = margin.l + (contentW - dw) / 2
     if (!placePhoto(ctx, { dataUrl: p.dataUrl, broken: p._broken }, x, ctx.y, dw, dh)) {
       // C2: napis na środku ramki, na białym tle (przekreślenie go nie zasłania).
@@ -851,7 +872,7 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
     }
     setDraw(doc, BORDER); doc.setLineWidth(0.2); doc.rect(x, ctx.y, dw, dh)
     // (bez hiperłącza — zdjęcia w PDF nie są klikalne)
-    ctx.y += dh + 5
+    ctx.y += dh + GAP
   })
   doc.setFont('Roboto', 'normal'); doc.setFontSize(BODY_FS); setInk(doc, INK)
 }
