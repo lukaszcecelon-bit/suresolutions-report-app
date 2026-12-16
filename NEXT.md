@@ -1,5 +1,5 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: decyzja człowieka — wypchnięcie v1.31 na `main` i zakres dalszych poprawek z audytu (A12–A18, pakiet C, D3–D9) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Następna partia: decyzja człowieka — zakres dalszych poprawek z audytu (A12–A18, pakiet C, D3–D9) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
 Postęp: zakres D20 19/19 poprawek (v1.30 + v1.31); poza D20 na liście audytu zostaje 19 pozycji (A12–A18, C1–C5, D3–D9)
 
 ## Stan (2026-12-16, wdrożenie D20, partia 3)
@@ -7,8 +7,8 @@ Postęp: zakres D20 19/19 poprawek (v1.30 + v1.31); poza D20 na liście audytu z
 - v1.31 (b56a33d): pakiet B — `shapesSize` przy adnotacjach (B1), „Nadpisz” bierze zdjęcie edytowane na drugim urządzeniu (B2) i zapisuje zmienione pliki pod nowymi id (B5), backup z kontrolą braków (B3), PDF-ED z czasem ostatniego zapisu (B4), cache `medium` z rozmiarem źródła (B6).
 - Bramki: build OK, E2E 79/79; 18 nowych testów (13 + 5), każdy pada na wersji poprzedniej. P5 poprawiony: pozycja „sprzed v1.19” nie ma `shapesSize`.
 - Decyzja wykonawcy (B3): sam brak pliku wideo nie blokuje stempla backupu (PDF-ED celowo go nie niesie); brak zdjęcia blokuje.
-- Gałąź `fix/partia-2-pdf-data`, NIEwypchnięta — produkcja nadal v1.29 (deploy z `main` po pushu).
-- CZEKA NA CZŁOWIEKA: (1) wypchnąć i scalić v1.31 do `main` (deploy)? — rekomendacja: tak. (2) zakres następnej partii z `AUDYT-2026-12-16.md` — rekomendacja: małe i istotne A12, A13, A14, A18, C1, C3, D3, D4 jako v1.32 (1 sesja); średnie A15, A16, A17, D5 osobno; C2 (niesprawdzone), C4, C5, D6–D9 i propozycje P później.
+- v1.31 na produkcji: `main` = 3cfbd4b (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Wypchnij na main”), deploy OK, strona serwuje v1.31; na iPhonie jeszcze niesprawdzona.
+- CZEKA NA CZŁOWIEKA: zakres następnej partii z `AUDYT-2026-12-16.md` — rekomendacja: małe i istotne A12, A13, A14, A18, C1, C3, D3, D4 jako v1.32 (1 sesja); średnie A15, A16, A17, D5 osobno; C2 (niesprawdzone), C4, C5, D6–D9 i propozycje P później.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
