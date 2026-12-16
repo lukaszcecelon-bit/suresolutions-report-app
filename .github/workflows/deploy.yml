@@ -28,7 +28,9 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          # Node 24 (LTS) — ten sam co lokalnie; Node 20 bez wsparcia od 2026-04,
+          # a pdfjs-dist 6 wymaga >=22.13 (v1.28).
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run build
