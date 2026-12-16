@@ -1,12 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: opcjonalnie `npm audit fix` (bez `--force`) dla `tar`/`glob`/`semver`/`brace-expansion` + build + E2E — temat wybiera człowiek | model: Sonnet medium
+Następna partia: brak zaplanowanej — temat wybiera człowiek (propozycje w „Kolejne partie”) | model: —
 
-## Stan (2026-12-16, partia 5e: wdrożenie v1.26)
-- Produkcja = `main` = `fix/partia-2-pdf-data` = v1.26 (wspólny szkielet formularzy). Wdrożenie za zgodą człowieka 2026-12-16.
-- Bramki: lokalnie build OK, E2E 59/59; Actions run 49744998208 success (2m26s); adres produkcyjny serwuje v1.26.
-- Przegląd 2026-11-30 sekcja 5: 4/4 zamknięta.
-- `nowISO` w Uruchomieniu zostało (7 użyć, nie alias); `package-lock.json` od dawna na 0.44 — bez zmian.
-- Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
+## Stan (2026-12-16, partia 5f: npm audit fix)
+- `npm audit fix` bez `--force`: zgłoszenia 28 → 15 (krytyczne 3 → 2). Zmienił tylko `package-lock.json` (też pole wersji 0.44 → 1.26.0); kod i `package.json` bez zmian, więc bez bumpu wersji (D1 dotyczy kodu).
+- Bramki: build OK, E2E 59/59. Commit lokalny, **niewypchnięty** — push do `main` = wdrożenie, czeka na zgodę człowieka.
+- Zostaje 15, wszystkie wymagają wersji głównej albo nie mają poprawki: `jspdf` 2→4 (+`dompurify`, ścieżka `.html()` — aplikacja jej nie używa), `jspdf-autotable` 3→5, `vite` 5→8 (+`esbuild`, tylko build/dev), `vite-plugin-pwa`/`workbox-build`/`glob`/`minimatch`, `sharp` (dev), `pdfjs-dist` (D14), `xlsx` (brak poprawki; aplikacja tylko zapisuje, luki dotyczą parsowania).
+- `tar`/`rimraf`/`@mapbox/node-pre-gyp` — przez opcjonalne `canvas` z `pdfjs-dist` 3.x (Node, nie instaluje się tu, nie trafia do paczki); zejdą z D14.
+- Produkcja nadal v1.26 (Actions run 49744998208). Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
 
 ## Obowiązujące decyzje
 | # | decyzja | uzasadnienie (1 linia) |
@@ -30,4 +30,7 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Brak zaplanowanych poza linią „Następna partia”; nowy temat — przed propozycją `PRZEGLAD-2026-11-30.md` i `git log -S` | model: —
+- Wdrożenie lockfile’a z 5f (push do `main` + Actions + sprawdzenie adresu) — tylko za zgodą człowieka | model: Sonnet medium
+- `jspdf` 2→4 + `jspdf-autotable` 3→5 (krytyczne w paczce); ryzyko regresji PDF — porównanie wyjść `pdf-parse` przed/po | model: Opus high
+- `vite` 5→8 + `@vitejs/plugin-react` + `vite-plugin-pwa` (tylko narzędzia build/dev) | model: Sonnet high
+- Inny temat — przed propozycją `PRZEGLAD-2026-11-30.md` i `git log -S` | model: —
