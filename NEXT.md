@@ -3,7 +3,7 @@ Następna partia: sekcja 5a — `pdfjs-dist` (CVE-2024-4367: podnieść albo `is
 Postęp: przegląd 2026-11-30 sekcja 5: 0/4
 
 ## Stan (2026-12-16, partia v1.24 — usunięte moduły prototyp / ticket / reklamacja)
-- Produkcja = `main` = v1.21 (`70c2440`). v1.22–v1.24 zacommitowane na `fix/partia-2-pdf-data`, NIE wdrożone — wdrożenie (merge do `main` + push) czeka na zgodę człowieka.
+- Produkcja = `main` = v1.24 (`2585bcc`), wdrożone 2026-12-16 za zgodą człowieka („Tak, wdróż”); deploy Pages OK, bundel na produkcji ma v1.24. `fix/partia-2-pdf-data` = `main`.
 - v1.24: zostały 3 typy (serwis, SAT/FAT, uruchomienie). Usunięte: 3 formularze, 3 moduły PDF, rejestr ticketów XLSX, strefa „Wewnętrzne” i segment stref, kolumny/arkusze tych typów w eksporcie analitycznym, kategorie ticketu i e-mail zakupowca w Ustawieniach, opisy w Pomocy/onboardingu, raport prototypu w skryptach marketingu.
 - Stare raporty usuniętych typów: zostają w pamięci i w pełnym backupie, niewidoczne na listach (`isActiveType`); import pomija je z komunikatem (D13).
 - Build OK; `test:e2e` 55/55 (−5 testów ticketu/reklamacji, +2 testy v1.24). Podgląd 375 px: wybór typu i lista sprawdzone.
