@@ -687,12 +687,16 @@ components/
                             # ReportActionBar (+LockBanner), LoadingOverlay, PdfPreview, ErrorBoundary,
                             # Toast, SWManager, ThemeContext, InstallPrompt, UpdatePrompt, TabBar,
                             # OnboardingTour, SortableList, ToggleGroup, SuggestInput, NotesList,
-                            # PackageImportDialog, SectionNav, EmptyState, StorageAlerts
+                            # PackageImportDialog, SectionNav, EmptyState, StorageAlerts,
+                            # SectionCard, ListItemCard (+AddButton), ClientLocationFields
+  reports/commissioning/    # StopsTable, NotesSection, Stat, EditStopModal (części Uruchomienia)
 utils/
   storage.js                # raporty (localStorage per-klucz + cache + migracje)
   imageStore.js             # media w IndexedDB
   settings.js               # ustawienia
   useReportPage.js          # wspólny hook strony raportu (download/share/preview)
+  useReportForm.js          # useReportState (start stanu) + useListField (dodaj/zmień/usuń pozycję)
+  commissioningTime.js      # czas sesji Uruchomienia: dzień z pola daty, zmiana nocna, czasy trwania
   useAutoSave.js            # debounced autosave
   useWakeLock.js            # Screen Wake Lock (ekran nie gaśnie w sesji uruchomienia)
   validateReport.js         # walidacja przed eksportem + buildChecks (total/filled do wskaźnika)
@@ -721,7 +725,8 @@ assets/logo.png
 
 - **Dev:** `npm run dev` (Vite, port 5173). **Build:** `npm run build`.
   **Testy E2E:** `npm run test:e2e` (Playwright).
-- **Smoke testy** (`tests/smoke.spec.js`, 12 testów): ładowanie Home; serwisowy
+- **Smoke testy** (`tests/smoke.spec.js`, 59 testów; poniżej najstarsze, nowsze
+  opisują nagłówki testów — przegląd 2026-11-30, usuwanie, pełna pamięć, listy SAT/FAT): ładowanie Home; serwisowy
   PDF z natywnym tekstem + polskie znaki; osobny PDF vs ZIP + załącznik dużych
   zdjęć; **eksport
   analityczny: zakładki XLSX + JSONL z wyliczonymi miarami** (dostępność, MTBF,
@@ -751,7 +756,14 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.24.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.26.** Skrót ostatnich zmian:
+- **v1.26** — **wspólny szkielet formularzy** (przegląd §5, bez zmiany zachowania):
+  `useReportState` i `useListField` (`utils/useReportForm.js`), `SectionCard`,
+  `ListItemCard` + `AddButton`, `ClientLocationFields`; Uruchomienie podzielone —
+  czas sesji w `utils/commissioningTime.js` (dzień zawsze z `time.js`, D4),
+  części w `components/reports/commissioning/`. „Oznacz ukończony” w Uruchomieniu
+  nie obiecuje już blokady edycji (tam jej nie ma).
+- **v1.25** — pdf.js 3.x z `isEvalSupported: false` (obejście CVE, D14).
 - **v1.24** — **usunięte moduły: testy prototypu, ticket z montażu, reklamacja**
   (człowiek 2026-12-16: „to decyzja ostateczna”). Zostały trzy typy dla klienta
   (serwis, SAT/FAT, uruchomienie); znikają strefa „Wewnętrzne”, segment stref na

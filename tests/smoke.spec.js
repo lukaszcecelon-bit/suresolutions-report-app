@@ -1885,3 +1885,49 @@ test('§5: pełna pamięć (QuotaExceededError) — baner „Pamięć urządzeni
   await expect(banner.getByRole('button', { name: /Zrób backup/ })).toBeVisible()
   expect((await readReport(page, 'r_quota')).header.projectNumber).toBe('99-100')
 })
+
+// 5d (v1.26): listy SAT/FAT idą przez wspólne useListField — dodanie z domyślnymi
+// polami, usunięcie tylko po potwierdzeniu, uczestnicy po ścieżce bez ruszania
+// drugiej strony.
+test('5d: SAT/FAT — dodaj i usuń test oraz uczestnika przez wspólne listy', async ({ page }) => {
+  await seedReports(page, [{
+    id: 'r_sf', type: 'satfat', status: 'draft', schemaVersion: 4,
+    createdAt: '2026-12-16T08:00:00.000Z', updatedAt: '2026-12-16T08:00:00.000Z',
+    header: { reportNumber: 'FAT-r_sf', projectNumber: '99-200', projectName: 'Projekt SF', machineName: 'Prasa', date: '2026-12-16', author: 'Jan', client: 'Klient', location: 'Hala' },
+    testType: 'fat', info: { referenceDoc: '', startTime: '', endTime: '' },
+    participants: { client: [{ id: 'pc1', name: 'Anna', role: 'Kierownik' }], vendor: [{ id: 'pv1', name: 'Jan', role: 'Technik' }] },
+    tests: [
+      { id: 't1', description: 'Pierwszy', criterion: '', status: 'fail', notes: '', media: [] },
+      { id: 't2', description: 'Drugi', criterion: '', status: 'pass', notes: '', media: [] },
+    ],
+    punchlist: [], finalStatus: 'accepted', conclusions: [],
+    signatures: { clientName: '', clientDate: '', vendorName: '', vendorDate: '' }, media: [],
+  }])
+  await page.goto('/#/satfat/r_sf')
+
+  await page.getByRole('button', { name: '+ Dodaj test' }).click()
+  await expect.poll(async () => (await readReport(page, 'r_sf')).tests.length).toBe(3)
+  const added = (await readReport(page, 'r_sf')).tests[2]
+  expect(added).toMatchObject({ description: '', criterion: '', status: 'pass', notes: '', media: [] })
+  expect(added.id).toBeTruthy()
+
+  // „Anuluj" w pytaniu — test zostaje.
+  await page.getByRole('button', { name: 'Usuń test' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Usunąć ten test?')
+  await dialog.getByRole('button', { name: 'Anuluj' }).click()
+  await expect(page.getByRole('button', { name: 'Usuń test' })).toHaveCount(3)
+
+  await page.getByRole('button', { name: 'Usuń test' }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click()
+  await expect.poll(async () => (await readReport(page, 'r_sf')).tests.map((t) => t.id)).toEqual(['t2', added.id])
+
+  // Uczestnicy: dodanie po stronie klienta nie rusza strony wykonawcy.
+  await page.getByRole('button', { name: '+ Dodaj osobę' }).first().click()
+  await expect.poll(async () => (await readReport(page, 'r_sf')).participants.client.length).toBe(2)
+  await page.getByRole('button', { name: 'Usuń osobę' }).first().click()
+  await expect(page.getByRole('dialog')).toContainText('Usunąć tę osobę z listy?')
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click()
+  await expect.poll(async () => (await readReport(page, 'r_sf')).participants.client.map((p) => p.name)).toEqual([''])
+  expect((await readReport(page, 'r_sf')).participants.vendor).toEqual([{ id: 'pv1', name: 'Jan', role: 'Technik' }])
+})

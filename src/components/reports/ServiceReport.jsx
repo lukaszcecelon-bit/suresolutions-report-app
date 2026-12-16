@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Header from '../common/Header.jsx'
 import MediaUploader from '../common/MediaUploader.jsx'
 import ToggleGroup from '../common/ToggleGroup.jsx'
@@ -8,18 +8,19 @@ import ReportTopBar from '../common/ReportTopBar.jsx'
 import SortableList from '../common/SortableList.jsx'
 import ReportActionBar, { LockBanner } from '../common/ReportActionBar.jsx'
 import NotesList from '../common/NotesList.jsx'
+import SectionCard from '../common/SectionCard.jsx'
+import { ListItemCard, AddButton } from '../common/ListItemCard.jsx'
+import ClientLocationFields from '../common/ClientLocationFields.jsx'
 import { MicTextarea, MicInput } from '../common/VoiceMic.jsx'
 import SuggestInput from '../common/SuggestInput.jsx'
-import {
-  suggestClients, suggestLocations, suggestTravelKm,
-  suggestPartNames, suggestPartCatalogNos,
-} from '../../utils/suggestions.js'
-import { getById, newId } from '../../utils/storage.js'
+import { suggestTravelKm, suggestPartNames, suggestPartCatalogNos } from '../../utils/suggestions.js'
+import { newId } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
 import { nowHHMM, durationBetweenLabel, todayLocal, minutesBetween, VISIT_SANITY_MINUTES } from '../../utils/time.js'
 import { travelKmLabel, travelKmInvalid } from '../../utils/reportFields.js'
 import { getDefaultAuthor, getDefaultRole, ROLE_OPTIONS } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
+import { useReportState, useListField } from '../../utils/useReportForm.js'
 import { buildServicePackage, buildServicePdf } from '../../utils/pdfGenerator.js'
 
 const PRIORITY_ITEMS = [
@@ -45,23 +46,20 @@ const SECTIONS = [
   { id: 'sec-f',       label: 'F. Status' },
 ]
 
-const todayISO = todayLocal
-const nowISO = () => new Date().toISOString()
-
-
 function defaultReport() {
+  const now = new Date().toISOString()
   return {
     id: newId(),
     type: 'service',
     status: 'draft',
-    createdAt: nowISO(),
-    updatedAt: nowISO(),
+    createdAt: now,
+    updatedAt: now,
     header: {
       projectNumber: '',   // numer projektu (wpisywany)
       reportNumber: '',    // auto: RPT-{projectNumber}-{date}
       projectName: '',
       machineName: '',
-      date: todayISO(),
+      date: todayLocal(),
       author: getDefaultAuthor(),   // domyślny autor z Ustawień (per urządzenie)
       client: '',                   // od v0.52 klient/lokalizacja w header
       location: '',                 // (edytowane w sekcji A — patrz reportFields.js)
@@ -81,13 +79,7 @@ export default function ServiceReport({ navigate, reportId }) {
   // Migracja string→lista dla observations/recommendations jest centralna
   // (storage.migrateReport, SCHEMA_VERSION 2) — getById zwraca już zmigrowany
   // rekord, więc lokalna kopia była martwa (i mutowała referencję z cache).
-  const [report, setReport] = useState(() => {
-    if (reportId) {
-      const existing = getById(reportId)
-      if (existing) return existing
-    }
-    return defaultReport()
-  })
+  const [report, setReport] = useReportState(reportId, defaultReport)
 
   // Wspólny szkielet strony raportu: auto-save, paczki, lock ukończonych.
   const page = useReportPage({ report, setReport, buildPackage: buildServicePackage, buildPdf: buildServicePdf })
@@ -95,8 +87,6 @@ export default function ServiceReport({ navigate, reportId }) {
 
   // Źródła autouzupełniania — memoizowane, żeby nie przeliczać całego localStorage
   // przy każdym renderze (a part-suggestions były liczone PER część PER render).
-  const clientSug = useMemo(() => suggestClients(), [])
-  const locationSug = useMemo(() => suggestLocations(report.header.client), [report.header.client])
   const kmSug = useMemo(() => suggestTravelKm(report.header.client), [report.header.client])
   const partNameSug = useMemo(() => suggestPartNames(), [])
   const partCatalogSug = useMemo(() => suggestPartCatalogNos(), [])
@@ -113,35 +103,14 @@ export default function ServiceReport({ navigate, reportId }) {
   // updateHeader, żeby numer raportu przeliczył się tak samo jak przy resztach.
   const updateHeaderField = (k, v) => updateHeader({ ...report.header, [k]: v })
 
-  // ---- Czynności ----
-  const addAction = () => {
-    setReport((r) => ({
-      ...r,
-      actions: [...r.actions, { id: newId(), description: '', media: [] }],
-    }))
-  }
-  const updateAction = (id, patch) => {
-    setReport((r) => ({ ...r, actions: r.actions.map((a) => (a.id === id ? { ...a, ...patch } : a)) }))
-  }
-  const removeAction = async (id) => {
-    if (!(await confirm('Usunąć tę czynność?', { variant: 'danger', confirmLabel: 'Usuń' }))) return
-    setReport((r) => ({ ...r, actions: r.actions.filter((a) => a.id !== id) }))
-  }
-
-  // ---- Elementy do wymiany ----
-  const addPart = () => {
-    setReport((r) => ({
-      ...r,
-      parts: [...r.parts, { id: newId(), name: '', catalogNo: '', qty: '', priority: 'planned', comment: '', media: [] }],
-    }))
-  }
-  const updatePart = (id, patch) => {
-    setReport((r) => ({ ...r, parts: r.parts.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
-  }
-  const removePart = async (id) => {
-    if (!(await confirm('Usunąć ten element?', { variant: 'danger', confirmLabel: 'Usuń' }))) return
-    setReport((r) => ({ ...r, parts: r.parts.filter((p) => p.id !== id) }))
-  }
+  // ---- Czynności i elementy do wymiany ----
+  const actions = useListField(setReport, 'actions', {
+    confirm, removeMessage: 'Usunąć tę czynność?', make: () => ({ description: '', media: [] }),
+  })
+  const parts = useListField(setReport, 'parts', {
+    confirm, removeMessage: 'Usunąć ten element?',
+    make: () => ({ name: '', catalogNo: '', qty: '', priority: 'planned', comment: '', media: [] }),
+  })
 
   const totalTime = durationBetweenLabel(report.visit.arrival, report.visit.departure)
   // L3 (v1.12): odjazd przed przyjazdem liczy się jako wizyta przez północ —
@@ -168,20 +137,8 @@ export default function ServiceReport({ navigate, reportId }) {
       <div id="sec-a" className="card">
         <h3 className="section-title">A. Dane wizyty</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="min-w-0">
-            <label className="field-label">Nazwa klienta</label>
-            <SuggestInput type="text" className="field-input"
-              suggestions={clientSug}
-              value={report.header.client || ''}
-              onChange={(e) => updateHeaderField('client', e.target.value)} />
-          </div>
-          <div className="min-w-0">
-            <label className="field-label">Lokalizacja / adres obiektu</label>
-            <SuggestInput type="text" className="field-input"
-              suggestions={locationSug}
-              value={report.header.location || ''}
-              onChange={(e) => updateHeaderField('location', e.target.value)} />
-          </div>
+          <ClientLocationFields header={report.header} onChange={updateHeaderField}
+            clientLabel="Nazwa klienta" locationLabel="Lokalizacja / adres obiektu" />
           <div className="min-w-0">
             <label className="field-label">Rola</label>
             <select
@@ -262,11 +219,7 @@ export default function ServiceReport({ navigate, reportId }) {
         )}
       </div>
 
-      <div id="sec-b" className="card">
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">B. Wykonane czynności</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{report.actions.length}</span>
-        </div>
+      <SectionCard id="sec-b" title="B. Wykonane czynności" count={report.actions.length}>
         <div className="space-y-3">
           {report.actions.length === 0 ? (
             <EmptyState
@@ -275,53 +228,33 @@ export default function ServiceReport({ navigate, reportId }) {
               hint={'Kliknij „+ Dodaj czynność" poniżej aby dodać pierwszą. Po dodaniu możesz przeciągać ≡ aby zmieniać kolejność.'}
             />
           ) : (
-          <SortableList
-            items={report.actions}
-            onReorder={(newList) => setReport((r) => ({ ...r, actions: newList }))}
-            getId={(a) => a.id}
-          >
+          <SortableList items={report.actions} onReorder={actions.reorder} getId={(a) => a.id}>
             {(a, dragHandle, i) => (
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3 bg-gray-50 dark:bg-gray-700/40">
-              <div className="flex items-center gap-2">
-                {dragHandle}
-                <span className="index-badge">{i + 1}</span>
-                <span className="text-xs text-gray-500 dark:text-gray-400 flex-1 truncate">
-                  {a.description ? a.description.slice(0, 60) : 'Nowa czynność'}
-                </span>
-                <button
-                  onClick={() => removeAction(a.id)}
-                  className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40"
-                  aria-label="Usuń czynność"
-                >✕</button>
-              </div>
+            <ListItemCard index={i} dragHandle={dragHandle}
+              summary={a.description} fallback="Nowa czynność"
+              onRemove={() => actions.remove(a.id)} removeLabel="Usuń czynność">
               <MicTextarea
                 placeholder="Opis czynności…"
                 value={a.description}
-                onChange={(e) => updateAction(a.id, { description: e.target.value })}
+                onChange={(e) => actions.update(a.id, { description: e.target.value })}
               />
               <div>
                 <label className="field-label">Zdjęcia (opcjonalne)</label>
                 <MediaUploader
                   photoOnly
                   media={a.media || []}
-                  onChange={(m) => updateAction(a.id, { media: m })}
+                  onChange={(m) => actions.update(a.id, { media: m })}
                 />
               </div>
-            </div>
+            </ListItemCard>
             )}
           </SortableList>
           )}
         </div>
-        <button onClick={addAction} className="mt-3 btn-sm bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600 w-full">
-          + Dodaj czynność
-        </button>
-      </div>
+        <AddButton onClick={actions.add}>+ Dodaj czynność</AddButton>
+      </SectionCard>
 
-      <div id="sec-c" className="card">
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">C. Elementy do wymiany / uwagi</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{report.parts.length}</span>
-        </div>
+      <SectionCard id="sec-c" title="C. Elementy do wymiany / uwagi" count={report.parts.length}>
         <div className="space-y-3">
           {report.parts.length === 0 ? (
             <EmptyState
@@ -330,27 +263,15 @@ export default function ServiceReport({ navigate, reportId }) {
               hint="Dodaj części wymagające wymiany lub punkty wymagające obserwacji. ≡ pozwala zmieniać kolejność."
             />
           ) : (
-          <SortableList
-            items={report.parts}
-            onReorder={(newList) => setReport((r) => ({ ...r, parts: newList }))}
-            getId={(p) => p.id}
-          >
+          <SortableList items={report.parts} onReorder={parts.reorder} getId={(p) => p.id}>
             {(p, dragHandle, i) => (
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3 bg-gray-50 dark:bg-gray-700/40">
-              <div className="flex items-center gap-2">
-                {dragHandle}
-                <span className="index-badge">{i + 1}</span>
-                <SuggestInput type="text" className="field-input flex-1 min-w-0"
+            <ListItemCard index={i} dragHandle={dragHandle}
+              onRemove={() => parts.remove(p.id)} removeLabel="Usuń element"
+              head={<SuggestInput type="text" className="field-input flex-1 min-w-0"
                   placeholder="Nazwa elementu"
                   suggestions={partNameSug}
                   value={p.name}
-                  onChange={(e) => updatePart(p.id, { name: e.target.value })} />
-                <button
-                  onClick={() => removePart(p.id)}
-                  className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40"
-                  aria-label="Usuń element"
-                >✕</button>
-              </div>
+                  onChange={(e) => parts.update(p.id, { name: e.target.value })} />}>
               {/* Ilość obok numeru katalogowego — bez niej Pareto zużycia części
                   liczyło tylko wystąpienia, nie sztuki (v0.52). */}
               <div className="flex gap-2">
@@ -358,48 +279,42 @@ export default function ServiceReport({ navigate, reportId }) {
                   placeholder="Numer katalogowy (opcjonalny)"
                   suggestions={partCatalogSug}
                   value={p.catalogNo}
-                  onChange={(e) => updatePart(p.id, { catalogNo: e.target.value })} />
+                  onChange={(e) => parts.update(p.id, { catalogNo: e.target.value })} />
                 <input type="number" inputMode="numeric" min="0" step="1"
                   className="field-input w-20 shrink-0"
                   placeholder="Szt."
                   title="Ilość (sztuki)"
                   aria-label="Ilość sztuk"
                   value={p.qty ?? ''}
-                  onChange={(e) => updatePart(p.id, { qty: e.target.value })} />
+                  onChange={(e) => parts.update(p.id, { qty: e.target.value })} />
               </div>
               <ToggleGroup
                 size="sm"
                 items={PRIORITY_ITEMS}
                 value={p.priority}
-                onChange={(k) => updatePart(p.id, { priority: k })}
+                onChange={(k) => parts.update(p.id, { priority: k })}
               />
               <MicInput type="text" className="field-input"
                 placeholder="Komentarz (opcjonalny)"
                 value={p.comment}
-                onChange={(e) => updatePart(p.id, { comment: e.target.value })} />
+                onChange={(e) => parts.update(p.id, { comment: e.target.value })} />
               <div>
                 <label className="field-label">Zdjęcia (opcjonalne)</label>
                 <MediaUploader
                   photoOnly
                   media={p.media || []}
-                  onChange={(m) => updatePart(p.id, { media: m })}
+                  onChange={(m) => parts.update(p.id, { media: m })}
                 />
               </div>
-            </div>
+            </ListItemCard>
             )}
           </SortableList>
           )}
         </div>
-        <button onClick={addPart} className="mt-3 btn-sm bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600 w-full">
-          + Dodaj element
-        </button>
-      </div>
+        <AddButton onClick={parts.add}>+ Dodaj element</AddButton>
+      </SectionCard>
 
-      <div id="sec-d" className="card">
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">D. Obserwacje własne</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{report.observations.length}</span>
-        </div>
+      <SectionCard id="sec-d" title="D. Obserwacje własne" count={report.observations.length}>
         <NotesList
           items={report.observations}
           onChange={(v) => setReport((r) => ({ ...r, observations: v }))}
@@ -412,13 +327,9 @@ export default function ServiceReport({ navigate, reportId }) {
           removeConfirm="Usunąć tę obserwację?"
           newItemLabel="Nowa obserwacja"
         />
-      </div>
+      </SectionCard>
 
-      <div id="sec-e" className="card">
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">E. Rekomendacje</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{report.recommendations.length}</span>
-        </div>
+      <SectionCard id="sec-e" title="E. Rekomendacje" count={report.recommendations.length}>
         <NotesList
           items={report.recommendations}
           onChange={(v) => setReport((r) => ({ ...r, recommendations: v }))}
@@ -431,7 +342,7 @@ export default function ServiceReport({ navigate, reportId }) {
           removeConfirm="Usunąć tę rekomendację?"
           newItemLabel="Nowa rekomendacja"
         />
-      </div>
+      </SectionCard>
 
       <div id="sec-f" className="card">
         <h3 className="section-title">F. Status wizyty</h3>

@@ -20,7 +20,9 @@ import { exportReportPackage, shareOrDownload, shareOrDownloadOutcome, shareFile
 // i uchwyty drag, bo wszystkie są <button>/<input>). „Odblokuj edycję"
 // zdejmuje blokadę na czas tej wizyty na stronie (status zostaje completed).
 // Pobieranie/wysyłka działają mimo blokady — pasek akcji jest poza fieldsetem.
-export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
+// `lockOnFinish: false` — strona bez blokady (Uruchomienie): „Oznacz ukończony”
+// nie obiecuje wtedy blokady edycji, której nie będzie.
+export function useReportPage({ report, setReport, buildPackage, buildPdf, lockOnFinish = true }) {
   const toast = useToast()
   const confirm = useConfirm()
   const [downloading, setDownloading] = useState(false)
@@ -36,7 +38,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     if (reloadedAt) toast.info('Wczytano zmiany zapisane w innej karcie lub oknie')
   }, [reloadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const locked = report.status === 'completed' && !unlocked
+  const locked = lockOnFinish && report.status === 'completed' && !unlocked
 
   // Szkic bez treści — jeszcze NIE ma go w bazie (patrz useAutoSave). Strona
   // pokazuje to zamiast mylącego „Zapisano".
@@ -64,11 +66,12 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     if (!(await ensureValidOrConfirm(report, confirm, {
       action: 'oznaczyć raport jako ukończony', proceedLabel: 'Oznacz mimo to', blockedTitle: 'Nie można ukończyć raportu',
     }))) return
-    if (!(await confirm('Oznaczyć raport jako ukończony? Zostanie zablokowany do edycji (możesz odblokować), a pobieranie paczki będzie nadal możliwe.', {
-      confirmLabel: 'Oznacz', title: 'Zakończenie raportu',
-    }))) return
+    const question = lockOnFinish
+      ? 'Oznaczyć raport jako ukończony? Zostanie zablokowany do edycji (możesz odblokować), a pobieranie paczki będzie nadal możliwe.'
+      : 'Oznaczyć raport jako ukończony? Pola zostaną edytowalne, a pobieranie paczki będzie nadal możliwe.'
+    if (!(await confirm(question, { confirmLabel: 'Oznacz', title: 'Zakończenie raportu' }))) return
     setReport((r) => ({ ...r, status: 'completed' }))
-    toast.success('Raport ukończony i zablokowany do edycji')
+    toast.success(lockOnFinish ? 'Raport ukończony i zablokowany do edycji' : 'Raport ukończony')
   }
 
   // Przeniesienie na inne urządzenie — od v1.4 zwykły PDF raportu z ZASZYTĄ

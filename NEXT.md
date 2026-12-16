@@ -1,13 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: sekcja 5d — wdrożenie szkieletu wg `szkielet_plan.md` (kroki 1–7, v1.26) | model: Opus high
-Postęp: przegląd 2026-11-30 sekcja 5: 3/4
+Następna partia: wdrożenie v1.26 na produkcję (merge `fix/partia-2-pdf-data` → `main`, push, deploy Pages) — po zgodzie człowieka | model: Sonnet medium
+Postęp: przegląd 2026-11-30 sekcja 5: 4/4
 
-## Stan (2026-12-16, partia 5d-0: plan szkieletu)
-- Produkcja = `main` = v1.25 (`3364704`), deploy Pages OK. Kod aplikacji bez zmian od v1.25.
-- 5d-0: plan w `szkielet_plan.md` (pomiar duplikacji, 7 kroków, ok. 150 linii zysku). L1 już naprawione centralnie, formularzy 3, więc zysk umiarkowany.
-- Odpowiedzi (`szkielet_plan.md`, „Pytania”): 1) zakres — człowiek 2026-12-16: „Pełne 1–7”; 2) blokada Uruchomienia — bez odpowiedzi, wdrożenie stosuje domyślne (poprawić tekst „Oznacz ukończony” dla Uruchomienia, blokady nie dodawać).
-- `fix/partia-2-pdf-data` wyprzedza `main` o commity dokumentacji i testów, bez wdrożenia (push `main` zrobi zbędny deploy tej samej v1.25).
-- Otwarte drobne: `APLIKACJA.md` §11–12 nieaktualne („12 testów”, „Aktualna wersja: v1.24”) — poprawić przy najbliższej zmianie kodu.
+## Stan (2026-12-16, partia 5d: szkielet formularzy)
+- Produkcja = `main` = v1.25. Gałąź `fix/partia-2-pdf-data` = v1.26 (szkielet), niewdrożona.
+- 5d: kroki 1–7 z `szkielet_plan.md` zrobione — `useReportForm.js`, `SectionCard`, `ListItemCard`/`AddButton`, `ClientLocationFields`, Uruchomienie 991 → 679 linii (`commissioningTime.js`, `reports/commissioning/`).
+- Bramki: build OK, E2E 59/59 (nowy test „5d: SAT/FAT — dodaj i usuń…”; po kroku 6 było 58/58).
+- `nowISO` w Uruchomieniu zostało (7 użyć, nie alias); `package-lock.json` od dawna na 0.44 — bez zmian.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
 
 ## Obowiązujące decyzje
@@ -21,6 +20,7 @@ Postęp: przegląd 2026-11-30 sekcja 5: 3/4
 | D8 | P7 (pamięć podglądu PDF) i P9 (duże wideo w ZIP/backupie) — nie robimy | człowiek 2026-12-02: „pozostałe dwa w ogóle nie robimy” |
 | D9 | Pliki mediów kasuje tylko `saveReport` po udanym zapisie (kolejka `queueMediaDelete`), nigdy komponent od razu | v1.20: nieudany zapis zostawiał raport bez zdjęć |
 | D14 | pdf.js zostaje na 3.x z `isEvalSupported: false`; podniesienie do 4.x/5.x tylko jako osobna partia | 4.x/5.x zmienia plik workera (`.mjs`) i wymagania przeglądarki telefonów; obejście zamyka CVE |
+| D15 | Uruchomienie nie blokuje ukończonego raportu; „Oznacz ukończony” mówi to wprost (`useReportPage({ lockOnFinish: false })`) | 5d, pytanie 2 bez odpowiedzi → domyślne: edycja obserwacji i zatrzymań po sesji jest celowa |
 | D13 | Moduły testów prototypu, ticketu z montażu i reklamacji usunięte na stałe — nie przywracać. Stare raporty tych typów nie są kasowane (ukryte, w backupie); import je pomija | człowiek 2026-12-16: „to decyzja ostateczna, wykonaj”; nieskasowanie danych — domyślne zabezpieczenie wykonawcy |
 
 ## Cel i środowisko

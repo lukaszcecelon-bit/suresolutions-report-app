@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Header from '../common/Header.jsx'
 import MediaUploader from '../common/MediaUploader.jsx'
 import ToggleGroup from '../common/ToggleGroup.jsx'
@@ -9,13 +9,15 @@ import SortableList from '../common/SortableList.jsx'
 import ReportActionBar, { LockBanner } from '../common/ReportActionBar.jsx'
 import { MicTextarea, MicInput } from '../common/VoiceMic.jsx'
 import NotesList from '../common/NotesList.jsx'
-import SuggestInput from '../common/SuggestInput.jsx'
-import { suggestClients, suggestLocations } from '../../utils/suggestions.js'
-import { getById, newId } from '../../utils/storage.js'
+import SectionCard from '../common/SectionCard.jsx'
+import { ListItemCard, AddButton } from '../common/ListItemCard.jsx'
+import ClientLocationFields from '../common/ClientLocationFields.jsx'
+import { newId } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
 import { nowHHMM, durationBetweenLabel, todayLocal } from '../../utils/time.js'
 import { getDefaultAuthor } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
+import { useReportState, useListField } from '../../utils/useReportForm.js'
 import { buildSatFatPackage, buildSatFatPdf } from '../../utils/pdfGenerator.js'
 
 // FAT (Factory Acceptance Test) vs SAT (Site Acceptance Test): identyczna
@@ -59,25 +61,23 @@ const SECTIONS = [
   { id: 'sec-h',      label: 'H. Foto' },
 ]
 
-const todayISO = todayLocal
-const nowISO = () => new Date().toISOString()
-
 // Prefiks numeru zależny od typu odbioru: FAT-… lub SAT-…
 const satfatPrefix = (testType) => (testType || 'fat').toUpperCase()
 
 function defaultReport() {
+  const now = new Date().toISOString()
   return {
     id: newId(),
     type: 'satfat',
     status: 'draft',
-    createdAt: nowISO(),
-    updatedAt: nowISO(),
+    createdAt: now,
+    updatedAt: now,
     header: {
       projectNumber: '',
       reportNumber: '',
       projectName: '',
       machineName: '',
-      date: todayISO(),
+      date: todayLocal(),
       author: getDefaultAuthor(),
       client: '',                  // od v0.52 w header (wspólne dla typów)
       location: '',
@@ -107,21 +107,11 @@ function defaultReport() {
 }
 
 export default function SatFatReport({ navigate, reportId }) {
-  const [report, setReport] = useState(() => {
-    if (reportId) {
-      const existing = getById(reportId)
-      if (existing) return existing
-    }
-    return defaultReport()
-  })
+  const [report, setReport] = useReportState(reportId, defaultReport)
 
   // Wspólny szkielet strony raportu: auto-save, paczki, lock ukończonych.
   const page = useReportPage({ report, setReport, buildPackage: buildSatFatPackage, buildPdf: buildSatFatPdf })
   const { confirm, locked } = page
-
-  // Memoizowane źródła autouzupełniania (zamiast pełnego parse localStorage co render).
-  const clientSug = useMemo(() => suggestClients(), [])
-  const locationSug = useMemo(() => suggestLocations(report.header.client), [report.header.client])
 
   // Numer raportu auto z numeru projektu + daty; prefiks zależny od FAT/SAT.
   // Pusty numer projektu → zachowaj ręczny numer starszych raportów.
@@ -135,78 +125,19 @@ export default function SatFatReport({ navigate, reportId }) {
   const updateHeaderField = (k, v) => updateHeader({ ...report.header, [k]: v })
   const updateSignature = (k, v) => setReport((r) => ({ ...r, signatures: { ...r.signatures, [k]: v } }))
 
-  // ---------- Participants (Klient / Wykonawca) ----------
-  const addParticipant = (side) => {
-    setReport((r) => ({
-      ...r,
-      participants: {
-        ...r.participants,
-        [side]: [...(r.participants[side] || []), { id: newId(), name: '', role: '' }],
-      },
-    }))
-  }
-  const updateParticipant = (side, id, patch) => {
-    setReport((r) => ({
-      ...r,
-      participants: {
-        ...r.participants,
-        [side]: (r.participants?.[side] || []).map((p) => (p.id === id ? { ...p, ...patch } : p)),
-      },
-    }))
-  }
-  const removeParticipant = async (side, id) => {
-    if (!(await confirm('Usunąć tę osobę z listy?', { variant: 'danger', confirmLabel: 'Usuń' }))) return
-    setReport((r) => ({
-      ...r,
-      participants: {
-        ...r.participants,
-        [side]: (r.participants?.[side] || []).filter((p) => p.id !== id),
-      },
-    }))
-  }
-
-  // ---------- Testy (główna sekcja) ----------
-  const addTest = () => {
-    setReport((r) => ({
-      ...r,
-      tests: [...r.tests, {
-        id: newId(),
-        description: '',
-        criterion: '',
-        status: 'pass',  // domyślnie pass — większość testów się udaje, mniej kliknięć
-        notes: '',
-        media: [],
-      }],
-    }))
-  }
-  const updateTest = (id, patch) => {
-    setReport((r) => ({ ...r, tests: r.tests.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))
-  }
-  const removeTest = async (id) => {
-    if (!(await confirm('Usunąć ten test?', { variant: 'danger', confirmLabel: 'Usuń' }))) return
-    setReport((r) => ({ ...r, tests: r.tests.filter((t) => t.id !== id) }))
-  }
-
-  // ---------- Punchlist (usterki) ----------
-  const addPunchItem = () => {
-    setReport((r) => ({
-      ...r,
-      punchlist: [...r.punchlist, {
-        id: newId(),
-        description: '',
-        priority: 'major',
-        notes: '',
-        media: [],
-      }],
-    }))
-  }
-  const updatePunchItem = (id, patch) => {
-    setReport((r) => ({ ...r, punchlist: r.punchlist.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
-  }
-  const removePunchItem = async (id) => {
-    if (!(await confirm('Usunąć tę usterkę?', { variant: 'danger', confirmLabel: 'Usuń' }))) return
-    setReport((r) => ({ ...r, punchlist: r.punchlist.filter((p) => p.id !== id) }))
-  }
+  // ---------- Listy: uczestnicy (klient / wykonawca), testy, usterki ----------
+  const participantOps = (side) => useListField(setReport, ['participants', side], {
+    confirm, removeMessage: 'Usunąć tę osobę z listy?', make: () => ({ name: '', role: '' }),
+  })
+  // Test domyślnie „pass" — większość testów się udaje, mniej kliknięć.
+  const tests = useListField(setReport, 'tests', {
+    confirm, removeMessage: 'Usunąć ten test?',
+    make: () => ({ description: '', criterion: '', status: 'pass', notes: '', media: [] }),
+  })
+  const punch = useListField(setReport, 'punchlist', {
+    confirm, removeMessage: 'Usunąć tę usterkę?',
+    make: () => ({ description: '', priority: 'major', notes: '', media: [] }),
+  })
 
   // Quick stats for the C section header (memo — nie licz przy każdym klawiszu)
   const { passCount, failCount, condCount } = useMemo(() => ({
@@ -249,28 +180,9 @@ export default function SatFatReport({ navigate, reportId }) {
           }))}
         />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-          <div className="min-w-0">
-            <label className="field-label">Klient / Zamawiający</label>
-            <SuggestInput
-              type="text"
-              className="field-input"
-              suggestions={clientSug}
-              value={report.header.client || ''}
-              onChange={(e) => updateHeaderField('client', e.target.value)}
-            />
-          </div>
-          <div className="min-w-0">
-            <label className="field-label">
-              {report.testType === 'fat' ? 'Lokalizacja (fabryka)' : 'Lokalizacja (obiekt)'}
-            </label>
-            <SuggestInput
-              type="text"
-              className="field-input"
-              suggestions={locationSug}
-              value={report.header.location || ''}
-              onChange={(e) => updateHeaderField('location', e.target.value)}
-            />
-          </div>
+          <ClientLocationFields header={report.header} onChange={updateHeaderField}
+            clientLabel="Klient / Zamawiający"
+            locationLabel={report.testType === 'fat' ? 'Lokalizacja (fabryka)' : 'Lokalizacja (obiekt)'} />
         </div>
         <div className="mt-3 min-w-0">
           <label className="field-label">Dokument referencyjny / procedura testowa</label>
@@ -322,9 +234,7 @@ export default function SatFatReport({ navigate, reportId }) {
           title="Strona klienta"
           icon="👥"
           items={report.participants.client}
-          onAdd={() => addParticipant('client')}
-          onUpdate={(id, patch) => updateParticipant('client', id, patch)}
-          onRemove={(id) => removeParticipant('client', id)}
+          ops={participantOps('client')}
         />
 
         <div className="mt-4">
@@ -332,28 +242,24 @@ export default function SatFatReport({ navigate, reportId }) {
             title="Strona wykonawcy (SureSolutions)"
             icon="🔧"
             items={report.participants.vendor}
-            onAdd={() => addParticipant('vendor')}
-            onUpdate={(id, patch) => updateParticipant('vendor', id, patch)}
-            onRemove={(id) => removeParticipant('vendor', id)}
+            ops={participantOps('vendor')}
           />
         </div>
       </div>
 
-      <div id="sec-c" className="card">
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">C. Testy odbiorowe</h3>
-          <div className="flex items-center gap-2 text-xs">
-            {report.tests.length > 0 ? (
-              <>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200 tabular-nums">{passCount} ✓</span>
-                {condCount > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 tabular-nums">{condCount} ~</span>}
-                {failCount > 0 && <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200 tabular-nums">{failCount} ✗</span>}
-              </>
-            ) : (
-              <span className="text-gray-500 dark:text-gray-400">{report.tests.length}</span>
-            )}
-          </div>
+      <SectionCard id="sec-c" title="C. Testy odbiorowe" aside={
+        <div className="flex items-center gap-2 text-xs">
+          {report.tests.length > 0 ? (
+            <>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200 tabular-nums">{passCount} ✓</span>
+              {condCount > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 tabular-nums">{condCount} ~</span>}
+              {failCount > 0 && <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200 tabular-nums">{failCount} ✗</span>}
+            </>
+          ) : (
+            <span className="text-gray-500 dark:text-gray-400">{report.tests.length}</span>
+          )}
         </div>
+      }>
         <div className="space-y-3">
           {report.tests.length === 0 ? (
             <EmptyState
@@ -362,31 +268,17 @@ export default function SatFatReport({ navigate, reportId }) {
               hint={'Kliknij „+ Dodaj test" poniżej. Listę budujesz na bieżąco — opis + kryterium + wynik. Po dodaniu możesz przeciągać ≡ aby zmieniać kolejność.'}
             />
           ) : (
-          <SortableList
-            items={report.tests}
-            onReorder={(newList) => setReport((r) => ({ ...r, tests: newList }))}
-            getId={(t) => t.id}
-          >
+          <SortableList items={report.tests} onReorder={tests.reorder} getId={(t) => t.id}>
             {(t, dragHandle, i) => (
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3 bg-gray-50 dark:bg-gray-700/40">
-              <div className="flex items-center gap-2">
-                {dragHandle}
-                <span className="index-badge">{i + 1}</span>
-                <span className="text-xs text-gray-500 dark:text-gray-400 flex-1 truncate">
-                  {t.description ? t.description.slice(0, 60) : 'Nowy test'}
-                </span>
-                <button
-                  onClick={() => removeTest(t.id)}
-                  className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40"
-                  aria-label="Usuń test"
-                >✕</button>
-              </div>
+            <ListItemCard index={i} dragHandle={dragHandle}
+              summary={t.description} fallback="Nowy test"
+              onRemove={() => tests.remove(t.id)} removeLabel="Usuń test">
               <div>
                 <label className="field-label">Opis testu / co testowane</label>
                 <MicTextarea
                   placeholder="Co testujemy w tym kroku…"
                   value={t.description}
-                  onChange={(e) => updateTest(t.id, { description: e.target.value })}
+                  onChange={(e) => tests.update(t.id, { description: e.target.value })}
                 />
               </div>
               <div>
@@ -396,7 +288,7 @@ export default function SatFatReport({ navigate, reportId }) {
                   className="field-input"
                   placeholder="np. Czujnik zwraca 4-20mA przy 0-100% wypełnienia"
                   value={t.criterion}
-                  onChange={(e) => updateTest(t.id, { criterion: e.target.value })}
+                  onChange={(e) => tests.update(t.id, { criterion: e.target.value })}
                 />
               </div>
               <div>
@@ -405,7 +297,7 @@ export default function SatFatReport({ navigate, reportId }) {
                   size="sm"
                   items={TEST_STATUS_ITEMS}
                   value={t.status}
-                  onChange={(k) => updateTest(t.id, { status: k })}
+                  onChange={(k) => tests.update(t.id, { status: k })}
                 />
               </div>
               <div>
@@ -413,31 +305,25 @@ export default function SatFatReport({ navigate, reportId }) {
                 <MicTextarea
                   placeholder="Co warto odnotować — pomiary, kontekst, dlaczego warunkowo…"
                   value={t.notes}
-                  onChange={(e) => updateTest(t.id, { notes: e.target.value })}
+                  onChange={(e) => tests.update(t.id, { notes: e.target.value })}
                 />
               </div>
               <div>
                 <label className="field-label">Media (zdjęcie HMI, pomiar, wideo)</label>
                 <MediaUploader
                   media={t.media || []}
-                  onChange={(m) => updateTest(t.id, { media: m })}
+                  onChange={(m) => tests.update(t.id, { media: m })}
                 />
               </div>
-            </div>
+            </ListItemCard>
             )}
           </SortableList>
           )}
         </div>
-        <button onClick={addTest} className="mt-3 btn-sm bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600 w-full">
-          + Dodaj test
-        </button>
-      </div>
+        <AddButton onClick={tests.add}>+ Dodaj test</AddButton>
+      </SectionCard>
 
-      <div id="sec-d" className="card">
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">D. Lista usterek (punchlist)</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{report.punchlist.length}</span>
-        </div>
+      <SectionCard id="sec-d" title="D. Lista usterek (punchlist)" count={report.punchlist.length}>
         <div className="space-y-3">
           {report.punchlist.length === 0 ? (
             <EmptyState
@@ -448,56 +334,46 @@ export default function SatFatReport({ navigate, reportId }) {
           ) : (
           <SortableList
             items={report.punchlist}
-            onReorder={(newList) => setReport((r) => ({ ...r, punchlist: newList }))}
+            onReorder={punch.reorder}
             getId={(p) => p.id}
           >
             {(p, dragHandle, i) => (
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3 bg-gray-50 dark:bg-gray-700/40">
-              <div className="flex items-center gap-2">
-                {dragHandle}
-                <span className="index-badge">{i + 1}</span>
-                <input
+            <ListItemCard index={i} dragHandle={dragHandle}
+              onRemove={() => punch.remove(p.id)} removeLabel="Usuń usterkę"
+              head={<input
                   type="text"
                   className="field-input flex-1 min-w-0"
                   placeholder="Krótki opis usterki"
                   value={p.description}
-                  onChange={(e) => updatePunchItem(p.id, { description: e.target.value })}
-                />
-                <button
-                  onClick={() => removePunchItem(p.id)}
-                  className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40"
-                  aria-label="Usuń usterkę"
-                >✕</button>
-              </div>
+                  onChange={(e) => punch.update(p.id, { description: e.target.value })}
+                />}>
               <ToggleGroup
                 size="sm"
                 items={PUNCHLIST_PRIORITY_ITEMS}
                 value={p.priority}
-                onChange={(k) => updatePunchItem(p.id, { priority: k })}
+                onChange={(k) => punch.update(p.id, { priority: k })}
               />
               <input
                 type="text"
                 className="field-input"
                 placeholder="Dodatkowe uwagi (opcjonalne)"
                 value={p.notes}
-                onChange={(e) => updatePunchItem(p.id, { notes: e.target.value })}
+                onChange={(e) => punch.update(p.id, { notes: e.target.value })}
               />
               <div>
                 <label className="field-label">Media (zdjęcie usterki, wideo)</label>
                 <MediaUploader
                   media={p.media || []}
-                  onChange={(m) => updatePunchItem(p.id, { media: m })}
+                  onChange={(m) => punch.update(p.id, { media: m })}
                 />
               </div>
-            </div>
+            </ListItemCard>
             )}
           </SortableList>
           )}
         </div>
-        <button onClick={addPunchItem} className="mt-3 btn-sm bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600 w-full">
-          + Dodaj usterkę
-        </button>
-      </div>
+        <AddButton onClick={punch.add}>+ Dodaj usterkę</AddButton>
+      </SectionCard>
 
       <div id="sec-e" className="card">
         <h3 className="section-title">E. Status końcowy odbioru</h3>
@@ -508,11 +384,7 @@ export default function SatFatReport({ navigate, reportId }) {
         />
       </div>
 
-      <div id="sec-f" className="card">
-        <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-sure-dark dark:text-gray-100 mb-0">F. Wnioski i komentarze ogólne</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{(report.conclusions || []).length}</span>
-        </div>
+      <SectionCard id="sec-f" title="F. Wnioski i komentarze ogólne" count={(report.conclusions || []).length}>
         <NotesList
           items={report.conclusions}
           onChange={(v) => setReport((r) => ({ ...r, conclusions: v }))}
@@ -525,7 +397,7 @@ export default function SatFatReport({ navigate, reportId }) {
           removeConfirm="Usunąć ten wpis?"
           newItemLabel="Nowy wniosek"
         />
-      </div>
+      </SectionCard>
 
       <div id="sec-g" className="card">
         <h3 className="section-title">G. Podpisy stron</h3>
@@ -596,7 +468,7 @@ export default function SatFatReport({ navigate, reportId }) {
 
 // Sub-component for one side of the participants list (client or vendor).
 // Both sides share identical structure — just a different title/icon.
-function ParticipantsList({ title, icon, items, onAdd, onUpdate, onRemove }) {
+function ParticipantsList({ title, icon, items, ops }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
@@ -616,7 +488,7 @@ function ParticipantsList({ title, icon, items, onAdd, onUpdate, onRemove }) {
           // Mobile: dwa rzędy (imię + delete na górze, funkcja pod spodem).
           // Desktop (sm+): wszystko w jednej linii. Przycisk usuń wyrenderowany
           // dwa razy z `sm:hidden` / `hidden sm:inline-flex` — sprzęga dwa różne
-          // layouty bez zewnętrznych helperów, klik z każdej kopii woła onRemove.
+          // layouty bez zewnętrznych helperów, klik z każdej kopii woła ops.remove.
           <div key={p.id} className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2 sm:flex-1">
               <span className="index-badge shrink-0">{i + 1}</span>
@@ -625,10 +497,10 @@ function ParticipantsList({ title, icon, items, onAdd, onUpdate, onRemove }) {
                 className="field-input flex-1 min-w-0"
                 placeholder="Imię i nazwisko"
                 value={p.name}
-                onChange={(e) => onUpdate(p.id, { name: e.target.value })}
+                onChange={(e) => ops.update(p.id, { name: e.target.value })}
               />
               <button
-                onClick={() => onRemove(p.id)}
+                onClick={() => ops.remove(p.id)}
                 className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40 shrink-0 sm:hidden"
                 aria-label="Usuń osobę"
               >✕</button>
@@ -638,19 +510,17 @@ function ParticipantsList({ title, icon, items, onAdd, onUpdate, onRemove }) {
               className="field-input min-w-0 sm:flex-1"
               placeholder="Funkcja / stanowisko"
               value={p.role}
-              onChange={(e) => onUpdate(p.id, { role: e.target.value })}
+              onChange={(e) => ops.update(p.id, { role: e.target.value })}
             />
             <button
-              onClick={() => onRemove(p.id)}
+              onClick={() => ops.remove(p.id)}
               className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40 shrink-0 hidden sm:inline-flex"
               aria-label="Usuń osobę"
             >✕</button>
           </div>
         ))}
       </div>
-      <button onClick={onAdd} className="mt-2 btn-sm bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600 w-full">
-        + Dodaj osobę
-      </button>
+      <AddButton onClick={ops.add} className="mt-2">+ Dodaj osobę</AddButton>
     </div>
   )
 }

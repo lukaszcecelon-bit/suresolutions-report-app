@@ -69,5 +69,5 @@ dla Uruchomienia w kroku 7 (np. parametr komunikatu w `finishReport`), bez bloka
 
 ## Zrobione / Zostaje
 
-- Zrobione: pomiar i plan (ta partia).
-- Zostaje: kroki 1–7 po odpowiedzi na pytania.
+- Zrobione: pomiar i plan (5d-0); kroki 1–7 (5d, v1.26).
+- Zostaje: nic. Odstępstwo: `nowISO` w Uruchomieniu zostaje (7 użyć).
