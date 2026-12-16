@@ -4,6 +4,10 @@ Najnowsze na górze. Obowiązujące decyzje są w tabeli w `NEXT.md`.
 
 | # | decyzja | uzasadnienie (1 linia) | wykonana |
 |---|---|---|---|
+| D24 | DYSPOZYCJA (zakres: sesja wdrożenia D20): wszystkie poprawki D20 w jednej sesji bez progu kontekstu; commit po każdym pakiecie; Opus high | człowiek 2026-12-16: „w nowej sesji niezależnie od wielkości kontekstu masz wykonać wszystkie zadania […] Wszystko lecimy na Opus High” | wykonana: v1.30 + v1.31 w jednej sesji, 2026-12-16 |
+| D22 | Powód zatrzymania: pusty na starcie i wymagany — „Zapisz i wznów” nie przejdzie bez wyboru | człowiek 2026-12-16: „3. A” | wykonana: v1.30 (audyt-D2), 2026-12-16 |
+| D21 | SAT/FAT: nowy test i wynik odbioru startują jako „nie oceniono”; nieocenione = ostrzeżenie „mimo to” (NIE brak krytyczny), w PDF „nie oceniono”; stare raporty bez zmian | człowiek 2026-12-16: „2. Ostrzeżenie” | wykonana: v1.30 (audyt-D1), 2026-12-16 |
+| D20 | Zakres wdrożenia z audytu: pakiet A (A1–A11), pakiet B (B1–B6), audyt-D1, audyt-D2; pakiet C i reszta D później | człowiek 2026-12-16: „1. Opcja B” | wykonana: v1.30 (A, audyt-D1/D2) + v1.31 (B), 2026-12-16 |
 | D14 | pdf.js zostaje na 3.x z `isEvalSupported: false`; podniesienie do 4.x/5.x tylko jako osobna partia | 4.x/5.x zmienia plik workera (`.mjs`) i wymagania przeglądarki telefonów; obejście zamyka CVE | wykonana: pdf.js 6 (build `legacy`), v1.28, 2026-12-16 |
 | D12 | Wysyłka ticketów bez serwera; stały adres konstrukcji w Ustawieniach zamrożony — adresata wybiera monter; przycisk „Wyślij do konstruktora” | człowiek 2026-12-14: „ten adres konstrukcji w ustawieniach narazie zamrażamy” | moduł ticketu usunięty (D13), v1.24, 2026-12-16 |
 | D10 | Ticket z montażu = lista punktów; wymagany tylko nr projektu + 1 punkt; w rejestrze XLSX wiersz = punkt | człowiek 2026-12-14: „Punkt = osobny wiersz” | wykonana w v1.21; moduł usunięty (D13), v1.24, 2026-12-16 |
