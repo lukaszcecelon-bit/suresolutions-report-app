@@ -162,9 +162,10 @@ export default function Reports({ navigate }) {
       `Usunąć ${n} ${n === 1 ? 'pusty szkic' : 'puste szkice'}? To raporty bez żadnej wpisanej treści.`,
       { title: 'Puste szkice', confirmLabel: 'Usuń', variant: 'danger' },
     ))) return
-    blankDrafts.forEach((r) => remove(r.id))
+    const failed = blankDrafts.filter((r) => !remove(r.id).ok).length // D7
     refresh()
-    toast.success(`Usunięto ${n} ${n === 1 ? 'szkic' : 'szkice'}`)
+    if (failed) toast.error(`Nie udało się usunąć ${failed} z ${n} szkiców`)
+    else toast.success(`Usunięto ${n} ${n === 1 ? 'szkic' : 'szkice'}`)
   }
 
   // Eksport ANALITYCZNY — cała baza w płaskich tabelach (fakty + zatrzymania +
@@ -194,9 +195,11 @@ export default function Reports({ navigate }) {
       title: 'Usunięcie raportu', variant: 'danger', confirmLabel: 'Usuń'
     })
     if (!ok) return
-    remove(r.id)
+    // D7 (audyt v1.29, Z10): sukces tylko, gdy wpis naprawdę zniknął.
+    const res = remove(r.id)
     refresh()
-    toast.success('Raport usunięty')
+    if (res.ok) toast.success('Raport usunięty')
+    else toast.error('Nie udało się usunąć raportu: ' + (res.error?.message || res.error))
   }
 
   // Szybka akcja z listy = sam PDF (lekki, odbiorca otwiera od razu — zgodnie
@@ -219,10 +222,11 @@ export default function Reports({ navigate }) {
     if (!(await ensureValidOrConfirm(r, confirm, { onFix }))) return
     setBusyId(r.id)
     try {
-      const { blob, filename, missingPhotos } = await build(r)
+      const { blob, filename, missingPhotos, brokenPhotos } = await build(r)
       // C1 (audyt v1.29, Z28): jak w pasku akcji raportu — brakujące zdjęcia
-      // przed udostępnieniem, nie po cichu.
-      if (missingPhotos > 0) toast.error(missingPhotosMessage(missingPhotos), { duration: 8000 })
+      // przed udostępnieniem, nie po cichu. C2 (Z27): i uszkodzone.
+      const warn = missingPhotosMessage(missingPhotos, brokenPhotos)
+      if (warn) toast.error(warn, { duration: 8000 })
       // Telefon → systemowe okno (Teams/Mail), desktop → pobranie pliku.
       if (canShareFiles()) {
         const ok = await shareFileOrDownload(blob, filename, 'application/pdf')
@@ -285,11 +289,12 @@ export default function Reports({ navigate }) {
       title: 'Usuwanie zbiorcze', variant: 'danger', confirmLabel: `Usuń (${n})`,
     })
     if (!ok) return
-    for (const id of ids) remove(id)
+    const failed = ids.filter((id) => !remove(id).ok).length // D7
     setSelectedIds(new Set())
     setSelectMode(false)
     refresh()
-    toast.success(`Usunięto ${n} raportów`)
+    if (failed) toast.error(`Usunięto ${n - failed} z ${n} raportów — ${failed} nie udało się usunąć`)
+    else toast.success(`Usunięto ${n} raportów`)
   }
 
   const handleClone = (r) => {

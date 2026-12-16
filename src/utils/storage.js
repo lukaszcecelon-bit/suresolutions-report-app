@@ -369,12 +369,25 @@ export function invalidateReportCache() {
 // Usuwa raport i jego media — ale TYLKO te, których nie wskazuje żaden inny
 // raport (v1.9, K1). Kopia z importu albo stara wersja mogła dzielić id zdjęć
 // z oryginałem; skasowanie kopii zabierało oryginałowi wszystkie zdjęcia.
+// D7 (audyt v1.29, Z10): najpierw wpis, pliki dopiero po udanym usunięciu.
+// Przedtem media szły do kosza przed `removeItem`, którego błąd był połykany —
+// po ponownym odczycie wracał raport bez zdjęć, a UI meldował „usunięty".
+// Zwraca { ok, error }; przy błędzie nic się nie zmienia (ani cache, ani pliki).
 export function remove(id) {
   const report = getById(id)
+  try {
+    localStorage.removeItem(reportKey(id))
+  } catch (e) {
+    console.error('Usunięcie raportu z localStorage nie powiodło się', e)
+    return { ok: false, error: e }
+  }
+  loadAll()
+  cache = cache.filter((r) => r.id !== id)
+  unsavedIds.delete(id)
   if (report) {
     const m = collectMediaIds(report)
     const others = { photos: new Set(), originals: new Set(), videos: new Set() }
-    for (const r of loadAll()) if (r.id !== id) collectMediaIds(r, others)
+    for (const r of cache) collectMediaIds(r, others)
     const photos = Array.from(m.photos).filter((x) => !others.photos.has(x))
     const originals = Array.from(m.originals).filter((x) => !others.originals.has(x))
     const videos = Array.from(m.videos).filter((x) => !others.videos.has(x))
@@ -388,10 +401,7 @@ export function remove(id) {
       deleteVideos(videos).catch((e) => console.warn('video cleanup failed', e))
     }
   }
-  loadAll()
-  cache = cache.filter((r) => r.id !== id)
-  unsavedIds.delete(id)
-  try { localStorage.removeItem(reportKey(id)) } catch {}
+  return { ok: true, error: null }
 }
 
 export function newId() {

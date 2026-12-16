@@ -3186,3 +3186,139 @@ test('D5/E6: karta na Starcie i w liście raportów prowadzi klientem i projekte
   await expect(page.getByText('Fabryka Okien · Linia', { exact: true })).toBeVisible()
   await expect(page.getByText(/Nr: URU-99-300-2026-12-16-DLUGI · Maszyna: Wtryskarka/)).toBeVisible()
 })
+
+// =====================================================================
+// v1.36 — audyt v1.29, zakres D27: C2, audyt-D6, -D7, -D8. Każdy pada na v1.35.
+// =====================================================================
+
+test('C2: uszkodzone zdjęcie — przekreślona ramka z napisem w PDF-ie i ostrzeżenie (v1.36)', async ({ page }) => {
+  const jpg = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 30, g: 110, b: 180 } } }).jpeg().toBuffer()
+  const good = 'data:image/jpeg;base64,' + jpg.toString('base64')
+  await seedReports(page, [serviceReport('r_c2', {
+    actions: [{ id: 'a1', description: 'Wymiana', media: [
+      { id: 'm1', kind: 'image', photoId: 'p_c2_bad', filename: 'zly.jpg', description: '' },
+      { id: 'm2', kind: 'image', photoId: 'p2', dataUrl: good, filename: 'dobry.jpg', description: '' },
+    ] }],
+  })])
+  await page.goto('/#/service/r_c2')
+  // Miniatura jest, ale to nie obraz — jsPDF i tak by ją osadził jako pustą ramkę.
+  await idb(page, 'put', { store: 'images', entries: [['p_c2_bad', 'data:image/jpeg;base64,AAAA']] })
+  const text = await pdfText(await savePdf(page))
+  await expect(page.getByText(/1 zdjęcie ma uszkodzony plik/)).toBeVisible()
+  await expect(page.getByText(/nie ma na tym urządzeniu/)).toHaveCount(0)
+  expect(text).toMatch(/Zdjęcie 1 \/ 2/)
+  expect(text).toContain('Uszkodzony plik zdjęcia')
+  expect(text).toMatch(/Zdjęcie 2 \/ 2/)
+})
+
+test('audyt-D6: „Zapisz i wyjdź" przy konflikcie kart zostaje w raporcie, edycja nie ginie (v1.36)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_d6')])
+  await page.goto('/#/service/r_d6')
+  const first = page.locator('input.field-input').first()
+  await expect(first).toHaveValue('99-100')
+  // „Inna karta" zapisuje raport (jak w W7 — bez zdarzenia 'storage').
+  await page.evaluate(() => {
+    const k = 'suresolutions.report.v2:r_d6'
+    const r = JSON.parse(localStorage.getItem(k))
+    r.header.projectName = 'Z innej karty'
+    r.updatedAt = new Date(Date.now() + 1000).toISOString()
+    localStorage.setItem(k, JSON.stringify(r))
+  })
+  // Edycja i od razu wyjście — zapis przy wyjściu trafia na konflikt.
+  await first.fill('66-666')
+  await page.getByRole('button', { name: 'Zapisz i wyjdź' }).click()
+  await expect(page.getByText(/Raport nie został zamknięty/)).toBeVisible()
+  await expect(page.getByText('Ten raport zmieniono w innej karcie')).toBeVisible()
+  expect(page.url()).toContain('#/service/r_d6')
+  await expect(first).toHaveValue('66-666')
+  // Górne „← Strona główna" tak samo.
+  await page.getByRole('button', { name: '← Strona główna' }).click()
+  await page.waitForTimeout(300)
+  expect(page.url()).toContain('#/service/r_d6')
+  expect(await projectNumberOnDisk(page, 'r_d6')).toBe('99-100')
+
+  // Po wyborze wersji wyjście działa, a edycja jest na dysku.
+  await page.getByRole('button', { name: 'Zachowaj moją wersję' }).click()
+  await page.getByRole('button', { name: 'Zapisz i wyjdź' }).click()
+  await expect(page.getByRole('button', { name: /Nowy raport/ })).toBeVisible()
+  expect(await projectNumberOnDisk(page, 'r_d6')).toBe('66-666')
+})
+
+test('audyt-D6: nieudany zapis przy „Zapisz i wyjdź" pyta, zanim zmiany przepadną (v1.36)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_d6b')])
+  await failReportWritesWhen(page, 'd6b.fail')
+  await page.goto('/#/service/r_d6b')
+  const first = page.locator('input.field-input').first()
+  await expect(first).toHaveValue('99-100')
+  await page.evaluate(() => sessionStorage.setItem('d6b.fail', '1'))
+  await first.fill('77-777')
+  await page.getByRole('button', { name: 'Zapisz i wyjdź' }).click()
+  const dlg = page.getByRole('dialog')
+  await expect(dlg).toContainText('Ostatnich zmian nie udało się zapisać')
+  await dlg.getByRole('button', { name: 'Zostań' }).click()
+  expect(page.url()).toContain('#/service/r_d6b')
+  await expect(first).toHaveValue('77-777')
+  // Miejsce wróciło → wyjście zapisuje i wychodzi bez pytania.
+  await page.evaluate(() => sessionStorage.removeItem('d6b.fail'))
+  await page.getByRole('button', { name: 'Zapisz i wyjdź' }).click()
+  await expect(page.getByRole('button', { name: /Nowy raport/ })).toBeVisible()
+  expect(await projectNumberOnDisk(page, 'r_d6b')).toBe('77-777')
+})
+
+test('audyt-D7: nieudane usunięcie wpisu nie kasuje zdjęć i nie melduje „usunięty" (v1.36)', async ({ page }) => {
+  const own = { id: 'm1', kind: 'image', photoId: 'p_d7', originalId: 'o_d7' }
+  await seedReports(page, [serviceReport('r_d7', { actions: [{ id: 'a1', description: 'Do usunięcia', media: [own] }] })])
+  await page.addInitScript(() => {
+    const orig = Storage.prototype.removeItem
+    Storage.prototype.removeItem = function (k) {
+      if (sessionStorage.getItem('d7.fail') && String(k).startsWith('suresolutions.report.v2:')) {
+        throw new Error('symulowany błąd usuwania')
+      }
+      return orig.call(this, k)
+    }
+  })
+  await page.goto('/#/reports')
+  await idb(page, 'put', { store: 'images', entries: [['p_d7', 'data:image/jpeg;base64,AAAA']] })
+  await idb(page, 'put', { store: 'originals', entries: [['o_d7', 'blob']] })
+  const deleteViaMenu = async () => {
+    const row = page.locator('li, article, div').filter({ hasText: 'RPT-r_d7' })
+      .filter({ has: page.getByRole('button', { name: 'Więcej akcji' }) }).last()
+    await row.getByRole('button', { name: 'Więcej akcji' }).click()
+    await page.getByRole('menuitem', { name: /Usuń raport/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click()
+  }
+
+  await page.evaluate(() => sessionStorage.setItem('d7.fail', '1'))
+  await deleteViaMenu()
+  await expect(page.getByText(/Nie udało się usunąć raportu/)).toBeVisible()
+  await expect(page.getByText('Raport usunięty')).toHaveCount(0)
+  await expect(page.getByText('RPT-r_d7')).toBeVisible()
+  await page.waitForTimeout(500)
+  expect((await allReports(page)).map((r) => r.id)).toEqual(['r_d7'])
+  expect(await idb(page, 'keys', { store: 'images' })).toContain('p_d7')
+  expect(await idb(page, 'keys', { store: 'originals' })).toContain('o_d7')
+
+  // Bez błędu — wpis znika, a z nim pliki.
+  await page.evaluate(() => sessionStorage.removeItem('d7.fail'))
+  await deleteViaMenu()
+  await expect(page.getByText('Raport usunięty')).toBeVisible()
+  expect(await allReports(page)).toEqual([])
+  await expect.poll(async () => (await idb(page, 'keys', { store: 'originals' })).includes('o_d7')).toBe(false)
+})
+
+test('audyt-D8: zmiana daty sesji na żywo zachowuje sekundy znaczników (v1.36)', async ({ page }) => {
+  const at = (s) => new Date(`2026-12-16T08:00:${s}`).toISOString()
+  await seedReports(page, [commissioningReport('r_d8', {
+    phase: 'finished', sessionStartAt: at('10'), sessionEndAt: at('50'),
+    stops: [{ id: 's1', startAt: at('20.500'), endAt: at('35.500'), durationMs: 15_000, reason: 'Awaria', customReason: '', comment: '', media: [] }],
+  })])
+  await page.goto('/#/commissioning/r_d8')
+  await page.locator('#sess-date').fill('2026-12-17')
+  await expect.poll(async () => localDay((await readReport(page, 'r_d8')).sessionStartAt)).toBe('2026-12-17')
+  const r = await readReport(page, 'r_d8')
+  expect(new Date(r.sessionStartAt).getSeconds()).toBe(10)
+  expect(new Date(r.sessionEndAt) - new Date(r.sessionStartAt)).toBe(40_000)
+  expect(localDay(r.stops[0].startAt)).toBe('2026-12-17')
+  expect(new Date(r.stops[0].startAt) - new Date(r.sessionStartAt)).toBe(10_500)
+  expect(new Date(r.stops[0].endAt) - new Date(r.stops[0].startAt)).toBe(15_000)
+})

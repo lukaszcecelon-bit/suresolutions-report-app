@@ -1,10 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: v1.36 — 4 małe błędy z audytu: C2, audyt-D6, audyt-D7, audyt-D8 (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D27 0/13 pozycji audytu (partia 8 = wybór zakresu)
+Następna partia: v1.37 — C5 dostępność % (podsumowanie + PDF), reszta E6 (trwająca sesja na karcie listy), P7 obwódka kształtów (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D27 4/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8)
 
-## Stan (2026-12-16, partia 8)
-- Człowiek wybrał całą resztę audytu (D27): 13 pozycji w 7 partiach (v1.36–v1.42, „Kolejne partie”). Kod bez zmian, nadal v1.35.
-- v1.35 na produkcji: `main` = 36702df, deploy OK; na iPhonie v1.31–v1.35 niesprawdzone.
+## Stan (2026-12-16, partia 9)
+- v1.36 gotowe: C2 uszkodzone zdjęcie → przekreślona ramka w PDF + komunikat (`brokenPhotos`); audyt-D6 „Zapisz i wyjdź” / „← Strona główna” wychodzą po udanym zapisie (`flushNow`, `saveAndExit`); audyt-D7 `remove()` najpierw wpis, potem pliki, zwraca `{ok}`; audyt-D8 `moveKeepingOffset` zachowuje sekundy.
+- Testy: 5 nowych E2E (wszystkie padają na v1.35); pełny zestaw 104/104, build OK. Porównania PDF przed/po nie robiono — poprawne zdjęcia idą tym samym `addImage`.
+- Commit na `fix/partia-2-pdf-data`, niewypchnięty; produkcja nadal v1.35. Deploy (push do `main`) — za zgodą człowieka. Na iPhonie v1.31–v1.36 niesprawdzone.
+- Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu — przy konflikcie kart edycja nadal ginie tą drogą.
 - Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P7/P13/P14`).
 - Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = kontrastowa obwódka kształtów. Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
@@ -35,7 +37,6 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- v1.37 — C5 dostępność % (podsumowanie + PDF), reszta E6 (trwająca sesja na karcie listy), P7 obwódka kształtów | model: Opus high
 - v1.38 — C4: 2 zdjęcia na stronę PDF; na starcie pytanie: zawsze czy opcja; porównanie PDF przed/po | model: Opus high
 - v1.39 — audyt-D9 (dostępność edytora, „Dalej” w samouczku, miniatura otwiera edycję) + P6 przyciski 44 px | model: Opus high
 - v1.40 — P14: chwila wznowienia oddzielona od opisu zatrzymania | model: Opus high

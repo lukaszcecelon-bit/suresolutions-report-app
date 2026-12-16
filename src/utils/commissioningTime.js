@@ -45,9 +45,15 @@ export function dayOffset(dateISO, iso) {
 }
 export const clampOffset = (n) => (n >= 1 ? 1 : 0)
 // Znacznik przeniesiony na `dateISO` z zachowaniem przesunięcia 0/1 wobec `fromDate`.
+// D8 (audyt v1.29, Z30): zmienia się tylko dzień — godzina, sekundy i ms
+// zostają. Przedtem szło przez HH:MM, więc sesja na żywo 08:00:10–08:00:50
+// po zmianie daty trwała 0 s, a każdy znacznik przesuwał się do ±59 s.
 export function moveKeepingOffset(iso, fromDate, dateISO) {
   if (!iso) return iso
-  return isoOnDate(addDays(dateISO, clampOffset(dayOffset(fromDate, iso))), timeHHMM(iso))
+  const [y, mo, da] = addDays(dateISO, clampOffset(dayOffset(fromDate, iso))).split('-').map(Number)
+  const d = new Date(iso)
+  d.setFullYear(y, mo - 1, da) // lokalnie: ta sama pora dnia także przy zmianie czasu
+  return d.toISOString()
 }
 
 // Zatrzymanie w zmianie nocnej (audyt v1.12): setTimeOnISO zachowuje dzień

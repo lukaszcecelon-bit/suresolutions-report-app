@@ -191,6 +191,12 @@ przepadła po cichu:
   „Wczytaj wersję z innej karty". Raport usunięty w innej karcie nie wraca bez
   „Przywróć raport z moimi zmianami". Ograniczenie: konflikt wykryty dopiero
   przy zamykaniu karty (`pagehide`) zostaje bez zapisu — wygrywa wersja z dysku.
+- **v1.36 (wyjście, usuwanie):** „Zapisz i wyjdź" i „← Strona główna" zapisują
+  jawnie (`flushNow`) i wychodzą dopiero po udanym zapisie; konflikt kart
+  zostawia raport otwarty z banerem, nieudany zapis pyta „Wyjdź bez zmian"
+  (D6). Logo w nagłówku i „wstecz" przeglądarki nadal wychodzą bez tej bramki.
+  `remove()` najpierw usuwa wpis, pliki mediów dopiero po sukcesie, i zwraca
+  `{ok, error}` — lista raportów nie melduje „usunięty", gdy wpis został (D7).
 
 ### Ustawienia — `localStorage` `suresolutions.settings.v1`
 - `sharepointSubfolder` (domyślnie `08. Notesy`),
@@ -807,7 +813,13 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.35.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.36.** Skrót ostatnich zmian:
+- **v1.36** — audyt v1.29, zakres D27: cztery małe błędy. C2: zdjęcie z
+  uszkodzonym plikiem (nie wczytuje się albo jsPDF je odrzuca) ma w PDF-ie
+  przekreśloną ramkę, w załączniku z napisem, a komunikat podaje ich liczbę
+  (`brokenPhotos`) obok brakujących. D6: „Zapisz i wyjdź" przy konflikcie kart
+  nie wychodzi po cichu (patrz §4). D7: usunięcie raportu kasuje pliki dopiero
+  po usunięciu wpisu. D8: zmiana daty sesji zachowuje sekundy znaczników.
 - **v1.35** — audyt v1.29, zakres D25: D5 układ na telefonie. Pasek górny
   raportu zawija się zamiast nachodzić („🗑 Odrzuć" na fazę sesji przy 375 px).
   Log zatrzymań poniżej 640 px to lista kart (godzina, czas, media, powód,

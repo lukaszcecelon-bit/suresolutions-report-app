@@ -26,7 +26,7 @@ export default function ReportActionBar({ page, status, navigate, showFinish = t
   // Desktop → klasyczne pobranie pliku.
   const canShare = canShareFiles()
   const exitButton = (
-    <button onClick={() => navigate('')} className="btn-secondary flex-1">
+    <button onClick={() => page.saveAndExit(navigate)} className="btn-secondary flex-1">
       Zapisz i wyjdź
     </button>
   )

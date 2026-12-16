@@ -193,5 +193,14 @@ export function useAutoSave(report, { debounceMs = 300, setReport } = {}) {
     if (disk && setReport) adopt(disk)
   }
 
-  return { savedAt, saveFailed, conflict, keepMine, takeTheirs, reloadedAt }
+  // D6 (audyt v1.29, Z9): jawny zapis TERAZ, z wynikiem — dla „Zapisz i wyjdź".
+  // Zapis przy odmontowaniu nie ma komu zgłosić konfliktu kart (baner ginie
+  // razem ze stroną), więc wyjście gubiło edycję po cichu. Nic do zapisania → ok.
+  const flushNow = () => {
+    if (!dirtyRef.current) return { ok: true, conflict: false }
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null }
+    return commitRef.current(reportRef.current)
+  }
+
+  return { savedAt, saveFailed, conflict, keepMine, takeTheirs, reloadedAt, flushNow }
 }

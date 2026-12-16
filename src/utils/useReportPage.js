@@ -33,7 +33,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
 
   // Debounced auto-save (300ms idle) — keeps typing smooth without losing data.
   // setReport → autosave może wczytać nowszą wersję z innej karty (W7, v1.17).
-  const { savedAt, saveFailed, conflict, keepMine, takeTheirs, reloadedAt } = useAutoSave(report, { setReport })
+  const { savedAt, saveFailed, conflict, keepMine, takeTheirs, reloadedAt, flushNow } = useAutoSave(report, { setReport })
   useEffect(() => {
     if (reloadedAt) toast.info('Wczytano zmiany zapisane w innej karcie lub oknie')
   }, [reloadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -56,7 +56,28 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
         title: 'Odrzuć raport', confirmLabel: 'Odrzuć', variant: 'danger',
       }))) return
     }
-    remove(report.id)
+    // D7 (audyt v1.29, Z10): wpisu nie dało się usunąć → zostajemy w raporcie.
+    const res = remove(report.id)
+    if (!res.ok) { toast.error('Nie udało się odrzucić raportu: ' + (res.error?.message || res.error)); return }
+    navigate('')
+  }
+
+  // D6 (audyt v1.29, Z9): „Zapisz i wyjdź" i „← Strona główna" wychodzą dopiero
+  // po udanym zapisie. Przedtem samo przejście odmontowywało stronę, a zapis
+  // przy odmontowaniu trafiał na konflikt kart i edycja przepadała bez słowa.
+  // Konflikt → zostajemy, baner wyboru wersji jest u góry. Nieudany zapis
+  // (np. pełna pamięć) → pytanie, czy wyjść bez ostatnich zmian.
+  const saveAndExit = async (navigate) => {
+    const res = flushNow()
+    if (res.conflict) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      toast.error('Raport nie został zamknięty: zmieniono go w innej karcie lub oknie. Wybierz wersję w żółtym banerze u góry, potem wyjdź.', { duration: 8000 })
+      return
+    }
+    if (!res.ok && !(await confirm(
+      'Ostatnich zmian nie udało się zapisać — po wyjściu przepadną.',
+      { title: 'Zmiany nie są zapisane', confirmLabel: 'Wyjdź bez zmian', cancelLabel: 'Zostań', variant: 'danger' },
+    ))) return
     navigate('')
   }
   const unlock = () => {
@@ -85,7 +106,11 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
   // Fallback na starą paczkę zostaje dla typów spoza rejestru builderów.
   // Zdjęcia, których nie ma na tym urządzeniu, nie trafiają do PDF-a (P3) —
   // mówimy to wprost, osobnym, trwalszym komunikatem obok „sukcesu".
-  const warnMissing = (n) => { if (n > 0) toast.error(missingPhotosMessage(n), { duration: 8000 }) }
+  // C2 (audyt v1.29, Z27): to samo dla zdjęć z uszkodzonym plikiem.
+  const warnMissing = ({ missingPhotos, brokenPhotos } = {}) => {
+    const msg = missingPhotosMessage(missingPhotos, brokenPhotos)
+    if (msg) toast.error(msg, { duration: 8000 })
+  }
 
   const sendToDevice = async (forceDownload = false) => {
     setSending(true)
@@ -94,9 +119,10 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
     flushPendingSaves()
     try {
       const buildTransfer = TRANSFER_BUILDERS[report.type]
-      const { blob, filename, missingPhotos } = buildTransfer
+      const built = buildTransfer
         ? await buildTransfer(report)
         : { blob: await exportReportPackage(report), filename: makePackageFilename(report) }
+      const { blob, filename } = built
       // Rozmiar w komunikacie, bo to jest właśnie to, na czym wysyłka się
       // wykłada: skrzynki tną załączniki na 20 MB. Wideo zostaje na tym
       // urządzeniu (profil 'lite'), więc mówimy o tym wprost.
@@ -104,7 +130,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
       const details = formatBytes(blob.size)
         + (skippedVideos > 0 ? ` · bez wideo (${skippedVideos}) — zostaje na tym urządzeniu` : '')
       // Ostrzeżenie PRZED udostępnieniem, nie po nim (audyt P3, Z2).
-      warnMissing(missingPhotos)
+      warnMissing(built)
 
       if (forceDownload) {
         downloadBlob(blob, filename)
@@ -132,8 +158,9 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
     if (!(await ensureValidOrConfirm(report, confirm))) return
     setDownloading(true)
     try {
-      const { blob, filename, missingPhotos } = await builder(report)
-      warnMissing(missingPhotos) // przed udostępnieniem (audyt P3, Z2)
+      const built = await builder(report)
+      const { blob, filename } = built
+      warnMissing(built) // przed udostępnieniem (audyt P3, Z2)
       // C3 (audyt v1.29, Z33): „paczka" raportu bez zdjęć i wideo to sam PDF
       // (assemblePackage). Przedtem szedł jako `application/zip` — iOS chował
       // Teams/Outlooka — a komunikat mówił „Paczka ZIP pobrana".
@@ -172,8 +199,9 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
     if (!(await ensureValidOrConfirm(report, confirm))) return
     setDownloading(true)
     try {
-      const { blob, filename, missingPhotos } = await builder(report)
-      warnMissing(missingPhotos)
+      const built = await builder(report)
+      const { blob, filename } = built
+      warnMissing(built)
       // L7 (v1.12): gdzie system umie udostępnić plik (Windows/macOS w Chrome
       // i Edge), PDF idzie do poczty JAKO ZAŁĄCZNIK. mailto: załączać nie umie —
       // wtedy plik ląduje w Pobranych i trzeba świadomie potwierdzić, że wiadomo,
@@ -215,7 +243,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
     try {
       const artifact = await builder(report)
       setPreview(artifact)
-      warnMissing(artifact.missingPhotos)
+      warnMissing(artifact)
     } catch (e) {
       toast.error('Błąd podglądu: ' + (e.message || e))
     } finally {
@@ -225,7 +253,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
   const closePreview = () => setPreview(null)
 
   return {
-    toast, confirm, savedAt, saveFailed, unsaved, discardDraft,
+    toast, confirm, savedAt, saveFailed, unsaved, discardDraft, saveAndExit,
     conflict, keepMine, takeTheirs,
     downloading, sending, previewing, preview,
     locked, unlock,

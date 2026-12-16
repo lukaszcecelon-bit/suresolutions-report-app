@@ -20,7 +20,8 @@ export default function ReportTopBar({ page, report, navigate, children }) {
     <>
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="flex items-center gap-3">
-        <button onClick={() => navigate('')} className="text-sure-blue text-sm shrink-0">
+        {/* D6 (audyt v1.29, Z9): wyjście dopiero po udanym zapisie. */}
+        <button onClick={() => page.saveAndExit(navigate)} className="text-sure-blue text-sm shrink-0">
           ← Strona główna
         </button>
         {report.status !== 'completed' && (

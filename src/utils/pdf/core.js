@@ -139,6 +139,7 @@ export async function resolveReportPhotos(report) {
   // to ~48 MB bitmapy po zdekodowaniu. Przy 20–30 zdjęciach i pustym cache
   // równoległe dekodowanie zabijało kartę Safari na iPhonie bez komunikatu.
   // Zdjęcia z cache 'medium' nie są dekodowane, więc kolejka kosztuje mało.
+  const fresh = new Set() // dataUrl zrobiony teraz z oryginału — na pewno czytelny
   for (const m of imageItems) {
     if (m.dataUrl) continue
     // B6 (Z18): cache starszej wersji zdjęcia (inny rozmiar źródła) pomijamy.
@@ -152,6 +153,7 @@ export async function resolveReportPhotos(report) {
         const source = originalsMap.get(m.originalId)
         const r = await downsampleBlobToDataUrl(source)
         m.dataUrl = r.dataUrl; m._w = r.w; m._h = r.h
+        fresh.add(m)
         putMedium(m.originalId, { d: r.dataUrl, w: r.w, h: r.h }, source).catch(() => {})
         continue
       } catch (e) {
@@ -161,12 +163,21 @@ export async function resolveReportPhotos(report) {
     if (m.photoId && thumbsMap.has(m.photoId)) m.dataUrl = thumbsMap.get(m.photoId)
   }
 
-  // Uzupełnij brakujące wymiary (fallback thumbnail / legacy cache-string)
-  await Promise.all(imageItems.map(async (m) => {
-    if (m.dataUrl && (!m._w || !m._h)) {
-      try { const d = await decodeDims(m.dataUrl); m._w = d.w; m._h = d.h } catch { /* zostaną domyślne proporcje */ }
+  // Próba wczytania każdego zdjęcia spoza tej kolejki + brakujące wymiary
+  // (miniatura, cache-string sprzed v1.31). C2 (audyt v1.29, Z27): uszkodzony
+  // dataURL (cache, miniatura, plik z importu) dawał w PDF-ie pustą ramkę, a
+  // licznik braków mówił 0 — jsPDF przy części śmieci nie rzuca wyjątku, tylko
+  // osadza je jak obraz. Takie zdjęcie dostaje `_broken`: zamiast obrazu znak
+  // „uszkodzone" i osobny komunikat. Po kolei (P1); sam nagłówek, bez rysowania.
+  for (const m of imageItems) {
+    if (!m.dataUrl || fresh.has(m)) continue
+    try {
+      const d = await decodeDims(m.dataUrl)
+      if (!m._w || !m._h) { m._w = d.w; m._h = d.h }
+    } catch {
+      m._broken = true
     }
-  }))
+  }
 
   return clone
 }
@@ -180,9 +191,25 @@ export function countMissingPhotos(resolved) {
   return items.filter((m) => !m.dataUrl).length
 }
 
-export function missingPhotosMessage(n) {
-  if (!n) return ''
-  return `Uwaga: ${n} ${n === 1 ? 'zdjęcia' : 'zdjęć'} nie ma na tym urządzeniu — nie ${n === 1 ? 'trafiło' : 'trafiły'} do PDF-a. Otwórz raport tam, gdzie je dodano.`
+// C2 (Z27): zdjęcia z uszkodzonym plikiem — oznaczone przy wczytaniu (`_broken`)
+// albo odrzucone przez jsPDF przy osadzaniu (`failed` = ich dataURL-e).
+export function countBrokenPhotos(resolved, failed = new Set()) {
+  const items = []
+  collectImageItemsInPlace(resolved, items)
+  return items.filter((m) => m.dataUrl && (m._broken || failed.has(m.dataUrl))).length
+}
+
+// `broken` (C2): zdjęcia są, ale pliku nie da się odczytać — inna rada niż przy
+// braku na urządzeniu, więc osobne zdanie.
+export function missingPhotosMessage(n, broken = 0) {
+  const parts = []
+  if (n) parts.push(`${n} ${n === 1 ? 'zdjęcia' : 'zdjęć'} nie ma na tym urządzeniu — nie ${n === 1 ? 'trafiło' : 'trafiły'} do PDF-a. Otwórz raport tam, gdzie je dodano.`)
+  if (broken) {
+    parts.push(broken === 1
+      ? '1 zdjęcie ma uszkodzony plik — w PDF-ie w jego miejscu jest przekreślona ramka. Dodaj to zdjęcie do raportu ponownie.'
+      : `Zdjęcia z uszkodzonym plikiem: ${broken} — w PDF-ie w ich miejscu są przekreślone ramki. Dodaj te zdjęcia do raportu ponownie.`)
+  }
+  return parts.length ? 'Uwaga: ' + parts.join(' ') : ''
 }
 
 // Zbieracz mediów dla builderów. push(media, ctxLabel, ctxSlug); finalize()
@@ -212,7 +239,7 @@ export function mediaCollector() {
 // `photoMap` były martwe (nikt ich nie czytał), więc zostały usunięte.
 export function thumbDescriptors(media) {
   return (media || []).filter((m) => m.kind === 'image' && m.dataUrl).map((m) => ({
-    dataUrl: m.dataUrl, w: m._w, h: m._h,
+    dataUrl: m.dataUrl, w: m._w, h: m._h, broken: !!m._broken,
   }))
 }
 
@@ -381,6 +408,7 @@ function makeCtx(doc, autoTable, logo) {
     x: margin.l, y: margin.t,
     contentW: pageW - margin.l - margin.r,
     links: [],
+    failedImages: new Set(), // C2: dataURL-e odrzucone przez jsPDF (placePhoto)
   }
 }
 
@@ -402,6 +430,22 @@ function fitBox(w, h, maxW, maxH) {
   if (!w || !h) { w = 4; h = 3 } // domyślne proporcje 4:3 gdy brak wymiarów
   const r = Math.min(maxW / w, maxH / h)
   return [w * r, h * r]
+}
+
+// Zdjęcie w ramce (miniatura albo załącznik). C2 (audyt v1.29, Z27): przedtem
+// wyjątek addImage był połykany i zostawała pusta ramka, której nikt nie
+// zauważał. Zdjęcie uszkodzone (`broken` z resolveReportPhotos) albo odrzucone
+// przez jsPDF dostaje przekreślenie, a jego dataURL trafia do licznika.
+// Zwraca false, gdy obrazu nie ma.
+function placePhoto(ctx, { dataUrl, broken }, x, y, w, h) {
+  const { doc } = ctx
+  if (!broken) {
+    try { doc.addImage(dataUrl, 'JPEG', x, y, w, h); return true } catch { /* niżej */ }
+    ctx.failedImages.add(dataUrl)
+  }
+  setDraw(doc, LINE_GRAY); doc.setLineWidth(0.2)
+  doc.line(x, y, x + w, y + h); doc.line(x + w, y, x, y + h)
+  return false
 }
 
 // Badge (pill) w danym punkcie. vCenter=true → y to środek pionowy (komórki tabeli).
@@ -663,7 +707,7 @@ export function drawTable(ctx, opts) {
             const x = data.cell.x + CELL_PAD + cI * (THUMB_W + THUMB_GAP)
             const y = baseY + rI * (THUMB_H + THUMB_GAP)
             const [dw, dh] = fitBox(t.w, t.h, THUMB_W, THUMB_H)
-            try { doc.addImage(t.dataUrl, 'JPEG', x, y, dw, dh) } catch { /* ignore */ }
+            placePhoto(ctx, t, x, y, dw, dh)
             setDraw(doc, THUMB_BORDER); doc.setLineWidth(0.1); doc.rect(x, y, dw, dh)
             // (bez hiperłącza do pliku w ZIP — zdjęcia w PDF nie są klikalne)
           })
@@ -739,7 +783,7 @@ export function drawThumbsRow(ctx, thumbs) {
       rowTop = ctx.y
       x = margin.l
     }
-    try { doc.addImage(t.dataUrl, 'JPEG', x, rowTop, dw, dh) } catch { /* ignore */ }
+    placePhoto(ctx, t, x, rowTop, dw, dh)
     setDraw(doc, THUMB_BORDER); doc.setLineWidth(0.1); doc.rect(x, rowTop, dw, dh)
     // (bez hiperłącza — zdjęcia w PDF nie są klikalne)
     x += dw + gap
@@ -788,7 +832,18 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
     }
     ctx.y = cy + 1.5
     const x = margin.l + (contentW - dw) / 2
-    try { doc.addImage(p.dataUrl, 'JPEG', x, ctx.y, dw, dh) } catch { /* ignore */ }
+    if (!placePhoto(ctx, { dataUrl: p.dataUrl, broken: p._broken }, x, ctx.y, dw, dh)) {
+      // C2: napis na środku ramki, na białym tle (przekreślenie go nie zasłania).
+      doc.setFont('Roboto', 'normal'); doc.setFontSize(8)
+      const lines = doc.splitTextToSize('Uszkodzony plik zdjęcia — nie dało się go osadzić.', Math.max(dw - 4, 20))
+      const tw = Math.max(...lines.map((l) => doc.getTextWidth(l))) + 4
+      const th = lines.length * CAP_LH + 2
+      const ty = ctx.y + (dh - th) / 2
+      setFill(doc, [255, 255, 255]); doc.rect(x + (dw - tw) / 2, ty, tw, th, 'F')
+      setInk(doc, MUT)
+      lines.forEach((l, k) => doc.text(l, x + dw / 2, ty + 3.4 + k * CAP_LH, { align: 'center' }))
+      setInk(doc, INK)
+    }
     setDraw(doc, BORDER); doc.setLineWidth(0.2); doc.rect(x, ctx.y, dw, dh)
     // (bez hiperłącza — zdjęcia w PDF nie są klikalne)
     ctx.y += dh + 5
@@ -877,7 +932,8 @@ function applyLinks(ctx) {
 // Główne wejście: drawFn(ctx) rysuje raport prymitywami; my dokładamy stopki+linki.
 // `attach` (opcjonalne) — paczka danych zaszywana w PDF-ie, patrz pdfAttachment.js.
 // `inPackage` — PDF trafi do paczki ZIP razem z folderem wideo/ (przegląd P8).
-export async function renderReportToBlob(drawFn, { attach, inPackage } = {}) {
+// `failedImages` (C2) — Set, do którego trafią dataURL-e odrzucone przez jsPDF.
+export async function renderReportToBlob(drawFn, { attach, inPackage, failedImages } = {}) {
   const { doc, autoTable } = await setupDoc()
   if (attach) {
     const { attachFileToPdf } = await import('../pdfAttachment.js')
@@ -892,6 +948,7 @@ export async function renderReportToBlob(drawFn, { attach, inPackage } = {}) {
   const logo = await getLogoDataUrl()
   const ctx = makeCtx(doc, autoTable, logo)
   ctx.inPackage = !!inPackage
+  if (failedImages) ctx.failedImages = failedImages
   await drawFn(ctx)
   applyFooters(ctx)
   applyLinks(ctx)
@@ -906,8 +963,9 @@ export async function renderReportToBlob(drawFn, { attach, inPackage } = {}) {
 export async function buildReportPdf(report, collectMedia, buildPdf, opts) {
   const r = await resolveReportPhotos(report)
   const { photos, videos } = collectMedia(r)
-  const pdfBlob = await renderReportToBlob((ctx) => buildPdf(ctx, r, photos, videos), opts)
-  return { r, photos, videos, pdfBlob, missingPhotos: countMissingPhotos(r) }
+  const failedImages = new Set()
+  const pdfBlob = await renderReportToBlob((ctx) => buildPdf(ctx, r, photos, videos), { ...opts, failedImages })
+  return { r, photos, videos, pdfBlob, missingPhotos: countMissingPhotos(r), brokenPhotos: countBrokenPhotos(r, failedImages) }
 }
 
 // Fabryka generatorów dla typu raportu — usuwa powtarzalny, identyczny w każdym
@@ -918,12 +976,12 @@ export async function buildReportPdf(report, collectMedia, buildPdf, opts) {
 export function makeReportGenerators(collectMedia, drawPdf, baseName) {
   return {
     pdf: async (report) => {
-      const { r, pdfBlob, missingPhotos } = await buildReportPdf(report, collectMedia, drawPdf)
-      return { blob: pdfBlob, filename: baseName(r) + '.pdf', missingPhotos }
+      const { r, pdfBlob, missingPhotos, brokenPhotos } = await buildReportPdf(report, collectMedia, drawPdf)
+      return { blob: pdfBlob, filename: baseName(r) + '.pdf', missingPhotos, brokenPhotos }
     },
     pkg: async (report) => {
-      const { r, photos, videos, pdfBlob, missingPhotos } = await buildReportPdf(report, collectMedia, drawPdf, { inPackage: true })
-      return { ...(await assemblePackage(pdfBlob, photos, videos, baseName(r))), missingPhotos }
+      const { r, photos, videos, pdfBlob, missingPhotos, brokenPhotos } = await buildReportPdf(report, collectMedia, drawPdf, { inPackage: true })
+      return { ...(await assemblePackage(pdfBlob, photos, videos, baseName(r))), missingPhotos, brokenPhotos }
     },
     // PDF DO PRZENIESIENIA (v1.4): ten sam dokument, ale z zaszytą paczką
     // `.suresync`. Wygląda i otwiera się jak zwykły raport, a apka potrafi go
@@ -937,7 +995,7 @@ export function makeReportGenerators(collectMedia, drawPdf, baseName) {
       const pkgBlob = await exportReportPackage(report, { media: 'lite' })
       const bytes = new Uint8Array(await pkgBlob.arrayBuffer())
       const name = baseName(report)
-      const { pdfBlob, missingPhotos } = await buildReportPdf(report, collectMedia, drawPdf, {
+      const { pdfBlob, missingPhotos, brokenPhotos } = await buildReportPdf(report, collectMedia, drawPdf, {
         attach: {
           filename: name + '.suresync',
           bytes,
@@ -957,7 +1015,7 @@ export function makeReportGenerators(collectMedia, drawPdf, baseName) {
       // litery na końcu są jednoznaczne — reguła archiwizacji może użyć
       // twardego `endsWith('-ED.pdf')`. Import rozpoznaje paczkę po sygnaturze
       // `%PDF-` i zawartości, nie po nazwie, więc nic po tamtej stronie nie psuje.
-      return { blob: pdfBlob, filename: name + '-ED.pdf', missingPhotos }
+      return { blob: pdfBlob, filename: name + '-ED.pdf', missingPhotos, brokenPhotos }
     },
   }
 }
