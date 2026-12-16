@@ -3,10 +3,10 @@ Następna partia: v1.33 = A16 (spóźniony import zdjęć nadpisuje stan sprzed 
 Postęp: zakres D25 8/12 poprawek (v1.32); zostają A15, A16, A17, D5
 
 ## Stan (2026-12-16, partia 4)
-- v1.32 (gałąź `fix/partia-2-pdf-data`, nie wypchnięta): A12 komunikat edytora przy nieczytelnym zdjęciu, A13 MIME z rozszerzenia, A14 edycja na miniaturze zmienia tylko miniaturę, A18 jedno otwarcie edytora naraz, C1 ostrzeżenie o brakach przy PDF z listy + `LoadingOverlay` z-[90] pod komunikatami, C3 „ZIP” bez mediów jako PDF, D3 data nagłówka przesuwa sesję i zatrzymania (D26), D4 „Uzupełnij” z listy otwiera raport na sekcji; uruchomienie ma `sec-header` / `sec-session`.
+- v1.32 (3e79747): A12 komunikat edytora przy nieczytelnym zdjęciu, A13 MIME z rozszerzenia, A14 edycja na miniaturze zmienia tylko miniaturę, A18 jedno otwarcie edytora naraz, C1 ostrzeżenie o brakach przy PDF z listy + `LoadingOverlay` z-[90] pod komunikatami, C3 „ZIP” bez mediów jako PDF, D3 data nagłówka przesuwa sesję i zatrzymania (D26), D4 „Uzupełnij” z listy otwiera raport na sekcji; uruchomienie ma `sec-header` / `sec-session`.
 - Bramki: build OK, E2E 90/90; 11 nowych testów, każdy pada na v1.31 (sprawdzone na buildzie v1.31). A18: test odtwarza przeplot (drugie ✎ po wyrenderowaniu edytora) — sam podwójny klik w jednym zadaniu React scala i v1.31 go przechodzi.
 - Decyzje wykonawcy: A14 — po edycji na miniaturze kształty są wtopione (brak czystej bazy), pozycja bez `editBaseId`; D3 — przy wyczyszczonej dacie dniem odniesienia jest dzień startu sesji.
-- Produkcja: `main` = 3cfbd4b (v1.31). v1.32 czeka na „wypchnij na main”; na iPhonie v1.31 i v1.32 niesprawdzone.
+- v1.32 na produkcji: `main` = f89de60 (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Wypchnij na main”), deploy OK, strona serwuje v1.32; na iPhonie v1.31 i v1.32 niesprawdzone.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
