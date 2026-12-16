@@ -1,12 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: sekcja 5b — `DEPLOY.md` do stanu z kontem GitHub i Pages | model: Sonnet medium
-Postęp: przegląd 2026-11-30 sekcja 5: 1/4
+Następna partia: sekcja 5c — przegląd luk w testach (import z konfliktem, pełna pamięć, usuwanie, północ), dopisać tylko brakujące | model: Opus medium
+Postęp: przegląd 2026-11-30 sekcja 5: 2/4
 
-## Stan (2026-12-16, partia v1.25 — sekcja 5a: pdf.js bez eval)
-- Produkcja = `main` = v1.25 (`3364704`), wdrożone 2026-12-16 za zgodą człowieka („ok, wdróż v1.25”); deploy Pages OK, bundel na produkcji ma v1.25. `fix/partia-2-pdf-data` = `main`.
-- Oba `getDocument` (`PdfPreview.jsx`, `pdfAttachment.js`) mają `isEvalSupported: false` (CVE-2024-4367); nowy test E2E pilnuje każdego wywołania w `src`.
-- Build OK; `test:e2e` 56/56 (w tym podgląd PDF i wczytanie danych z PDF).
-- `npm audit --omit=dev`: 11 zgłoszeń, rozpisane w `PRZEGLAD-2026-11-30.md` §5 (✔ v1.25). Do paczki w przeglądarce trafiają tylko `pdfjs-dist` (obejście w kodzie), `dompurify` przez `jspdf` (nieużywane `doc.html()`) i `xlsx` (tylko zapis).
+## Stan (2026-12-16, partia 5b: DEPLOY.md)
+- Produkcja = `main` = v1.25 (`3364704`), deploy Pages OK. Kod bez zmian od v1.25.
+- `DEPLOY.md` przepisany na stan bieżący (fakty z `gh`: adres, Pages z Actions, środowisko `github-pages` tylko z `main`); `PRZEGLAD-2026-11-30.md` §5 ✔.
+- Zmiana tylko w dokumentach: `fix/partia-2-pdf-data` wyprzedza `main` o commity dokumentacji, bez wdrożenia (push `main` zrobi zbędny deploy tej samej v1.25).
+- Otwarte drobne: `APLIKACJA.md` §11–12 nieaktualne („12 testów”, „Aktualna wersja: v1.24”) — poprawić przy najbliższej zmianie kodu.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
 
 ## Obowiązujące decyzje
@@ -30,6 +30,5 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Sekcja 5c: przegląd luk w testach (import z konfliktem, pełna pamięć, usuwanie, północ) — dopisać tylko brakujące | model: Opus medium
 - Sekcja 5d: wspólny szkielet 3 formularzy — najpierw partia „-0” z planem (`szkielet_plan.md`), kod bez zmian | model: Opus high
 - Opcjonalnie: `npm audit fix` (bez `--force`) dla `tar`/`glob`/`semver`/`brace-expansion` + build + E2E | model: Sonnet medium
