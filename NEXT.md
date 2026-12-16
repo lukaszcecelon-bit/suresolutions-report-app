@@ -6,7 +6,7 @@ Postęp: zakres D27 7/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C
 - v1.37 gotowe: C5 kafelek „Dostępność” na podsumowaniu i w PDF (`availabilityPct` w `commissioningTime.js`, ta sama funkcja w eksporcie — test 92,5 % bez zmian); E6 znacznik „Sesja trwa” / „Postój trwa” (`StatusBadge.jsx`) na kartach Startu i listy + przypięcie trwającej sesji w „Wróć do pracy”; P7 obwódka Brak / Cienka / Gruba (D28).
 - Testy: 3 nowe E2E (wszystkie padają na v1.36); pełny zestaw 107/107, build OK. Porównania PDF przed/po nie robiono — kafelki uruchomienia: 5 zamiast 4, długa wartość zmniejsza font.
 - Partię zamknął próg kontekstu (230k). Na ekranie telefonu niesprawdzone: rząd „Obwódka” zabiera ~32 px wysokości edytora (pasek i tak przebuduje P6 w v1.39).
-- Commit na `fix/partia-2-pdf-data`, niewypchnięty; produkcja nadal v1.35. Deploy (push do `main`) — za zgodą człowieka. Na iPhonie v1.31–v1.37 niesprawdzone.
+- v1.37 na produkcji: `main` = 67c59d0, deploy OK (strona serwuje v1.37). Deploy (push do `main`) — za zgodą człowieka. Na iPhonie v1.31–v1.37 niesprawdzone.
 - Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu — przy konflikcie kart edycja nadal ginie tą drogą.
 - Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P13/P14`).
 - Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = obwódka kształtów (zrobione). Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
