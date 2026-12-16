@@ -1,12 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: push v1.35 do `main` (za zgodą człowieka), potem wybór kolejnego zakresu z audytu | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Następna partia: wybór kolejnego zakresu z audytu (człowiek) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
 Postęp: zakres D25 12/12 poprawek (v1.35) — zakres wykonany
 
 ## Stan (2026-12-16, partia 7)
 - v1.35 (commit „Partia 7”): D5 układ na telefonie. E2 `ReportTopBar` zawija grupy (nic nie nachodzi przy 320–375 px). E3 `StopsTable` poniżej 640 px = karty z „✎ Edytuj” na ekranie (`useMediaQuery`, jedna wersja w DOM), tabela bez łamania czasu. E4 po schowaniu dużego stopera pod nagłówkiem — pasek `fixed` ze stoperem i „⏸ ZATRZYMAJ” (`IntersectionObserver`, rootMargin −64 px). E6 karty Start/lista: `cardTitle` = klient · projekt, numer w drugiej linii.
 - Bramki: build OK, E2E 99/99. 4 nowe testy D5 — wszystkie padają na v1.34 (sprawdzone na buildzie; E2 dopiero przy 320 px, w fontach Chromium testowego 375 px się mieści).
 - Poza D5 zostaje z E6: wyróżnienie trwającej sesji uruchomienia na karcie (dziś tylko „Roboczy”) — kandydat do wyboru człowieka.
-- Produkcja: `main` = 9639c89 (v1.34); v1.35 tylko na `fix/partia-2-pdf-data`. Na iPhonie v1.31–v1.35 niesprawdzone.
+- v1.35 na produkcji: `main` = 36702df (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Push to main”), deploy OK, strona serwuje v1.35; na iPhonie v1.31–v1.35 niesprawdzone.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
