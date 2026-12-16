@@ -35,7 +35,7 @@ SharePointem) tylko po wyraźnej decyzji biznesowej.
 | Generowanie PDF | jsPDF 4.2 + jspdf-autotable 5.0 + osadzony font Roboto |
 | Podgląd PDF w apce | pdf.js (pdfjs-dist 6.x, build `legacy`) → render na `<canvas>` |
 | Paczki ZIP / sync | JSZip |
-| Eksport rejestru (XLSX) | SheetJS (`xlsx`) — leniwie, wykluczony z precache |
+| Eksport rejestru (XLSX) | SheetJS (`xlsx` 0.20.x z CDN SheetJS, nie z npm) — leniwie, wykluczony z precache |
 | Drag & drop | @dnd-kit |
 | Testy E2E | Playwright + pdf-parse (weryfikacja treści PDF) |
 | Hosting | GitHub Pages + GitHub Actions |
@@ -728,7 +728,7 @@ assets/logo.png
 
 - **Dev:** `npm run dev` (Vite, port 5173). **Build:** `npm run build`.
   **Testy E2E:** `npm run test:e2e` (Playwright).
-- **Smoke testy** (`tests/smoke.spec.js`, 60 testów; poniżej najstarsze, nowsze
+- **Smoke testy** (`tests/smoke.spec.js`, 61 testów; poniżej najstarsze, nowsze
   opisują nagłówki testów — przegląd 2026-11-30, usuwanie, pełna pamięć, listy SAT/FAT): ładowanie Home; serwisowy
   PDF z natywnym tekstem + polskie znaki; osobny PDF vs ZIP + załącznik dużych
   zdjęć; **eksport
@@ -746,7 +746,7 @@ assets/logo.png
   zwraca kod wyjścia z `tail`, NIE z Playwrighta — „exit 0" potrafi zamaskować
   padnięty test. Czytaj wiersz „N passed/failed" albo sprawdź `$LASTEXITCODE` /
   `PIPESTATUS` po samym Playwrightcie.
-- **CI/CD:** GitHub Actions buduje, instaluje Chromium, uruchamia smoke testy i
+- **CI/CD:** GitHub Actions (Node 24) buduje, instaluje Chromium, uruchamia smoke testy i
   publikuje na GitHub Pages (deploy bramkowany testami).
 
 ---
@@ -759,7 +759,12 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.28.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.29.** Skrót ostatnich zmian:
+- **v1.29** — SheetJS 0.18.5 → 0.20.3 z CDN SheetJS (`package.json` wskazuje
+  tarball `cdn.sheetjs.com`, lockfile trzyma sumę `integrity`; w npm poprawek nie
+  ma). **Nie** instalować `npm install xlsx` — wróciłoby 0.18.5; test pilnuje.
+  `overrides`: `workbox-build` → `glob` 15 (luki glob/minimatch, tylko build;
+  lista precache bez zmian). `npm audit`: 0. CI na Node 24.
 - **v1.28** — pdf.js 3→6 (D14 wykonana): build `legacy` przez `utils/pdfjs.js`,
   worker `.mjs`; CVE-2024-4367 zamknięte wersją (opcja `isEvalSupported` już nie
   istnieje — test pilnuje wersji ≥ 4.2.67 i importu tylko z `legacy`). Import

@@ -587,6 +587,16 @@ test('pdf.js: wersja z poprawką CVE i tylko build legacy (v1.28)', async () => 
   }
 })
 
+// SheetJS w npm kończy się na 0.18.5 (prototype pollution, ReDoS). Poprawki są tylko
+// na CDN SheetJS — v1.29 bierze stamtąd 0.20.3. `npm install xlsx` cofnąłby to po cichu.
+test('xlsx: SheetJS z CDN, wersja z poprawkami ≥ 0.20.2 (v1.29)', async () => {
+  const pkg = JSON.parse(await fs.readFile('package.json', 'utf8'))
+  expect(pkg.dependencies.xlsx).toMatch(/^https:\/\/cdn\.sheetjs\.com\//)
+  const { version } = JSON.parse(await fs.readFile('node_modules/xlsx/package.json', 'utf8'))
+  const [maj, min, pat] = version.split('.').map(Number)
+  expect(maj * 1e6 + min * 1e3 + pat, version).toBeGreaterThanOrEqual(20 * 1e3 + 2)
+})
+
 // =====================================================================
 // v1.9 — naprawy utraty danych z przeglądu 2026-11-30 (K1–K5, W1, W2).
 // Każdy test odtwarza scenariusz, w którym v1.8 gubiło zdjęcia albo dane.
