@@ -4,7 +4,7 @@ Następna partia: brak zaplanowanej — temat wybiera człowiek (propozycje w �
 ## Stan (2026-12-16, partie 5f–5h: zależności, v1.27)
 - 5f `npm audit fix`; 5g jsPDF 2→4 + autotable 3→5; 5h Vite 5→8 (rolldown, `codeSplitting.groups`) + plugin-react 5.2 + vite-plugin-pwa 2 + sharp 0.35. npm audit: 28 → 9 (krytyczne 3 → 1).
 - Bramki: build OK, E2E 60/60 (nowy test startu offline — sprawdzony: pada na starym wzorcu grupy `pdfjs`), 14 PDF przed/po: tekst i strony identyczne, domknięcie precache 11 plików / 0 braków, `npm run dev` OK.
-- Wdrożenie jednym pushem 5f–5h do `main` za dyspozycją człowieka 2026-12-16 („push jeden ale większy”); wynik Actions — w komunikacie zamknięcia sesji i w `git log`.
+- Wdrożenie jednym pushem 5f–5h do `main` za dyspozycją człowieka 2026-12-16 („push jeden ale większy”); Actions run 49752759332 success (build, E2E na CI, deploy); adres produkcyjny serwuje v1.27.
 - Zostaje 9: `pdfjs-dist` + `tar`/`rimraf`/`@mapbox/node-pre-gyp` (opcjonalne `canvas` z pdf.js 3, D14); `workbox-build`/`glob`/`minimatch`/`vite-plugin-pwa` (upstream Workbox, tylko build); `xlsx` (npm bez poprawki; aplikacja tylko zapisuje).
 - Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, potem porównanie tekstu i renderu stron (skrypt jednorazowy, poza repo).
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
