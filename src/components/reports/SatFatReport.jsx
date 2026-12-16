@@ -94,7 +94,9 @@ function defaultReport() {
     },
     tests: [],
     punchlist: [],
-    finalStatus: 'accepted',
+    // Audyt v1.29 D1 (decyzja D21): wynik odbioru startuje jako „nie oceniono".
+    // Domyślne „Zaakceptowano" dawało pozytywny odbiór bez świadomej decyzji.
+    finalStatus: '',
     conclusions: [],   // lista rekordów {id, text, media} (jak w serwisie)
     signatures: {
       clientName: '',
@@ -129,10 +131,11 @@ export default function SatFatReport({ navigate, reportId }) {
   const participantOps = (side) => useListField(setReport, ['participants', side], {
     confirm, removeMessage: 'Usunąć tę osobę z listy?', make: () => ({ name: '', role: '' }),
   })
-  // Test domyślnie „pass" — większość testów się udaje, mniej kliknięć.
+  // D21: nowy test bez wyniku („nie oceniono") — wcześniej domyślnie „pass",
+  // więc nieprzeklikany test trafiał do PDF jako zaliczony.
   const tests = useListField(setReport, 'tests', {
     confirm, removeMessage: 'Usunąć ten test?',
-    make: () => ({ description: '', criterion: '', status: 'pass', notes: '', media: [] }),
+    make: () => ({ description: '', criterion: '', status: '', notes: '', media: [] }),
   })
   const punch = useListField(setReport, 'punchlist', {
     confirm, removeMessage: 'Usunąć tę usterkę?',
@@ -140,10 +143,11 @@ export default function SatFatReport({ navigate, reportId }) {
   })
 
   // Quick stats for the C section header (memo — nie licz przy każdym klawiszu)
-  const { passCount, failCount, condCount } = useMemo(() => ({
+  const { passCount, failCount, condCount, unratedCount } = useMemo(() => ({
     passCount: report.tests.filter((t) => t.status === 'pass').length,
     failCount: report.tests.filter((t) => t.status === 'fail').length,
     condCount: report.tests.filter((t) => t.status === 'conditional').length,
+    unratedCount: report.tests.filter((t) => !t.status).length,
   }), [report.tests])
 
   const typeBadge = report.testType === 'fat'
@@ -254,6 +258,7 @@ export default function SatFatReport({ navigate, reportId }) {
               <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200 tabular-nums">{passCount} ✓</span>
               {condCount > 0 && <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 tabular-nums">{condCount} ~</span>}
               {failCount > 0 && <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200 tabular-nums">{failCount} ✗</span>}
+              {unratedCount > 0 && <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 tabular-nums" title="Testy bez wyniku">{unratedCount} ?</span>}
             </>
           ) : (
             <span className="text-gray-500 dark:text-gray-400">{report.tests.length}</span>
@@ -299,6 +304,9 @@ export default function SatFatReport({ navigate, reportId }) {
                   value={t.status}
                   onChange={(k) => tests.update(t.id, { status: k })}
                 />
+                {!t.status && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">Nie oceniono — wybierz wynik testu.</p>
+                )}
               </div>
               <div>
                 <label className="field-label">Uwagi (opcjonalnie)</label>
@@ -382,6 +390,9 @@ export default function SatFatReport({ navigate, reportId }) {
           value={report.finalStatus}
           onChange={(k) => setReport((r) => ({ ...r, finalStatus: k }))}
         />
+        {!report.finalStatus && (
+          <p className="text-sm text-amber-600 dark:text-amber-400 mt-2">Nie oceniono — wybierz status końcowy odbioru.</p>
+        )}
       </div>
 
       <SectionCard id="sec-f" title="F. Wnioski i komentarze ogólne" count={(report.conclusions || []).length}>

@@ -94,9 +94,11 @@ function measures(r) {
     m.testsFail = tests.filter((t) => t.status === 'fail').length
     m.testsCond = tests.filter((t) => t.status === 'conditional').length
     m.testsNa = na
-    // FPY liczone BEZ testów N/A — „nie dotyczy" nie jest ani zaliczeniem,
-    // ani oblaniem, więc nie ma prawa psuć wskaźnika.
-    m.fpy = pct(m.testsPass, tests.length - na)
+    // FPY liczone BEZ testów N/A i bez nieocenionych (D21, od v1.30 nowy test
+    // startuje bez wyniku) — ani jedno, ani drugie nie jest zaliczeniem ani
+    // oblaniem, więc nie ma prawa psuć wskaźnika.
+    const unrated = tests.filter((t) => !t.status).length
+    m.fpy = pct(m.testsPass, tests.length - na - unrated)
     m.punch = punch.length
     m.punchCritical = punch.filter((p) => p.priority === 'critical').length
     m.participants = list(r.participants?.client).length + list(r.participants?.vendor).length
@@ -168,7 +170,7 @@ const FACT_COLUMNS = [
   { key: 'FPY [%]',        id: 'fpy_pct',          width: 9,  get: (r, m) => m.fpy ?? '' },
   { key: 'Usterki',        id: 'usterki',          width: 9,  get: (r, m) => m.punch ?? '' },
   { key: 'Usterki krytyczne', id: 'usterki_krytyczne', width: 16, get: (r, m) => m.punchCritical ?? '' },
-  { key: 'Wynik odbioru',  id: 'wynik_odbioru',    width: 24, get: (r) => (r.type === 'satfat' ? label(SATFAT_FINAL_LABELS, r.finalStatus) : '') },
+  { key: 'Wynik odbioru',  id: 'wynik_odbioru',    width: 24, get: (r) => (r.type === 'satfat' ? (label(SATFAT_FINAL_LABELS, r.finalStatus) || 'Nie oceniono') : '') },
   { key: 'wynik_key',      id: 'wynik_odbioru_key', width: 12, get: (r) => (r.type === 'satfat' ? txt(r.finalStatus) : '') },
   { key: 'Uczestnicy',     id: 'uczestnicy',       width: 11, get: (r, m) => m.participants ?? '' },
   { key: 'Dokument ref.',  id: 'dokument_ref',     width: 22, get: (r) => (r.type === 'satfat' ? txt(r.info?.referenceDoc) : '') },
@@ -246,7 +248,7 @@ const CHILD_TABLES = [
       { key: 'Nr',         id: 'nr',         width: 6,  get: (t, i) => i + 1 },
       { key: 'Opis',       id: 'opis',       width: 45, get: (t) => txt(t.description) },
       { key: 'Kryterium',  id: 'kryterium',  width: 35, get: (t) => txt(t.criterion) },
-      { key: 'Wynik',      id: 'wynik',      width: 14, get: (t) => label(TEST_STATUS_LABELS, t.status) },
+      { key: 'Wynik',      id: 'wynik',      width: 14, get: (t) => label(TEST_STATUS_LABELS, t.status) || 'Nie oceniono' },
       { key: 'wynik_key',  id: 'wynik_key',  width: 12, get: (t) => txt(t.status) },
       { key: 'Uwagi',      id: 'uwagi',      width: 35, get: (t) => txt(t.notes) },
       { key: 'Zdjęcia',    id: 'zdjecia',    width: 8,  get: (t) => countImages(t.media) },

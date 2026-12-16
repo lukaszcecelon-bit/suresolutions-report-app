@@ -89,6 +89,27 @@ function buildWarnings(report) {
       out.push({ label: `Kilometry dojazdu „${report.visit.travelKm}” to nie liczba — nie trafią do PDF-a`, sectionId: 'sec-a' })
     }
   }
+  // Audyt v1.29 D1 (decyzja D21): test i odbiór bez wyniku = ostrzeżenie
+  // „mimo to", nie brak krytyczny. W PDF wychodzą jako „nie oceniono".
+  if (report.type === 'satfat') {
+    const tests = Array.isArray(report.tests) ? report.tests : []
+    const unrated = tests.filter((t) => !t.status).length
+    if (unrated > 0) {
+      out.push({ label: `Testy bez wyniku: ${unrated} — w PDF „nie oceniono”`, sectionId: 'sec-c' })
+    }
+    const noDesc = tests.filter((t) => !String(t.description || '').trim()).length
+    if (noDesc > 0) {
+      out.push({ label: `Testy bez opisu: ${noDesc}`, sectionId: 'sec-c' })
+    }
+    if (!report.finalStatus) {
+      out.push({ label: 'Status końcowy odbioru nie wybrany — w PDF „nie oceniono”', sectionId: 'sec-e' })
+    }
+  }
+  // D22: zatrzymanie bez powodu (np. okno edycji zamknięte przeładowaniem).
+  if (report.type === 'commissioning') {
+    const noReason = (report.stops || []).filter((s) => !s.reason).length
+    if (noReason > 0) out.push({ label: `Zatrzymania bez powodu: ${noReason}`, sectionId: null })
+  }
   return out
 }
 

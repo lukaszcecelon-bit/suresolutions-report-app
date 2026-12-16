@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import MediaUploader from '../../common/MediaUploader.jsx'
 import { MicTextarea } from '../../common/VoiceMic.jsx'
 import { timeHHMM } from '../../../utils/commissioningTime.js'
@@ -5,14 +6,25 @@ import { timeHHMM } from '../../../utils/commissioningTime.js'
 // Modal edycji istniejącego zatrzymania (Faza 2 i 3). Edycja „na żywo":
 // każda zmiana idzie od razu do raportu (onPatch*), więc MediaUploader działa
 // wprost na rekordzie — bez rozjazdu szkic/zapis i osieroconych blobów.
+// D22: zatrzymanie dodane ręcznie startuje bez powodu — okno nie zamknie się,
+// dopóki powód nie zostanie wybrany (można je za to usunąć).
 export default function EditStopModal({ stop, reasons, onPatch, onPatchStart, onPatchDuration, onDelete, onClose }) {
+  const [reasonMissing, setReasonMissing] = useState(false)
+  const close = () => {
+    if (!stop.reason) {
+      setReasonMissing(true)
+      document.getElementById('edit-stop-reason')?.focus()
+      return
+    }
+    onClose()
+  }
   return (
     <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white dark:bg-gray-800 rounded-xl w-full max-w-md p-5 space-y-4 my-4 max-h-[calc(100vh-2rem)] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold dark:text-gray-100">Edytuj zatrzymanie</h3>
           <button
-            onClick={onClose}
+            onClick={close}
             className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl leading-none px-1"
             aria-label="Zamknij"
           >
@@ -63,14 +75,22 @@ export default function EditStopModal({ stop, reasons, onPatch, onPatchStart, on
         </div>
 
         <div>
-          <label className="field-label">Powód zatrzymania</label>
+          <label className="field-label" htmlFor="edit-stop-reason">Powód zatrzymania *</label>
           <select
-            className="field-input"
-            value={stop.reason}
-            onChange={(e) => onPatch({ reason: e.target.value })}
+            id="edit-stop-reason"
+            className={'field-input' + (reasonMissing && !stop.reason ? ' border-red-500 ring-2 ring-red-500/30' : '')}
+            value={stop.reason || ''}
+            aria-invalid={reasonMissing && !stop.reason}
+            onChange={(e) => { setReasonMissing(false); onPatch({ reason: e.target.value }) }}
           >
+            <option value="" disabled>— wybierz powód —</option>
             {reasons.map((r) => <option key={r} value={r}>{r}</option>)}
+            {/* Powód spoza listy (usunięty później z Ustawień) — zostaje widoczny. */}
+            {stop.reason && !reasons.includes(stop.reason) && <option value={stop.reason}>{stop.reason}</option>}
           </select>
+          {reasonMissing && !stop.reason && (
+            <p className="text-sm text-red-600 mt-1" role="alert">Wybierz powód zatrzymania albo usuń ten wpis.</p>
+          )}
         </div>
         {stop.reason === 'Inne' && (
           <div>
@@ -106,7 +126,7 @@ export default function EditStopModal({ stop, reasons, onPatch, onPatchStart, on
           >
             🗑 Usuń zatrzymanie
           </button>
-          <button onClick={onClose} className="btn-success flex-1">
+          <button onClick={close} className="btn-success flex-1">
             Gotowe
           </button>
         </div>

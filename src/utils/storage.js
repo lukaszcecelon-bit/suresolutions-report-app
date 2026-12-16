@@ -505,7 +505,7 @@ export function cloneReport(source) {
       },
       tests: [],                                            // tests are per-session — never carry over
       punchlist: [],                                        // ditto
-      finalStatus: 'accepted',
+      finalStatus: '',                                      // D21: nowy odbiór = „nie oceniono"
       conclusions: [],                                      // lista rekordów (jak w serwisie)
       signatures: { clientName: '', clientDate: '', vendorName: '', vendorDate: '' },
       media: [],

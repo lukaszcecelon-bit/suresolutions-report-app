@@ -114,10 +114,16 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     setEditingItem(null)
   }
 
+  // A2 (audyt v1.29, Z15): jeden zapis naraz. Drugi „Zapisz" przy pierwszej
+  // edycji brał już spłaszczony obraz za czystą bazę (adnotacji nie dało się
+  // potem usunąć). Edytor blokuje się sam; to druga linia obrony.
+  const annotationSavingRef = useRef(false)
   const onAnnotationSave = async (payload) => {
+    if (annotationSavingRef.current) return
     const item = editingItem
     const annotatedBlob = payload?.blob
     if (!item || !annotatedBlob) { closeAnnotator(); return }
+    annotationSavingRef.current = true
     try {
       // Persist the EDITABLE state so annotations can be corrected later:
       //   editBaseId → clean base image (no shapes baked), shapes → vector overlay.
@@ -146,6 +152,7 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
     } catch (e) {
       toast.error('Błąd zapisu zdjęcia: ' + (e.message || e))
     } finally {
+      annotationSavingRef.current = false
       closeAnnotator()
     }
   }

@@ -27,7 +27,9 @@ export default function StopsTable({ stops, onEdit }) {
                 <td className="py-2 pr-2 tabular-nums">{timeHHMM(s.startAt)}</td>
                 <td className="py-2 pr-2 tabular-nums">{formatDurationShort(s.durationMs)}</td>
                 <td className="py-2 pr-2">
-                  {s.reason === 'Inne' && s.customReason ? s.customReason : s.reason}
+                  {s.reason
+                    ? (s.reason === 'Inne' && s.customReason ? s.customReason : s.reason)
+                    : <span className="text-amber-600 dark:text-amber-400">brak powodu</span>}
                 </td>
                 <td className="py-2 pr-2 text-gray-600 dark:text-gray-300">{s.comment || '—'}</td>
                 <td className="py-2 pr-2 text-gray-600 dark:text-gray-300 whitespace-nowrap">

@@ -242,8 +242,12 @@ test('uruchomienie: powrót do zatrzymanej maszyny daje wznowienie + tryb ręczn
   await page.goto('/#/commissioning/r_stuck')
 
   // Modal odtwarza się z danych raportu → maszynę da się wznowić.
+  // D22 (v1.30): stary szkic nie ma powodu — wznowienie wymaga jego wyboru.
   const resume = page.getByRole('button', { name: /Zapisz i wznów/ })
   await expect(resume).toBeVisible()
+  await resume.click()
+  await expect(page.getByText(/bez niego nie można wznowić/)).toBeVisible()
+  await page.locator('#stop-reason').selectOption({ index: 1 })
   await resume.click()
   await expect(page.getByText(/Log zatrzymań \(1\)/)).toBeVisible()
 
@@ -671,6 +675,29 @@ const idb = (page, op, args) => page.evaluate(([op, args]) => new Promise((resol
         const blob = v instanceof Blob ? v : v?.blob
         if (!blob) { resolve(null); return }
         createImageBitmap(blob).then((b) => resolve({ w: b.width, h: b.height }), reject)
+      }
+      r.onerror = () => reject(r.error)
+    } else if (op === 'red') {
+      // Liczba „czerwonych" pikseli (adnotacja domyślnym kolorem) w obrazie albo w
+      // prostokącie `box` — zdjęcia testowe są jednolicie niebieskie.
+      const r = db.transaction(args.store).objectStore(args.store).get(args.key)
+      r.onsuccess = () => {
+        db.close()
+        const v = r.result
+        const blob = v instanceof Blob ? v : v?.blob
+        if (!blob) { resolve(-1); return }
+        createImageBitmap(blob).then((bmp) => {
+          const c = new OffscreenCanvas(bmp.width, bmp.height)
+          const ctx = c.getContext('2d')
+          ctx.drawImage(bmp, 0, 0)
+          const b = args.box || { x: 0, y: 0, w: bmp.width, h: bmp.height }
+          const d = ctx.getImageData(b.x, b.y, b.w, b.h).data
+          let n = 0
+          // rule 'ink': wszystko, co nie jest niebieskim tłem (czerwień i biała obwódka napisu).
+          const hit = args.rule === 'ink' ? (i) => d[i] > 120 : (i) => d[i] > 170 && d[i + 1] < 120 && d[i + 2] < 120
+          for (let i = 0; i < d.length; i += 4) if (hit(i)) n++
+          resolve(n)
+        }, reject)
       }
       r.onerror = () => reject(r.error)
     }
@@ -1937,7 +1964,8 @@ test('5d: SAT/FAT — dodaj i usuń test oraz uczestnika przez wspólne listy', 
   await page.getByRole('button', { name: '+ Dodaj test' }).click()
   await expect.poll(async () => (await readReport(page, 'r_sf')).tests.length).toBe(3)
   const added = (await readReport(page, 'r_sf')).tests[2]
-  expect(added).toMatchObject({ description: '', criterion: '', status: 'pass', notes: '', media: [] })
+  // D21 (v1.30): nowy test bez wyniku („nie oceniono"), nie „zaliczony".
+  expect(added).toMatchObject({ description: '', criterion: '', status: '', notes: '', media: [] })
   expect(added.id).toBeTruthy()
 
   // „Anuluj" w pytaniu — test zostaje.
@@ -1980,4 +2008,453 @@ test('v1.27: po instalacji service workera apka startuje offline', async ({ page
   } finally {
     await page.context().setOffline(false)
   }
+})
+
+// =====================================================================
+// v1.30 — audyt v1.29 (AUDYT-2026-12-16.md): pakiet A (silnik zdjęć),
+// audyt-D1 (SAT/FAT bez domyślnego „zaliczony", D21), audyt-D2 (powód
+// zatrzymania wymagany, D22). Każdy test odtwarza scenariusz z audytu.
+// =====================================================================
+
+// Jednolicie niebieskie zdjęcie — czerwone piksele w wyniku to adnotacje.
+const bluePhoto = (w, h) => sharp({ create: { width: w, height: h, channels: 3, background: { r: 40, g: 90, b: 200 } } }).jpeg({ quality: 95 }).toBuffer()
+
+const addPhoto = async (page, id, buf) => {
+  await page.goto(`/#/service/${id}`)
+  await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: buf })
+  await expect(page.getByRole('button', { name: 'Edytuj zdjęcie (adnotacje)' })).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => !!firstImage(await readReport(page, id))?.originalId, { timeout: 30_000 }).toBe(true)
+}
+const annotatorSave = (page) => page.getByRole('button', { name: 'Zapisz', exact: true })
+const openAnnotator = async (page) => {
+  await page.getByRole('button', { name: 'Edytuj zdjęcie (adnotacje)' }).click()
+  await expect(annotatorSave(page)).toBeEnabled({ timeout: 60_000 })
+}
+// px obrazu → px ekranu przy widoku dopasowanym (po bieżącym układzie edytora).
+const imgToScreen = async (page, iw, ih) => {
+  await page.waitForTimeout(200) // ResizeObserver → ponowne dopasowanie
+  const b = await page.locator('div.fixed.inset-0.bg-black canvas').first().boundingBox()
+  const s = Math.min(b.width / iw, b.height / ih)
+  const ox = b.x + (b.width - iw * s) / 2, oy = b.y + (b.height - ih * s) / 2
+  const f = (x, y) => ({ x: ox + x * s, y: oy + y * s })
+  f.scale = s
+  return f
+}
+const dragMouse = async (page, a, b) => {
+  await page.mouse.move(a.x, a.y)
+  await page.mouse.down()
+  await page.mouse.move(b.x, b.y, { steps: 8 })
+  await page.mouse.up()
+}
+const saveAnnotator = async (page) => {
+  await annotatorSave(page).click()
+  await expect(annotatorSave(page)).toHaveCount(0, { timeout: 60_000 })
+}
+const savedShapes = async (page, id) => firstImage(await readReport(page, id))?.shapes || []
+// Przyciski narzędzi mają ikonę i podpis — dopasowanie po końcu nazwy.
+const tool = (page, label) => page.getByRole('button', { name: new RegExp(label + '$') })
+
+test('A1: kadr zaczynający się poza (0,0) zachowuje adnotacje leżące w kadrze (v1.30)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a1')])
+  await addPhoto(page, 'r_a1', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  let at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(650, 300), at(800, 450))
+
+  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  at = await imgToScreen(page, 1000, 800)
+  // Ramka startuje z marginesem 6 % — lewy górny róg z (60, 48) do (550, 50).
+  await dragMouse(page, at(60, 48), at(550, 50))
+  await page.getByRole('button', { name: 'Zastosuj kadr' }).click()
+  await saveAnnotator(page)
+
+  // v1.29: strzałka znikała (filtr „w kadrze" na starych współrzędnych).
+  await expect.poll(async () => (await savedShapes(page, 'r_a1')).length).toBe(1)
+  const s = (await savedShapes(page, 'r_a1'))[0]
+  expect(Math.abs(s.x1 - 100)).toBeLessThan(8)
+  expect(Math.abs(s.y1 - 250)).toBeLessThan(8)
+  const base = await idb(page, 'dims', { store: 'originals', key: firstImage(await readReport(page, 'r_a1')).editBaseId })
+  expect(Math.abs(base.w - 390)).toBeLessThan(8)
+  expect(Math.abs(base.h - 702)).toBeLessThan(8)
+})
+
+test('A2: zapis zdjęcia blokuje edytor ze wskaźnikiem; drugie „Zapisz" nie psuje czystej bazy (v1.30)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a2')])
+  await addPhoto(page, 'r_a2', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  const at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(300, 300), at(600, 500))
+
+  // Kodowanie spowolnione do 800 ms — okno, w którym v1.29 przyjmowało drugi zapis.
+  await page.evaluate(() => {
+    const orig = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (cb, ...rest) { return orig.call(this, (b) => setTimeout(() => cb(b), 800), ...rest) }
+  })
+  const editor = page.locator('div.fixed.inset-0.bg-black')
+  await annotatorSave(page).click()
+  await expect(page.getByText('Zapisywanie zdjęcia…')).toBeVisible()
+  await expect(annotatorSave(page)).toBeDisabled()
+  await expect(editor.getByRole('button', { name: 'Anuluj', exact: true })).toBeDisabled()
+  await annotatorSave(page).click({ force: true, timeout: 2000 }).catch(() => {})
+  await expect(annotatorSave(page)).toHaveCount(0, { timeout: 60_000 })
+
+  await expect.poll(async () => (await savedShapes(page, 'r_a2')).length).toBe(1)
+  const item = firstImage(await readReport(page, 'r_a2'))
+  // Czysta baza bez strzałki (adnotację da się usunąć), eksport ze strzałką.
+  expect(await idb(page, 'red', { store: 'originals', key: item.editBaseId })).toBe(0)
+  expect(await idb(page, 'red', { store: 'originals', key: item.originalId })).toBeGreaterThan(200)
+})
+
+test('A5: górne „Zapisz" zatwierdza wpisywany tekst i rozpoczęty kadr (v1.30)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a5')])
+  await addPhoto(page, 'r_a5', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  await tool(page, 'Tekst').click()
+  let at = await imgToScreen(page, 1000, 800)
+  await page.mouse.click(at(300, 300).x, at(300, 300).y)
+  await page.getByPlaceholder('Wpisz tekst…').fill('Wyciek oleju')
+  await saveAnnotator(page) // bez „Gotowe"
+  await expect.poll(async () => (await savedShapes(page, 'r_a5')).map((s) => s.text)).toEqual(['Wyciek oleju'])
+
+  // Kadr ustawiony, ale nie zastosowany → „Zapisz" i tak go stosuje.
+  await openAnnotator(page)
+  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(940, 752), at(700, 600))
+  await saveAnnotator(page)
+  await expect.poll(async () => {
+    const id = firstImage(await readReport(page, 'r_a5')).editBaseId
+    return (await idb(page, 'dims', { store: 'originals', key: id }))?.w
+  }).toBeLessThan(700)
+})
+
+test('A6: przeciągnięcie we wnętrzu i przy kształcie rysuje nowy, krótkie dotknięcie zaznacza (v1.30)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a6')])
+  await addPhoto(page, 'r_a6', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  await tool(page, 'Prostokąt').click()
+  let at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(200, 200), at(600, 600))
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  at = await imgToScreen(page, 1000, 800)
+
+  // Wnętrze prostokąta: rysujemy nowy, stary zostaje na miejscu.
+  await dragMouse(page, at(300, 300), at(500, 500))
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  at = await imgToScreen(page, 1000, 800)
+  // Przy obrysie (w zasięgu dawnego progu 14 px): ruch palca = nowy kształt.
+  await dragMouse(page, at(205, 400), at(400, 450))
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  at = await imgToScreen(page, 1000, 800)
+  // Krótkie dotknięcie obrysu zaznacza kształt.
+  await page.mouse.click(at(200, 400).x, at(200, 400).y)
+  await expect(page.getByText('Edycja zaznaczonego')).toBeVisible()
+
+  // Gruba strzałka: dotknięcie 90 px od grotu (v1.29 łapało do 3,5 × grubość) rysuje nową.
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  await tool(page, 'Strzałka').click()
+  await page.getByRole('button', { name: 'Gruba', exact: true }).click()
+  at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(650, 100), at(900, 100))
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(900, 190), at(800, 300))
+  await saveAnnotator(page)
+
+  await expect.poll(async () => (await savedShapes(page, 'r_a6')).length).toBe(5)
+  const shapes = await savedShapes(page, 'r_a6')
+  const [rect, inner, near, arrow] = shapes
+  expect(rect.type).toBe('rect')
+  for (const [k, v] of [['x1', 200], ['y1', 200], ['x2', 600], ['y2', 600]]) expect(Math.abs(rect[k] - v)).toBeLessThan(6)
+  expect(inner.type).toBe('rect')
+  expect(near.type).toBe('rect')
+  expect(arrow.type).toBe('arrow')
+  expect(Math.abs(arrow.x2 - 900)).toBeLessThan(6)
+  expect(Math.abs(arrow.y2 - 100)).toBeLessThan(6)
+})
+
+test('A7: napis przy prawej krawędzi i przesunięty kształt zostają w obrębie zdjęcia (v1.30)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a7')])
+  await addPhoto(page, 'r_a7', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  await tool(page, 'Tekst').click()
+  let at = await imgToScreen(page, 1000, 800)
+  await page.mouse.click(at(980, 400).x, at(980, 400).y)
+  await page.getByPlaceholder('Wpisz tekst…').fill('Luz 2 mm')
+  await page.getByRole('button', { name: 'Gotowe' }).click()
+
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  await tool(page, 'Prostokąt').click()
+  at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(300, 300), at(500, 500))
+  at = await imgToScreen(page, 1000, 800)
+  // Zaznaczony prostokąt ciągniemy daleko za prawą krawędź zdjęcia.
+  await dragMouse(page, at(300, 400), at(1400, 400))
+  await saveAnnotator(page)
+
+  await expect.poll(async () => (await savedShapes(page, 'r_a7')).length).toBe(2)
+  const [text, rect] = await savedShapes(page, 'r_a7')
+  const textW = await page.evaluate((s) => {
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.font = `bold ${s.w * 3}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`
+    return ctx.measureText(s.text).width
+  }, text)
+  expect(text.x1).toBeGreaterThanOrEqual(0)
+  expect(text.x1 + textW).toBeLessThanOrEqual(1000.5)
+  expect(Math.max(rect.x1, rect.x2)).toBeLessThanOrEqual(1000.5)
+  expect(Math.abs(Math.abs(rect.x2 - rect.x1) - 200)).toBeLessThan(6) // rozmiar bez zmian
+})
+
+test('A8: powiększenie przetrwa zmianę układu po zaznaczeniu kształtu (v1.30)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a8')])
+  await addPhoto(page, 'r_a8', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  const zoomIn = page.getByRole('button', { name: 'Powiększ' })
+  await zoomIn.click()
+  await zoomIn.click()
+  const pct = page.locator('div.fixed.inset-0.bg-black').getByText(/^\d+%$/)
+  await expect(pct).toHaveText('169%')
+  // Rysunek zaznacza kształt → pasek „Zaznaczone" zmienia wysokość płótna.
+  const b = await page.locator('div.fixed.inset-0.bg-black canvas').first().boundingBox()
+  await dragMouse(page, { x: b.x + b.width * 0.4, y: b.y + b.height * 0.4 }, { x: b.x + b.width * 0.6, y: b.y + b.height * 0.5 })
+  await expect(page.getByRole('button', { name: 'Odznacz' })).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(pct).not.toHaveText('100%')
+})
+
+test('A9: wielkość napisu nie zależy od ekranu; uchwyt dwuwierszowego napisu nie podwaja fontu (v1.30)', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.setViewportSize({ width: 375, height: 812 })
+  // Seed tylko raz — test przeładowuje stronę z podmienionym raportem.
+  await page.addInitScript((r) => {
+    if (sessionStorage.getItem('a9.seeded')) return
+    localStorage.setItem('suresolutions.report.v2:' + r.id, JSON.stringify(r))
+    sessionStorage.setItem('a9.seeded', '1')
+  }, serviceReport('r_a9'))
+  await addPhoto(page, 'r_a9', await bluePhoto(4000, 3000))
+  const { originalId } = firstImage(await readReport(page, 'r_a9'))
+  await idb(page, 'copy', { store: 'originals', from: originalId, to: 'a9_base' })
+  // Napis z komputera: font 12 px obrazu (w = 4). v1.29 na telefonie (dopasowanie
+  // ≈ 0,09) rysowało go fontem 16/0,09 ≈ 178 px — także w zapisanym eksporcie.
+  await page.evaluate(() => {
+    const k = 'suresolutions.report.v2:r_a9'
+    const r = JSON.parse(localStorage.getItem(k))
+    const m = r.actions[0].media.find((x) => x.kind === 'image')
+    m.editBaseId = 'a9_base'
+    m.shapes = [{ id: 't1', type: 'text', x1: 100, y1: 100, text: 'AB', color: '#EF4444', w: 4 }]
+    localStorage.setItem(k, JSON.stringify(r))
+  })
+  await page.reload()
+  await openAnnotator(page)
+  await saveAnnotator(page)
+  const ink = () => idb(page, 'red', { store: 'originals', key: originalId, rule: 'ink', box: { x: 0, y: 0, w: 600, h: 400 } })
+  await expect.poll(ink, { timeout: 30_000 }).toBeGreaterThan(0) // eksport z napisem już zapisany
+  expect(await ink()).toBeLessThan(1500)
+  await page.waitForTimeout(1000) // autozapis raportu, zanim podmienimy kształty
+
+  // Uchwyt rozmiaru dwuwierszowego napisu: +10 px wysokości ≈ +4 px fontu, nie ×2.
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.evaluate(() => {
+    const k = 'suresolutions.report.v2:r_a9'
+    const r = JSON.parse(localStorage.getItem(k))
+    const m = r.actions[0].media.find((x) => x.kind === 'image')
+    m.shapes = [{ id: 't2', type: 'text', x1: 400, y1: 400, text: 'A\nB', color: '#EF4444', w: 40 }]
+    localStorage.setItem(k, JSON.stringify(r))
+  })
+  await page.reload()
+  await openAnnotator(page)
+  const tw = await page.evaluate(() => {
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.font = 'bold 120px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif'
+    return Math.max(ctx.measureText('A').width, ctx.measureText('B').width)
+  })
+  let at = await imgToScreen(page, 4000, 3000)
+  await page.mouse.click(at(400 + tw / 2, 450).x, at(400 + tw / 2, 450).y) // zaznacz napis
+  await expect(page.getByText('Edycja zaznaczonego')).toBeVisible()
+  at = await imgToScreen(page, 4000, 3000)
+  const handle = at(400 + tw, 400 + 2 * 1.25 * 120) // dolny prawy róg napisu
+  await dragMouse(page, handle, { x: handle.x, y: handle.y + 30 * at.scale })
+  await saveAnnotator(page)
+  await expect.poll(async () => (await savedShapes(page, 'r_a9'))[0]?.w).toBeGreaterThan(40.5)
+  expect((await savedShapes(page, 'r_a9'))[0].w).toBeLessThan(46) // v1.29: ≈ 88 (×2)
+})
+
+// Zdarzenia wskaźnika wysyłane wprost do płótna — Playwright nie ma dwóch palców.
+const pointer = (page, type, id, p) => page.evaluate(([type, id, p]) => {
+  const c = document.querySelector('div.fixed.inset-0.bg-black canvas')
+  c.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: id === 21 }))
+}, [type, id, p])
+
+test('A10: drugi palec albo przerwany dotyk w trakcie przesuwania cofa przesunięcie (v1.30)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a10')])
+  await addPhoto(page, 'r_a10', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  await tool(page, 'Prostokąt').click()
+  let at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(300, 300), at(500, 500))
+  at = await imgToScreen(page, 1000, 800)
+
+  // Przesuwanie zaznaczonego prostokąta → drugi palec (pinch) → puszczenie.
+  await pointer(page, 'pointerdown', 21, at(300, 400))
+  await pointer(page, 'pointermove', 21, at(400, 450))
+  await pointer(page, 'pointerdown', 22, at(700, 650))
+  await pointer(page, 'pointerup', 22, at(700, 650))
+  await pointer(page, 'pointerup', 21, at(400, 450))
+  // Przesuwanie przerwane przez system (pointercancel).
+  await pointer(page, 'pointerdown', 31, at(300, 400))
+  await pointer(page, 'pointermove', 31, at(350, 300))
+  await pointer(page, 'pointercancel', 31, at(350, 300))
+  await saveAnnotator(page)
+
+  await expect.poll(async () => (await savedShapes(page, 'r_a10')).length).toBe(1)
+  const s = (await savedShapes(page, 'r_a10'))[0]
+  for (const [k, v] of [['x1', 300], ['y1', 300], ['x2', 500], ['y2', 500]]) expect(Math.abs(s[k] - v)).toBeLessThan(6)
+})
+
+test('A11: krótka strzałka ma grot krótszy od niej — nic nie wystaje za jej początek (v1.30)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_a11')])
+  await addPhoto(page, 'r_a11', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  await page.getByRole('button', { name: 'Gruba', exact: true }).click()
+  const at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(300, 300), at(330, 300))
+  await saveAnnotator(page)
+  await expect.poll(async () => (await savedShapes(page, 'r_a11')).length).toBe(1)
+  const { originalId } = firstImage(await readReport(page, 'r_a11'))
+  // v1.29: trzon kończył się 3,5 × grubość przed czubkiem, czyli daleko za początkiem.
+  expect(await idb(page, 'red', { store: 'originals', key: originalId, box: { x: 0, y: 200, w: 280, h: 200 } })).toBe(0)
+  expect(await idb(page, 'red', { store: 'originals', key: originalId, box: { x: 280, y: 250, w: 70, h: 100 } })).toBeGreaterThan(50)
+})
+
+const commissioningReport = (id, extra = {}) => ({
+  id, type: 'commissioning', status: 'draft', schemaVersion: 4,
+  createdAt: '2026-12-16T07:00:00.000Z', updatedAt: '2026-12-16T07:00:00.000Z',
+  header: { reportNumber: `URU-${id}`, projectNumber: '99-300', projectName: 'Linia', machineName: 'Wtryskarka', date: '2026-12-16', author: 'Jan', client: 'Klient' },
+  phase: 'running', manual: false,
+  sessionStartAt: new Date(Date.now() - 3600_000).toISOString(), sessionEndAt: null,
+  activeStop: null, stops: [], observations: [], conclusions: [], generalMedia: [],
+  ...extra,
+})
+
+test('A3: usunięcie zatrzymania kasuje jego pliki (z czystą bazą) dopiero po udanym zapisie (v1.30)', async ({ page }) => {
+  const photo = { id: 'm1', kind: 'image', photoId: 'p_a3', originalId: 'o_a3', editBaseId: 'e_a3', filename: 'a.jpg', description: '' }
+  await seedReports(page, [commissioningReport('r_a3', {
+    phase: 'finished', status: 'completed', sessionEndAt: new Date().toISOString(),
+    stops: [{ id: 's1', startAt: new Date(Date.now() - 1800_000).toISOString(), endAt: new Date(Date.now() - 1700_000).toISOString(), durationMs: 100_000, reason: 'Awaria', customReason: '', comment: '', media: [photo] }],
+  })])
+  await failReportWritesWhen(page, 'a3.fail')
+  await page.goto('/#/commissioning/r_a3')
+  await idb(page, 'put', { store: 'images', entries: [['p_a3', 'data:image/jpeg;base64,AAAA']] })
+  await idb(page, 'put', { store: 'originals', entries: [['o_a3', 'blob'], ['e_a3', 'blob']] })
+
+  await page.getByRole('button', { name: 'Edytuj zatrzymanie 1' }).click()
+  await page.evaluate(() => sessionStorage.setItem('a3.fail', '1'))
+  await page.getByRole('button', { name: /Usuń zatrzymanie/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click()
+  await expect(page.getByText('NIE ZAPISANO')).toBeVisible()
+  await page.waitForTimeout(500)
+  // Zapis padł → na dysku zatrzymanie nadal jest, więc jego pliki też.
+  expect((await readReport(page, 'r_a3')).stops).toHaveLength(1)
+  expect(await idb(page, 'keys', { store: 'images' })).toContain('p_a3')
+  expect(await idb(page, 'keys', { store: 'originals' })).toEqual(expect.arrayContaining(['o_a3', 'e_a3']))
+
+  await page.evaluate(() => { sessionStorage.removeItem('a3.fail'); window.dispatchEvent(new Event('pagehide')) })
+  await expect.poll(async () => (await readReport(page, 'r_a3')).stops.length).toBe(0)
+  await expect.poll(async () => (await idb(page, 'keys', { store: 'originals' })).filter((k) => k === 'o_a3' || k === 'e_a3')).toEqual([])
+  expect(await idb(page, 'keys', { store: 'images' })).not.toContain('p_a3')
+})
+
+test('A4: „Anuluj zatrzymanie" z komentarzem i zdjęciem pyta; pusty szkic znika od razu (v1.30)', async ({ page }) => {
+  const photo = { id: 'm1', kind: 'image', photoId: 'p_a4', originalId: 'o_a4', filename: 'a.jpg', description: '' }
+  await seedReports(page, [commissioningReport('r_a4', {
+    phase: 'stopped',
+    activeStop: { startAt: new Date(Date.now() - 60_000).toISOString(), reason: '', customReason: '', comment: 'Wyciek oleju', media: [photo] },
+  })])
+  await page.goto('/#/commissioning/r_a4')
+  await idb(page, 'put', { store: 'images', entries: [['p_a4', 'data:image/jpeg;base64,AAAA']] })
+  await idb(page, 'put', { store: 'originals', entries: [['o_a4', 'blob']] })
+
+  const cancel = page.getByRole('button', { name: 'Anuluj zatrzymanie' })
+  await cancel.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('komentarz i 1 plik foto/wideo')
+  await dialog.getByRole('button', { name: 'Wróć' }).click()
+  await expect(page.getByText('Zatrzymanie maszyny', { exact: true })).toBeVisible()
+  expect((await readReport(page, 'r_a4')).activeStop.comment).toBe('Wyciek oleju')
+
+  await cancel.click()
+  await dialog.getByRole('button', { name: 'Anuluj zatrzymanie' }).click()
+  await expect(page.getByRole('button', { name: /ZATRZYMANIE MASZYNY/ })).toBeVisible()
+  await expect.poll(async () => (await readReport(page, 'r_a4')).activeStop).toBeNull()
+  await expect.poll(async () => (await idb(page, 'keys', { store: 'originals' })).includes('o_a4')).toBe(false)
+
+  // Pusty szkic: bez pytania.
+  await page.getByRole('button', { name: /ZATRZYMANIE MASZYNY/ }).click()
+  await cancel.click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /ZATRZYMANIE MASZYNY/ })).toBeVisible()
+})
+
+test('audyt-D2: powód zatrzymania pusty na starcie i wymagany — na żywo i przy dodaniu ręcznym (v1.30)', async ({ page }) => {
+  await seedReports(page, [commissioningReport('r_d2')])
+  await page.goto('/#/commissioning/r_d2')
+
+  await page.getByRole('button', { name: /ZATRZYMANIE MASZYNY/ }).click()
+  const reason = page.locator('#stop-reason')
+  await expect(reason).toHaveValue('')
+  await page.getByRole('button', { name: /Zapisz i wznów/ }).click()
+  await expect(page.getByText(/bez niego nie można wznowić/)).toBeVisible()
+  await page.waitForTimeout(700) // autozapis (300 ms)
+  expect((await readReport(page, 'r_d2')).phase).toBe('stopped')
+  expect((await readReport(page, 'r_d2')).stops).toHaveLength(0)
+
+  const label = (await reason.locator('option').nth(2).textContent()).trim()
+  await reason.selectOption({ index: 2 })
+  await page.getByRole('button', { name: /Zapisz i wznów/ }).click()
+  await expect(page.getByText(/Log zatrzymań \(1\)/)).toBeVisible()
+  await expect.poll(async () => (await readReport(page, 'r_d2')).stops.map((s) => s.reason)).toEqual([label])
+
+  // Ręczne dodanie: okno nie zamknie się bez powodu.
+  await page.getByRole('button', { name: /Dodaj zatrzymanie ręcznie/ }).click()
+  const editReason = page.locator('#edit-stop-reason')
+  await expect(editReason).toHaveValue('')
+  await page.getByRole('button', { name: 'Gotowe' }).click()
+  await expect(page.getByText(/Wybierz powód zatrzymania albo usuń/)).toBeVisible()
+  await expect(page.getByText('Edytuj zatrzymanie')).toBeVisible()
+  await editReason.selectOption({ index: 1 })
+  await page.getByRole('button', { name: 'Gotowe' }).click()
+  await expect(page.getByText('Edytuj zatrzymanie')).toHaveCount(0)
+  await expect.poll(async () => (await readReport(page, 'r_d2')).stops.every((s) => !!s.reason)).toBe(true)
+})
+
+test('audyt-D1: SAT/FAT — nowy test i odbiór „nie oceniono", ostrzeżenie „mimo to", PDF bez fałszywego zaliczenia (v1.30)', async ({ page }) => {
+  // Nowy raport: status końcowy pusty.
+  await page.goto('/#/satfat')
+  await page.locator('input.field-input').first().fill('99-301')
+  await expect.poll(async () => (await allReports(page)).find((r) => r.type === 'satfat')?.finalStatus, { timeout: 10_000 }).toBe('')
+
+  await seedReports(page, [{
+    id: 'r_d1', type: 'satfat', status: 'draft', schemaVersion: 4,
+    createdAt: '2026-12-16T08:00:00.000Z', updatedAt: '2026-12-16T08:00:00.000Z',
+    header: { reportNumber: 'FAT-99-302-2026-12-16', projectNumber: '99-302', projectName: 'Projekt D1', machineName: 'Prasa', date: '2026-12-16', author: 'Jan', client: 'Klient', location: 'Hala' },
+    testType: 'fat', info: { referenceDoc: '', startTime: '', endTime: '' },
+    participants: { client: [], vendor: [] },
+    tests: [{ id: 't1', description: 'Pomiar ciśnienia', criterion: '6 bar', status: '', notes: '', media: [] }],
+    punchlist: [], finalStatus: '', conclusions: [],
+    signatures: { clientName: '', clientDate: '', vendorName: '', vendorDate: '' }, media: [],
+  }])
+  await page.goto('/#/satfat/r_d1')
+  await page.reload() // sama zmiana hasha nie przeładowuje strony (seed i nowy komponent)
+  await expect(page.getByText('Nie oceniono — wybierz status końcowy odbioru.')).toBeVisible()
+
+  const dl = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: /Zapisz PDF/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Testy bez wyniku: 1')
+  await expect(dialog).toContainText('Status końcowy odbioru nie wybrany')
+  await dialog.getByRole('button', { name: 'Pobierz mimo to' }).click() // ostrzeżenie, nie blokada (D21)
+  const text = await pdfText(await dl)
+  expect(text).toContain('Nie oceniono')
+  expect(text).not.toContain('Zaakceptowano')
+  expect(text).not.toMatch(/Zaliczony/)
 })

@@ -17,6 +17,10 @@ const TEST_BADGE = {
   conditional: { text: 'Warunkowo', kind: 'warning' },
   na: { text: 'N/A', kind: 'neutral' },
 }
+// D21: test bez wyniku (od v1.30 nowy test startuje pusty) — w PDF jawnie
+// „nie oceniono", nigdy jako zaliczony.
+const UNRATED_BADGE = { text: 'Nie oceniono', kind: 'neutral' }
+const testBadge = (status) => TEST_BADGE[status] || UNRATED_BADGE
 const TEST_STATUS_SLUGS = { pass: 'PASS', fail: 'FAIL', conditional: 'COND', na: 'NA' }
 
 const PUNCH_BADGE = {
@@ -36,9 +40,9 @@ function collectMedia(report) {
   const { push, finalize } = mediaCollector()
   ;(report.tests || []).forEach((t, idx) => {
     const desc = t.description ? ' — ' + t.description.slice(0, 50) : ''
-    const ctxLabel = `Test #${idx + 1}${desc} (${TEST_BADGE[t.status]?.text || ''})`
+    const ctxLabel = `Test #${idx + 1}${desc} (${testBadge(t.status).text})`
     const descSlug = t.description ? '_' + slugify(t.description) : ''
-    push(t.media, ctxLabel, `Test-${idx + 1}_${TEST_STATUS_SLUGS[t.status] || 'X'}${descSlug}`)
+    push(t.media, ctxLabel, `Test-${idx + 1}_${TEST_STATUS_SLUGS[t.status] || 'NIEOC'}${descSlug}`)
   })
   ;(report.punchlist || []).forEach((p, idx) => {
     const desc = p.description ? ' — ' + p.description.slice(0, 50) : ''
@@ -85,12 +89,13 @@ function buildPdf(ctx, report, photos, videos) {
   const sigs = report.signatures || {}
   const W = ctx.contentW
   const title = TITLES[report.testType === 'sat' ? 'sat' : 'fat']
-  const finalBadge = FINAL_BADGE[report.finalStatus] || { text: '—', kind: 'neutral' }
+  const finalBadge = FINAL_BADGE[report.finalStatus] || UNRATED_BADGE
 
   const passCount = (report.tests || []).filter((t) => t.status === 'pass').length
   const failCount = (report.tests || []).filter((t) => t.status === 'fail').length
   const condCount = (report.tests || []).filter((t) => t.status === 'conditional').length
   const naCount = (report.tests || []).filter((t) => t.status === 'na').length
+  const unratedCount = (report.tests || []).filter((t) => !TEST_BADGE[t.status]).length
 
   drawReportHeader(ctx, { title, number: h.reportNumber })
 
@@ -127,6 +132,7 @@ function buildPdf(ctx, report, photos, videos) {
     { label: 'Niezaliczone', value: failCount },
   ])
   if (naCount > 0) drawTextBlock(ctx, `Pominięte (N/A): ${naCount}`)
+  if (unratedCount > 0) drawTextBlock(ctx, `Nie ocenione: ${unratedCount}`)
   if ((report.tests || []).length === 0) {
     drawEmpty(ctx, 'Brak zdefiniowanych testów.')
   } else {
@@ -142,7 +148,7 @@ function buildPdf(ctx, report, photos, videos) {
         nr: i + 1, opis: t.description || '—', krit: t.criterion || '—',
         wynik: '', _wynik: t.status, uwagi: t.notes || '', _thumbs: thumbDescriptors(t.media),
       })),
-      badge: { col: 'wynik', resolve: (r) => TEST_BADGE[r._wynik] },
+      badge: { col: 'wynik', resolve: (r) => testBadge(r._wynik) },
       thumbsCol: 'uwagi', thumbsKey: '_thumbs',
     })
   }

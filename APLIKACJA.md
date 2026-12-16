@@ -213,6 +213,14 @@ rekomendacje), uruchomienie (obserwacje + wnioski), SAT/FAT (wnioski).
 - **Obserwacje i wnioski dostępne NA BIEŻĄCO** — już w trakcie sesji (Faza 2),
   nie tylko po jej zakończeniu (komponent `NotesSection` → dwa `NotesList`).
 - **Powody zatrzymań konfigurowalne** w Ustawieniach (`getStopReasons()` + „Inne").
+- **Powód zatrzymania pusty na starcie i wymagany** (v1.30, D22): okno zatrzymania
+  na żywo nie ma już z góry wybranego pierwszego powodu — „Zapisz i wznów" bez
+  wyboru pokazuje błąd i nie wznawia maszyny. Tak samo ręcznie dodane zatrzymanie:
+  modal edycji nie zamknie się bez powodu (można je usunąć). Zatrzymanie bez
+  powodu (np. okno zamknięte przeładowaniem) daje ostrzeżenie przed PDF.
+- **„Anuluj zatrzymanie"** (v1.30) pyta o potwierdzenie, gdy szkic ma komentarz
+  albo zdjęcia; pliki idą do kolejki kasowania (`queueMediaDelete`), jak przy
+  usunięciu zapisanego zatrzymania — nigdy kasowane od razu (D9).
 - **Każdy rekord zatrzymania jest edytowalny i usuwalny** — powód (w tym
   „Inne"), komentarz, media, godzina rozpoczęcia i czas trwania; edycja działa
   na żywo (auto-zapis), spójnie z resztą apki (`StopsTable` + modal edycji).
@@ -237,9 +245,9 @@ przeładowanie PWA przez iOS, aktualizacja apki, zwykłe wejście w raport z lis
 dodawania zatrzymań. Zostawał czerwony ekran z rosnącym licznikiem. Zgłoszone
 z terenu (sesja stała 5 h 50 min, zatrzymanie 39 min). Teraz modal odtwarza się
 z danych, a wraz z nim wpisany wcześniej powód i komentarz. Zatrzymania
-rozpoczęte przed v1.0 mają w `activeStop` samą godzinę — powód wpada wtedy na
-pierwszy ze słownika (fallback), więc stare, zablokowane raporty też się
-odblokowują.
+rozpoczęte przed v1.0 mają w `activeStop` samą godzinę — od v1.30 trzeba wtedy
+wybrać powód (wcześniej wpadał pierwszy ze słownika), a stare, zablokowane
+raporty i tak się odblokowują.
 
 #### Tryb ręczny (awaryjny, v1.0)
 `report.manual === true`. Wejście: **dyskretny kafelek pod przyciskiem START**
@@ -326,6 +334,10 @@ serwisu. Klient trafił też do PDF uruchomienia.
 ### Godziny odbioru i testu (v0.52)
 SAT/FAT (`info.startTime`/`endTime`) ma godziny „od–do" z przyciskiem „⏱ Teraz"
 i wyliczonym czasem trwania pod spodem — bez nich nie dało się zmierzyć, ile trwa odbiór.
+**Wynik testu i status końcowy odbioru** (v1.30, D21) startują puste („nie
+oceniono") — wcześniej domyślne „Zaliczony"/„Zaakceptowano" robiło z
+nieprzeklikanego raportu odbiór pozytywny. Nieocenione to ostrzeżenie „mimo to"
+(nie brak krytyczny), w PDF „Nie oceniono"; stare raporty zachowują swoje wartości.
 Arytmetyka czasu (`minutesBetween`, `durationLabel`) mieszka w
 **`src/utils/time.js`** — jedno źródło dla formularzy, PDF-ów, pulpitu i eksportu
 analitycznego (przedtem trzy kopie tej samej funkcji).
@@ -522,7 +534,7 @@ bez backendu.
 
 Definicje wskaźników: **dostępność** = (czas sesji − czas zatrzymań) / czas
 sesji; **MTBF** = czas sesji / liczba zatrzymań; **MTTR** = czas zatrzymań /
-liczba zatrzymań; **FPY** = testy zaliczone / (wszystkie − N/A). Przy
+liczba zatrzymań; **FPY** = testy zaliczone / (wszystkie − N/A − nieocenione). Przy
 zatrzymaniach kolumna `Powód` ma podstawiony tekst z „Inne", a `powod_slownik`
 surową wartość — dzięki temu widać udział „Inne" i wiadomo, czym uzupełnić
 słownik w Ustawieniach. Test `tests/smoke.spec.js` weryfikuje te wyliczenia
@@ -604,6 +616,17 @@ wartości osiadał w bazie na stałe. Lista zapełniała się szkicami-widmami.
   px nie zapisuje się (`toBlob` → `null`). Pomniejszona baza zapisuje się jako
   nowa czysta baza, a kształty przechodzą w jej układ. Nieudany zapis pokazuje
   komunikat i zostawia edytor otwarty z adnotacjami.
+  **v1.30 (audyt v1.29, pakiet A):** zapis blokuje edytor z wskaźnikiem
+  „Zapisywanie zdjęcia…" (drugie „Zapisz" i „Anuluj" nieaktywne); „Zapisz"
+  zatwierdza wpisywany tekst i rozpoczęty kadr; kadr przesuwa kształty przed
+  testem „w kadrze" (nie gubi adnotacji); **krótkie dotknięcie** niezaznaczonego
+  kształtu go zaznacza, a **przeciągnięcie** rysuje nowy (trafienie tylko w obrys
+  prostokąta/elipsy — wnętrze wolne do rysowania i tekstu); przesuwać można
+  zaznaczony kształt; kształty i napisy nie wychodzą poza zdjęcie, a widok jest
+  przycięty do zdjęcia jak eksport; powiększenie przetrwa zmianę układu; font
+  napisu zależy tylko od kształtu (nie od ekranu), uchwyt uwzględnia liczbę
+  wierszy; drugi palec albo `pointercancel` cofa przesunięcie w toku; grot
+  krótkiej strzałki najwyżej połowa jej długości.
 - **Dyktowanie głosem** (`VoiceMic`) — w polach wielolinijkowych (`MicTextarea`)
   oraz, od v0.49, w opisowych polach jednoliniowych (`MicInput`): kryterium
   akceptacji SAT/FAT, komentarz części serwisu.
@@ -759,7 +782,17 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.29.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.30.** Skrót ostatnich zmian:
+- **v1.30** — poprawki z audytu v1.29 (`AUDYT-2026-12-16.md`, decyzja D20):
+  **pakiet A** — edytor zdjęć (A1–A11: kadr nie gubi adnotacji, blokada i
+  wskaźnik zapisu, „Zapisz" z otwartym tekstem/kadrem, dotknięcie vs przeciągnięcie
+  przy kształcie, kształty w obrębie zdjęcia, zoom po zmianie układu, font napisu
+  niezależny od ekranu, cofanie przesunięcia przy pinch/pointercancel, grot krótkiej
+  strzałki); usunięcie zatrzymania przez kolejkę kasowania z czystą bazą (A3, D9),
+  „Anuluj zatrzymanie" z potwierdzeniem (A4). **audyt-D1** (D21): SAT/FAT — nowy
+  test i wynik odbioru startują jako „nie oceniono" (ostrzeżenie „mimo to", w PDF
+  „Nie oceniono", FPY bez nieocenionych); stare raporty bez zmian. **audyt-D2**
+  (D22): powód zatrzymania pusty i wymagany. Testy: 13 nowych (każdy pada na v1.29).
 - **v1.29** — SheetJS 0.18.5 → 0.20.3 z CDN SheetJS (`package.json` wskazuje
   tarball `cdn.sheetjs.com`, lockfile trzyma sumę `integrity`; w npm poprawek nie
   ma). **Nie** instalować `npm install xlsx` — wróciłoby 0.18.5; test pilnuje.

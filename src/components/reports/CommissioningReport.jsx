@@ -9,14 +9,13 @@ import StopsTable from './commissioning/StopsTable.jsx'
 import NotesSection from './commissioning/NotesSection.jsx'
 import Stat from './commissioning/Stat.jsx'
 import EditStopModal from './commissioning/EditStopModal.jsx'
-import { newId } from '../../utils/storage.js'
+import { newId, queueMediaDelete } from '../../utils/storage.js'
 import { computeReportNumber } from '../../utils/reportNumber.js'
 import { getDefaultAuthor, getStopReasons } from '../../utils/settings.js'
 import { useReportPage } from '../../utils/useReportPage.js'
 import { useReportState } from '../../utils/useReportForm.js'
 import { useWakeLock } from '../../utils/useWakeLock.js'
 import { buildCommissioningPackage, buildCommissioningPdf } from '../../utils/pdfGenerator.js'
-import { deleteImage, deleteVideo, deleteOriginal } from '../../utils/imageStore.js'
 import { todayLocal, localDateOf } from '../../utils/time.js'
 import {
   timeHHMM, setTimeOnISO, isoOnDate, addDays, dayOffset, clampOffset,
@@ -151,27 +150,60 @@ export default function CommissioningReport({ navigate, reportId }) {
   const patchActiveStop = (patch) =>
     setReport((r) => ({ ...r, activeStop: { ...r.activeStop, ...patch } }))
 
+  // Audyt v1.29 D2 (decyzja D22): powód startuje PUSTY i jest wymagany.
+  // Wcześniej okno miało z góry wybrany pierwszy powód z Ustawień, więc szybkie
+  // „Zapisz i wznów" dawało błędny powód w analityce przestojów.
+  const [reasonMissing, setReasonMissing] = useState(false)
+
   const openStop = () => {
+    setReasonMissing(false)
     setReport((r) => ({
       ...r,
       phase: 'stopped',
-      activeStop: { startAt: nowISO(), reason: STOP_REASONS[0], customReason: '', comment: '', media: [] },
+      activeStop: { startAt: nowISO(), reason: '', customReason: '', comment: '', media: [] },
     }))
   }
 
-  const cancelStop = () => {
-    // user changed mind — discard active stop
+  // Audyt v1.29 A4 (E11): „Anuluj zatrzymanie" bez pytania gubił komentarz
+  // i zdjęcia. Pusty szkic znika od razu; z treścią — dopiero po potwierdzeniu.
+  // Pliki idą do kolejki kasowania (D9), nie są kasowane od razu.
+  const cancelStop = async () => {
+    const as = report.activeStop || {}
+    const media = as.media || []
+    const hasContent = media.length > 0 || !!(as.comment || '').trim() || !!(as.customReason || '').trim()
+    if (hasContent) {
+      const parts = []
+      if ((as.comment || '').trim() || (as.customReason || '').trim()) parts.push('komentarz')
+      if (media.length) parts.push(`${media.length} ${media.length === 1 ? 'plik' : 'pliki'} foto/wideo`)
+      if (!(await confirm(
+        `Anulować to zatrzymanie? Zostanie usunięte razem z wpisanymi danymi (${parts.join(' i ')}). Tej operacji nie można cofnąć.`,
+        { title: 'Anuluj zatrzymanie', confirmLabel: 'Anuluj zatrzymanie', cancelLabel: 'Wróć', variant: 'danger' },
+      ))) return
+      queueMediaDelete({
+        photos: media.map((m) => m.photoId),
+        originals: media.flatMap((m) => [m.originalId, m.editBaseId]),
+        videos: media.map((m) => m.videoId),
+      })
+    }
+    setReasonMissing(false)
     setReport((r) => ({ ...r, phase: 'running', activeStop: null }))
   }
 
   const saveStopAndResume = () => {
     const as = report.activeStop || {}
+    // Zatrzymania rozpoczęte przed v1.0 miały w `activeStop` samą godzinę —
+    // też muszą dostać świadomie wybrany powód.
+    const reason = as.reason || ''
+    if (!reason) {
+      setReasonMissing(true)
+      toast.error('Wybierz powód zatrzymania, zanim wznowisz maszynę')
+      document.getElementById('stop-reason')?.focus()
+      return
+    }
+    setReasonMissing(false)
     const startAt = as.startAt || nowISO()
     const endAt = nowISO()
     const durationMs = Math.max(0, new Date(endAt) - new Date(startAt))
-    // `reason` z fallbackiem — zatrzymania rozpoczęte przed v1.0 miały w
-    // `activeStop` samą godzinę, bez pól szkicu.
-    const reason = as.reason || STOP_REASONS[0]
     const stop = {
       id: newId(),
       startAt,
@@ -272,9 +304,10 @@ export default function CommissioningReport({ navigate, reportId }) {
     // uzupełnianym po fakcie (tryb ręczny) „teraz" wsadziłoby zatrzymanie w
     // dzisiejszą datę, a korekta w modalu zmienia tylko godzinę, nie dzień.
     const startAt = report.sessionStartAt || nowISO()
+    // Powód pusty jak w oknie na żywo (D22) — okno edycji nie zamknie się bez wyboru.
     const stop = {
       id: newId(), startAt, endAt: startAt, durationMs: 0,
-      reason: STOP_REASONS[0], customReason: '', comment: '', media: [],
+      reason: '', customReason: '', comment: '', media: [],
     }
     setReport((r) => ({ ...r, stops: [...(r.stops || []), stop] }))
     setEditStopId(stop.id)
@@ -321,11 +354,14 @@ export default function CommissioningReport({ navigate, reportId }) {
       title: 'Usuń zatrzymanie', confirmLabel: 'Usuń', variant: 'danger'
     }))) return
     const s = (report.stops || []).find((x) => x.id === id)
-    // best-effort sprzątanie blobów w IndexedDB, żeby nie zostawiać śmieci
-    ;(s?.media || []).forEach((m) => {
-      if (m.photoId) deleteImage(m.photoId).catch(() => {})
-      if (m.originalId) deleteOriginal(m.originalId).catch(() => {})
-      if (m.videoId) deleteVideo(m.videoId).catch(() => {})
+    // Audyt v1.29 A3 (Z1): pliki do kolejki — znikną po UDANYM zapisie raportu
+    // bez tego zatrzymania (D9). Wcześniej kasowane od razu (zapis mógł paść,
+    // zostawiając zatrzymanie bez zdjęć) i z pominięciem czystej bazy edycji.
+    const media = s?.media || []
+    queueMediaDelete({
+      photos: media.map((m) => m.photoId),
+      originals: media.flatMap((m) => [m.originalId, m.editBaseId]),
+      videos: media.map((m) => m.videoId),
     })
     setReport((r) => ({ ...r, stops: (r.stops || []).filter((x) => x.id !== id) }))
     setEditStopId(null)
@@ -502,14 +538,20 @@ export default function CommissioningReport({ navigate, reportId }) {
                   </p>
                 </div>
                 <div>
-                  <label className="field-label">Powód zatrzymania</label>
+                  <label className="field-label" htmlFor="stop-reason">Powód zatrzymania *</label>
                   <select
-                    className="field-input"
-                    value={activeStop.reason || STOP_REASONS[0]}
-                    onChange={(e) => patchActiveStop({ reason: e.target.value })}
+                    id="stop-reason"
+                    className={'field-input' + (reasonMissing && !activeStop.reason ? ' border-red-500 ring-2 ring-red-500/30' : '')}
+                    value={activeStop.reason || ''}
+                    aria-invalid={reasonMissing && !activeStop.reason}
+                    onChange={(e) => { setReasonMissing(false); patchActiveStop({ reason: e.target.value }) }}
                   >
+                    <option value="" disabled>— wybierz powód —</option>
                     {STOP_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
                   </select>
+                  {reasonMissing && !activeStop.reason && (
+                    <p className="text-sm text-red-600 mt-1" role="alert">Wybierz powód — bez niego nie można wznowić maszyny.</p>
+                  )}
                 </div>
                 {activeStop.reason === 'Inne' && (
                   <div>

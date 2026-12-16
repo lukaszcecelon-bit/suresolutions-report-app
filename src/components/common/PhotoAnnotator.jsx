@@ -32,7 +32,16 @@ const newShapeId = () => Math.random().toString(36).slice(2, 11)
 const SELECTION_BLUE = '#3D70B2'
 const MAX_ZOOM_MULT = 8      // max zoom = 8× fit
 const HISTORY_LIMIT = 60
+// A6 (audyt v1.29, Z26/H2): ruch palca o tyle px ekranu zamienia dotknięcie
+// cudzego kształtu w rysowanie nowego (krótkie dotknięcie = zaznaczenie).
+const DRAG_START_PX = 6
+// A9 (Z25): najmniejszy font napisu w px ekranu przy dopasowaniu — liczony
+// tylko przy zmianie rozmiaru uchwytem i zapisywany w kształcie, nie przy rysowaniu.
+const MIN_TEXT_SCREEN_PX = 16
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+// A11 (Z36): grot najwyżej połowa długości strzałki — krótka strzałka nie ma
+// grotu dłuższego niż trzon.
+const arrowHeadLen = (w, len) => Math.min(w * 3.5, len * 0.5)
 // iOS Safari: canvas większy niż 16 777 216 px (4096²) nie rysuje się, a toBlob
 // zwraca null — zdjęcie 48 MP z iPhone'a Pro tego nie mieści. Bazę zmniejszamy
 // przy wczytaniu (z zapasem), więc kadr/obrót/zapis zawsze mieszczą się w limicie.
@@ -135,6 +144,13 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
   const [drawing, setDrawing] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
+  // A2 (Z15/H1): zapis trwa 1–3 s (kodowanie 12 Mpx + zapisy IndexedDB). Przez
+  // ten czas edytor jest zablokowany i pokazuje wskaźnik — powtórne „Zapisz"
+  // zapisywało obraz spłaszczony jako czystą bazę, a „Anuluj" nie przerywał zapisu.
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const mountedRef = useRef(true)
+  useEffect(() => () => { mountedRef.current = false }, [])
   const [view, setView] = useState({ scale: 1, tx: 0, ty: 0 })
   const [mode, setMode] = useState('draw') // 'draw' | 'crop'
   const [cropRect, setCropRect] = useState(null) // image coords {x,y,w,h}
@@ -248,22 +264,29 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
   // First good layout after the image is ready → fit to screen.
   const didFitRef = useRef(false)
+  // Skala dopasowania z ostatniego dopasowania/zmiany rozmiaru. A8 (Z24): musi
+  // być ustawiona już przy pierwszym dopasowaniu — inaczej pierwsza zmiana
+  // rozmiaru (np. pasek „Zaznaczone" po wybraniu kształtu) uznawała widok za
+  // dopasowany i kasowała powiększenie.
+  const prevFitRef = useRef(null)
   useEffect(() => {
     if (!ready || !cssRef.current.w) return
     if (didFitRef.current) return
     didFitRef.current = true
-    setView(computeFit())
+    const f = computeFit()
+    prevFitRef.current = f.scale
+    setView(f)
   }, [ready, resizeTick, computeFit])
 
-  // On viewport resize (e.g. phone rotate): re-fit if we were fitted, else clamp.
-  const prevFitRef = useRef(null)
+  // On viewport resize (e.g. phone rotate): re-fit if we were fitted, else
+  // keep the zoom — clamped to the new [fit, 8× fit] range — and clamp pan.
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !didFitRef.current) return
     const f = computeFit()
     const wasFitted = prevFitRef.current == null ||
       Math.abs(view.scale - prevFitRef.current) < 0.005
     prevFitRef.current = f.scale
-    setView((v) => (wasFitted ? f : clampView(v)))
+    setView((v) => (wasFitted ? f : clampView({ ...v, scale: clamp(v.scale, f.scale, f.scale * MAX_ZOOM_MULT) })))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resizeTick])
 
@@ -275,8 +298,11 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     }
     return measureRef.current
   }
+  // A9 (Z25): font zależy tylko od kształtu (px obrazu), nie od ekranu. Dawne
+  // minimum 16/fitScale liczone przy każdym rysowaniu (także w eksporcie)
+  // powiększało napis na telefonie nawet kilkukrotnie względem komputera.
   function textFontPx(s) {
-    return Math.max(16 / (fitScale() || 1), (s.w || 12) * 3)
+    return (s.w || 12) * 3
   }
   function textFontStr(px) {
     return `bold ${px}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`
@@ -336,14 +362,23 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const dx = x2 - x1, dy = y2 - y1
     const len = Math.hypot(dx, dy)
     if (len < 1) return
-    const headLen = w * 3.5
+    const headLen = arrowHeadLen(w, len)
     const ux = dx / len, uy = dy / len
-    ctx.beginPath()
-    ctx.moveTo(x1, y1)
-    ctx.lineTo(x2 - ux * headLen, y2 - uy * headLen)
-    ctx.stroke()
-    const ang = Math.atan2(dy, dx)
     const wing = headLen * 0.6
+    // Trzon kończy się we wcięciu grotu (A11) — wcześniej kończył się za nim,
+    // a przy krótkiej strzałce „cofał się" za jej początek.
+    const shaft = Math.max(0, len - wing)
+    if (shaft > 0) {
+      ctx.save()
+      // Trzon nie grubszy niż grot — przy krótkiej strzałce gruby trzon zakrywałby grot.
+      ctx.lineWidth = Math.min(w, headLen * 0.6)
+      ctx.beginPath()
+      ctx.moveTo(x1, y1)
+      ctx.lineTo(x1 + ux * shaft, y1 + uy * shaft)
+      ctx.stroke()
+      ctx.restore()
+    }
+    const ang = Math.atan2(dy, dx)
     ctx.beginPath()
     ctx.moveTo(x2, y2)
     ctx.lineTo(x2 - headLen * Math.cos(ang - Math.PI / 7), y2 - headLen * Math.sin(ang - Math.PI / 7))
@@ -399,25 +434,37 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     t = clamp(t, 0, 1)
     return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
   }
+  // A6 (Z26/H2): trafienie tylko w sam obrys — wnętrze prostokąta i elipsy
+  // zostaje wolne do rysowania i wstawiania tekstu. Grot liczy się z długością
+  // po A11 i połową grubości kreski, nie stałym promieniem 3,5 × grubość.
   function hitShape(s, p, tol) {
+    const half = (s.w || 0) / 2
     if (s.type === 'arrow') {
-      if (distToSegment(p, { x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }) <= tol) return true
-      return Math.hypot(p.x - s.x2, p.y - s.y2) <= s.w * 3.5
+      const len = Math.hypot(s.x2 - s.x1, s.y2 - s.y1)
+      if (distToSegment(p, { x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }) <= tol + half) return true
+      return Math.hypot(p.x - s.x2, p.y - s.y2) <= Math.max(tol, arrowHeadLen(s.w || 0, len) * 0.6)
     }
     if (s.type === 'rect') {
-      return p.x >= Math.min(s.x1, s.x2) - tol && p.x <= Math.max(s.x1, s.x2) + tol &&
-             p.y >= Math.min(s.y1, s.y2) - tol && p.y <= Math.max(s.y1, s.y2) + tol
+      const x1 = Math.min(s.x1, s.x2), x2 = Math.max(s.x1, s.x2)
+      const y1 = Math.min(s.y1, s.y2), y2 = Math.max(s.y1, s.y2)
+      const t = tol + half
+      const c = [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }]
+      for (let i = 0; i < 4; i++) if (distToSegment(p, c[i], c[(i + 1) % 4]) <= t) return true
+      return false
     }
     if (s.type === 'circle') {
       const cx = (s.x1 + s.x2) / 2, cy = (s.y1 + s.y2) / 2
-      const rx = Math.abs(s.x2 - s.x1) / 2 + tol, ry = Math.abs(s.y2 - s.y1) / 2 + tol
-      if (rx <= 0 || ry <= 0) return false
-      const nx = (p.x - cx) / rx, ny = (p.y - cy) / ry
-      return nx * nx + ny * ny <= 1
+      const rx = Math.abs(s.x2 - s.x1) / 2, ry = Math.abs(s.y2 - s.y1) / 2
+      if (rx <= 0 && ry <= 0) return Math.hypot(p.x - cx, p.y - cy) <= tol + half
+      // Najbliższy punkt obwodu w przybliżeniu: ten sam kąt w układzie
+      // znormalizowanym (dokładne dla okręgu, wystarczające dla elipsy).
+      const ang = Math.atan2((p.y - cy) / (ry || 1), (p.x - cx) / (rx || 1))
+      const ex = cx + rx * Math.cos(ang), ey = cy + ry * Math.sin(ang)
+      return Math.hypot(p.x - ex, p.y - ey) <= tol + half
     }
     if (s.type === 'freehand') {
       const pts = s.points || []
-      for (let i = 1; i < pts.length; i++) if (distToSegment(p, pts[i - 1], pts[i]) <= tol) return true
+      for (let i = 1; i < pts.length; i++) if (distToSegment(p, pts[i - 1], pts[i]) <= tol + half) return true
       return false
     }
     if (s.type === 'text') {
@@ -437,7 +484,33 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     if (s.type === 'text') return { ...s, x1: s.x1 + dx, y1: s.y1 + dy }
     return { ...s, x1: s.x1 + dx, y1: s.y1 + dy, x2: s.x2 + dx, y2: s.y2 + dy }
   }
-  function resizeShape(s, role, p) {
+  // A7 (Z23/E1): kształt nie może wyjść poza zdjęcie — w edytorze był widoczny
+  // na ciemnym marginesie, a w eksporcie (tylko obszar zdjęcia) ucięty.
+  // Przesunięcie (dx, dy) przycięte tak, żeby obrys `b` został w obrazie;
+  // obrys większy niż obraz zostaje przynajmniej na nim wyśrodkowany w zakresie.
+  function clampDelta(b, dx, dy, size = baseSize) {
+    const W = size.w, H = size.h
+    const cdx = (b.maxX - b.minX) <= W ? clamp(dx, -b.minX, W - b.maxX) : clamp(dx, W - b.maxX, -b.minX)
+    const cdy = (b.maxY - b.minY) <= H ? clamp(dy, -b.minY, H - b.maxY) : clamp(dy, H - b.maxY, -b.minY)
+    return { dx: cdx, dy: cdy }
+  }
+  // Dociąga cały kształt do wnętrza zdjęcia (np. napis wstawiony przy krawędzi).
+  // `size` — wymiary zdjęcia, gdy stan jeszcze ich nie ma (po kadrze/obrocie).
+  function fitInside(s, size = baseSize) {
+    const b = getBbox(s)
+    if (!b || !size.w) return s
+    const { dx, dy } = clampDelta(b, 0, 0, size)
+    return dx || dy ? moveShape(s, dx, dy) : s
+  }
+  // Napis: font nie większy, niż mieści zdjęcie (szerokość i wysokość).
+  function capTextToImage(s) {
+    const m = measureTextShape(s)
+    if (!m.w || !m.h || !baseSize.w) return s
+    const k = Math.min(1, baseSize.w / m.w, baseSize.h / m.h)
+    return k < 1 ? { ...s, w: (s.w || 12) * k } : s
+  }
+  function resizeShape(s, role, raw) {
+    const p = clampToImage(raw)
     if (s.type === 'arrow') {
       if (role === 'p1') return { ...s, x1: p.x, y1: p.y }
       if (role === 'p2') return { ...s, x2: p.x, y2: p.y }
@@ -449,10 +522,14 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       if (role === 'bl') return { ...s, x1: p.x, y2: p.y }
     }
     if (s.type === 'text' && role === 'fontsize') {
-      // Handle sits at (x1+w, y1+h); drag distance ≈ new text height → new w.
-      const newH = Math.max(20, p.y - s.y1)
-      const fp = newH / 1.25
-      return { ...s, w: clamp(fp / 3, 4, 4000) }
+      // Uchwyt leży w (x1+w, y1+h); odległość ≈ nowa wysokość CAŁEGO napisu.
+      // A9 (Z25): dzielimy przez liczbę wierszy — wcześniej dwuwierszowy napis
+      // przy lekkim ruchu uchwytu rósł dwukrotnie. Minimum w px ekranu
+      // przeliczone na px obrazu i zapisane w kształcie.
+      const lines = Math.max(1, String(s.text || '').split('\n').length)
+      const minFp = MIN_TEXT_SCREEN_PX / (fitScale() || 1)
+      const fp = Math.max(minFp, (p.y - s.y1) / (1.25 * lines))
+      return fitInside(capTextToImage({ ...s, w: clamp(fp / 3, 1, 4000) }))
     }
     return s
   }
@@ -474,10 +551,17 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
     // Image-space transform (folds in DPR + view)
     ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.tx, dpr * view.ty)
+    // A7 (Z23): adnotacje przycięte do zdjęcia, tak jak w eksporcie — co widać
+    // w edytorze, to trafia do pliku. Ramka zaznaczenia i uchwyty poza klipem.
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, baseSize.w, baseSize.h)
+    ctx.clip()
     ctx.drawImage(base, 0, 0, baseSize.w, baseSize.h)
 
     const list = drawing ? [...shapes, drawing] : shapes
     for (const s of list) drawShape(ctx, s)
+    ctx.restore()
 
     if (mode === 'draw' && selectedId) {
       const sel = list.find((s) => s.id === selectedId)
@@ -574,12 +658,31 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       startMidImg: toImage(midOf(a, b).x, midOf(a, b).y, view),
     }
     // Cancel any in-progress single-finger action
+    abortDrag()
+  }
+
+  // Przerwanie jednopalcowej operacji (drugi palec → pinch, pointercancel).
+  // A10 (Z22): przesunięcie/zmiana rozmiaru wraca do stanu sprzed operacji —
+  // wcześniej zostawała zmiana bez kroku „Cofnij".
+  const abortDrag = () => {
+    const d = dragRef.current
     dragRef.current = null
+    if (d && (d.kind === 'move' || d.kind === 'handle') && d.moved) {
+      dispatch({ type: 'LIVE', shapes: d.origin })
+    }
     if (drawing) setDrawing(null)
+  }
+
+  // Nowy kształt bieżącym narzędziem od punktu `from` (px obrazu, w zdjęciu).
+  const startDrawing = (from, to = from) => {
+    const w = width / (fitScale() || 1) // preset screen-px → absolute image-px
+    if (tool === 'freehand') setDrawing({ id: newShapeId(), type: 'freehand', points: to === from ? [from] : [from, to], color, w })
+    else setDrawing({ id: newShapeId(), type: tool, x1: from.x, y1: from.y, x2: to.x, y2: to.y, color, w })
   }
 
   const onPointerDown = (e) => {
     e.preventDefault()
+    if (savingRef.current) return
     const p = canvasPoint(e)
     pointersRef.current.set(e.pointerId, p)
     try { canvasRef.current.setPointerCapture(e.pointerId) } catch {}
@@ -593,27 +696,33 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
     if (tool === 'pan') { dragRef.current = { kind: 'pan', startP: p, startView: view }; return }
 
-    // Handles of the selected shape take priority
+    // Zaznaczony kształt: uchwyty, potem przeciąganie całego kształtu.
     if (selectedShape) {
       const h = hitHandle(selectedShape, ip, 24 / scale)
       if (h) { dragRef.current = { kind: 'handle', role: h.role, origin: shapes, id: selectedShape.id, moved: false }; return }
-    }
-    // Hit-test all shapes, topmost first
-    for (let i = shapes.length - 1; i >= 0; i--) {
-      if (hitShape(shapes[i], ip, tol)) {
-        setSelectedId(shapes[i].id)
-        dragRef.current = { kind: 'move', startP: ip, origin: shapes, orig: shapes[i], id: shapes[i].id, moved: false }
+      if (hitShape(selectedShape, ip, tol)) {
+        dragRef.current = { kind: 'move', startP: ip, origin: shapes, orig: selectedShape, id: selectedShape.id, moved: false }
         return
       }
     }
-    // Empty area — start a new shape (clamped to the image, never the letterbox)
+    const cp = clampToImage(ip) // never the letterbox
+    // A6 (Z26/H2): niezaznaczony kształt pod palcem jest tylko KANDYDATEM —
+    // krótkie dotknięcie go zaznacza, a ruch palca rysuje nowy kształt.
+    // Wcześniej każde dotknięcie bliżej niż 14 px (przy grocie do ~77 px) albo
+    // wewnątrz prostokąta przesuwało stary kształt zamiast rysować obok/na nim.
+    let candidate = null
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      if (shapes[i].id !== selectedId && hitShape(shapes[i], ip, tol)) { candidate = shapes[i]; break }
+    }
     if (selectedId) setSelectedId(null)
-    const w = width / (fitScale() || 1) // preset screen-px → absolute image-px
-    const cp = clampToImage(ip)
-
+    if (candidate) {
+      if (tool === 'text') { setSelectedId(candidate.id); return }
+      dragRef.current = { kind: 'pending', candidate, startScreen: p, startImg: cp }
+      return
+    }
+    // Empty area — start a new shape
     if (tool === 'text') { openTextEditor(null, cp); return }
-    if (tool === 'freehand') { setDrawing({ id: newShapeId(), type: 'freehand', points: [cp], color, w }) }
-    else { setDrawing({ id: newShapeId(), type: tool, x1: cp.x, y1: cp.y, x2: cp.x, y2: cp.y, color, w }) }
+    startDrawing(cp)
   }
 
   const onPointerMove = (e) => {
@@ -642,12 +751,21 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const ip = toImage(p.x, p.y)
 
     if (d) {
-      if (d.kind === 'pan') {
+      if (d.kind === 'pending') {
+        // Ruch od dotknięcia kandydata → rysowanie nowego kształtu (A6).
+        if (Math.hypot(p.x - d.startScreen.x, p.y - d.startScreen.y) >= DRAG_START_PX) {
+          dragRef.current = null
+          startDrawing(d.startImg, clampToImage(ip))
+        }
+      } else if (d.kind === 'pan') {
         const dx = p.x - d.startP.x, dy = p.y - d.startP.y
         setView(clampView({ scale: d.startView.scale, tx: d.startView.tx + dx, ty: d.startView.ty + dy }))
       } else if (d.kind === 'move') {
         d.moved = true
-        const dx = ip.x - d.startP.x, dy = ip.y - d.startP.y
+        // A7: przesunięcie przycięte do zdjęcia (cały obrys zostaje w obrazie).
+        const b = getBbox(d.orig)
+        const raw = { dx: ip.x - d.startP.x, dy: ip.y - d.startP.y }
+        const { dx, dy } = b ? clampDelta(b, raw.dx, raw.dy) : raw
         dispatch({ type: 'LIVE', shapes: shapes.map((s) => (s.id === d.id ? moveShape(d.orig, dx, dy) : s)) })
       } else if (d.kind === 'handle') {
         d.moved = true
@@ -677,6 +795,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const d = dragRef.current
     if (d) {
       dragRef.current = null
+      if (d.kind === 'pending') { setSelectedId(d.candidate.id); return } // krótkie dotknięcie = zaznacz
       if ((d.kind === 'move' || d.kind === 'handle') && d.moved) {
         dispatch({ type: 'COMMIT_FROM', origin: d.origin })
       }
@@ -693,6 +812,20 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     dispatch({ type: 'COMMIT', shapes: [...shapes, drawing] })
     setSelectedId(drawing.id)
     setDrawing(null)
+  }
+
+  // A10 (Z22): pointercancel (gest systemu, przerwanie dotyku) to nie
+  // zatwierdzenie — operacja w toku wraca do stanu sprzed niej.
+  const cancelPointer = (e) => {
+    pointersRef.current.delete(e.pointerId)
+    try { canvasRef.current.releasePointerCapture(e.pointerId) } catch {}
+    if (gestureRef.current) {
+      if (pointersRef.current.size < 2) { gestureRef.current = null; suppressDrawRef.current = pointersRef.current.size > 0 }
+      if (pointersRef.current.size === 0) suppressDrawRef.current = false
+      return
+    }
+    if (mode === 'crop') { dragRef.current = null; cropDragRef.current = null; return }
+    abortDrag()
   }
 
   // ---------- Crop rect manipulation ----------
@@ -747,14 +880,18 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     setView(computeFit())
   }
   const cancelCrop = () => { setMode('draw'); setCropRect(null); cropDragRef.current = null }
-  const applyCrop = () => {
+  // Zwraca { shapes, size } po kadrze (albo null) — „Zapisz" w trybie kadru
+  // korzysta z wyniku od razu, bez czekania na nowy render (A5).
+  const applyCrop = (list = shapes) => {
     const c = cropRect
-    if (!c) { cancelCrop(); return }
+    if (!c) { cancelCrop(); return null }
     const cx = Math.round(c.x), cy = Math.round(c.y)
     const cw = Math.max(1, Math.round(c.w)), ch = Math.max(1, Math.round(c.h))
     const off = document.createElement('canvas')
     off.width = cw; off.height = ch
-    off.getContext('2d').drawImage(baseRef.current, cx, cy, cw, ch, 0, 0, cw, ch)
+    const octx = off.getContext('2d')
+    if (!octx) { toast.error('Nie udało się przyciąć zdjęcia (za mało pamięci).'); return null }
+    octx.drawImage(baseRef.current, cx, cy, cw, ch, 0, 0, cw, ch)
     baseRef.current = off
     baseDirtyRef.current = true
     // Translate shapes into the new origin; drop those fully outside the crop.
@@ -767,12 +904,21 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       const b = getBbox(s)
       return b && b.maxX > 0 && b.minX < cw && b.maxY > 0 && b.minY < ch
     }
-    const next = shapes.filter(inside).map(shift)
+    // A1 (audyt v1.29, Z5): najpierw przesunięcie do układu kadru, POTEM test
+    // „w kadrze". Odwrotna kolejność porównywała stare współrzędne z wymiarami
+    // kadru i kasowała adnotacje leżące w kadrze, gdy nie zaczynał się w (0,0).
+    // Napis częściowo poza kadrem dociągamy do środka (A7) — inne kształty
+    // przycina sam kadr, ale ucięty napis jest nieczytelny.
+    const size = { w: cw, h: ch }
+    const next = list.map(shift).filter(inside).map((s) => (s.type === 'text' ? fitInside(s, size) : s))
     dispatch({ type: 'RESET', shapes: next })
+    setSelectedId(null)
     setBaseSize({ w: cw, h: ch })
     setMode('draw'); setCropRect(null); cropDragRef.current = null
-    prevFitRef.current = null
-    setView(computeFitFor(cw, ch))
+    const fit = computeFitFor(cw, ch)
+    prevFitRef.current = fit.scale
+    setView(fit)
+    return { shapes: next, size: { w: cw, h: ch } }
   }
 
   // ---------- Rotate 90° CW ----------
@@ -782,6 +928,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const off = document.createElement('canvas')
     off.width = nw; off.height = nh
     const octx = off.getContext('2d')
+    if (!octx) { toast.error('Nie udało się obrócić zdjęcia (za mało pamięci).'); return }
     octx.translate(nw, 0)
     octx.rotate(Math.PI / 2)
     octx.drawImage(baseRef.current, 0, 0, B.w, B.h)
@@ -795,11 +942,15 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       const a = rp(s.x1, s.y1), b = rp(s.x2, s.y2)
       return { ...s, x1: a.x, y1: a.y, x2: b.x, y2: b.y }
     }
-    dispatch({ type: 'RESET', shapes: shapes.map(rot) })
+    // Napis się nie obraca (obraca się tylko jego punkt zaczepienia) — po obrocie
+    // dociągamy go do zdjęcia, żeby nie wystawał poza krawędź (A7).
+    const size = { w: nw, h: nh }
+    dispatch({ type: 'RESET', shapes: shapes.map(rot).map((s) => (s.type === 'text' ? fitInside(s, size) : s)) })
     setSelectedId(null)
     setBaseSize({ w: nw, h: nh })
-    prevFitRef.current = null
-    setView(computeFitFor(nw, nh))
+    const fit = computeFitFor(nw, nh)
+    prevFitRef.current = fit.scale
+    setView(fit)
   }
 
   // ---------- Text editor overlay ----------
@@ -811,24 +962,33 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       setTextEditor({ id: null, ix: ip.x, iy: ip.y, value: '' })
     }
   }
+  // Zatwierdza wpisywany tekst i zwraca listę kształtów po zmianie (A5: „Zapisz"
+  // używa jej od razu, bez czekania na render). A7 (E1): napis przy krawędzi
+  // dociągamy do środka zdjęcia — wcześniej wychodził poza nie i był ucięty.
   const commitText = () => {
     const te = textEditor
-    if (!te) return
+    if (!te) return shapes
+    setTextEditor(null)
     const val = (te.value || '').replace(/\s+$/,'')
+    let next = null
+    let select = selectedId
     if (te.id) {
       if (!val.trim()) { // emptied → delete
-        dispatch({ type: 'COMMIT', shapes: shapes.filter((s) => s.id !== te.id) })
-        setSelectedId(null)
+        next = shapes.filter((s) => s.id !== te.id)
+        select = null
       } else {
-        dispatch({ type: 'COMMIT', shapes: shapes.map((s) => (s.id === te.id ? { ...s, text: val } : s)) })
+        next = shapes.map((s) => (s.id === te.id ? fitInside(capTextToImage({ ...s, text: val })) : s))
       }
     } else if (val.trim()) {
       const w = width / (fitScale() || 1)
-      const shape = { id: newShapeId(), type: 'text', x1: te.ix, y1: te.iy, text: val, color, w }
-      dispatch({ type: 'COMMIT', shapes: [...shapes, shape] })
-      setSelectedId(shape.id)
+      const shape = fitInside(capTextToImage({ id: newShapeId(), type: 'text', x1: te.ix, y1: te.iy, text: val, color, w }))
+      next = [...shapes, shape]
+      select = shape.id
     }
-    setTextEditor(null)
+    if (!next) return shapes
+    dispatch({ type: 'COMMIT', shapes: next })
+    setSelectedId(select)
+    return next
   }
   const cancelText = () => setTextEditor(null)
 
@@ -851,7 +1011,12 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   }
   const restyle = (patch) => {
     if (!selectedId) return
-    dispatch({ type: 'COMMIT', shapes: shapes.map((s) => (s.id === selectedId ? { ...s, ...patch } : s)) })
+    // Większy font napisu nie może wypchnąć go poza zdjęcie (A7).
+    const apply = (s) => {
+      const n = { ...s, ...patch }
+      return n.type === 'text' && 'w' in patch ? fitInside(capTextToImage(n)) : n
+    }
+    dispatch({ type: 'COMMIT', shapes: shapes.map((s) => (s.id === selectedId ? apply(s) : s)) })
   }
   const handleColor = (c) => { setColor(c); if (selectedId) restyle({ color: c }) }
   const handleWidth = (px) => {
@@ -864,19 +1029,42 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   // shapes (+ a fresh clean base only if crop/rotate changed it) so the caller
   // can persist everything and re-open the editor with annotations intact.
   const save = () => {
-    const B = baseSize
+    if (savingRef.current || !ready) return
+    // A5 (Z14): górne „Zapisz" najpierw zatwierdza wpisywany tekst i rozpoczęty
+    // kadr — wcześniej zapisywało obraz bez nich.
+    let list = shapes
+    let B = baseSize
+    if (textEditor) list = commitText()
+    if (mode === 'crop') {
+      const r = applyCrop(list)
+      if (!r) return
+      list = r.shapes
+      B = r.size
+    }
+    // A2 (Z15): baza i jej „brudność" zamrożone na starcie zapisu — kodowanie
+    // jest asynchroniczne, a edytor i tak jest zablokowany do końca.
+    const base = baseRef.current
+    const dirty = baseDirtyRef.current
+    savingRef.current = true
+    setSaving(true)
+
     const isPng = /png/i.test(mimeType)
     const type = isPng ? 'image/png' : 'image/jpeg'
     // Serializable snapshot of the overlay (detached from reducer state).
-    const shapesCopy = shapes.map((s) => ({
+    const shapesCopy = list.map((s) => ({
       ...s,
       ...(s.points ? { points: s.points.map((p) => ({ x: p.x, y: p.y })) } : {}),
     }))
 
+    const unlock = () => {
+      savingRef.current = false
+      if (mountedRef.current) setSaving(false)
+    }
     // Każda porażka (brak pamięci, toBlob → null) zostawia edytor otwarty
     // z adnotacjami — wcześniej „Zapisz” nic nie robił i praca przepadała.
     const fail = (e) => {
       if (e) console.warn('annotator save failed', e)
+      unlock()
       toast.error('Nie udało się zapisać zdjęcia z adnotacjami (za mało pamięci). Adnotacje są nadal w edytorze — zamknij inne karty i spróbuj ponownie.')
     }
 
@@ -884,12 +1072,12 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     // existing base / snapshots the pristine original, avoiding a re-encode).
     // Brudnej bazy nie wolno pominąć: kształty są już w jej układzie.
     const makeBase = (cb) => {
-      if (!baseDirtyRef.current) { cb(undefined); return }
+      if (!dirty) { cb(undefined); return }
       const bc = document.createElement('canvas')
       bc.width = B.w; bc.height = B.h
       const bctx = bc.getContext('2d')
       if (!bctx) { fail(); return }
-      bctx.drawImage(baseRef.current, 0, 0, B.w, B.h)
+      bctx.drawImage(base, 0, 0, B.w, B.h)
       const done = (b) => (b ? cb(b) : fail())
       if (bc.toBlob) bc.toBlob(done, type, isPng ? undefined : 0.95)
       else fetch(bc.toDataURL(type, 0.95)).then((r) => r.blob()).then(done, fail)
@@ -901,12 +1089,19 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       out.width = B.w; out.height = B.h
       const octx = out.getContext('2d')
       if (!octx) { fail(); return }
-      octx.drawImage(baseRef.current, 0, 0, B.w, B.h)
-      for (const s of shapes) drawShape(octx, s)
+      octx.drawImage(base, 0, 0, B.w, B.h)
+      for (const s of list) drawShape(octx, s)
 
       const emit = (flatBlob) => {
         if (!flatBlob) { fail(); return }
-        makeBase((baseBlob) => onSave({ blob: flatBlob, shapes: shapesCopy, baseBlob }))
+        makeBase((baseBlob) => {
+          // Edytor zostaje zablokowany, aż rodzic skończy zapis (IndexedDB)
+          // i go zamknie; gdyby go nie zamknął — odblokuj.
+          Promise.resolve()
+            .then(() => onSave({ blob: flatBlob, shapes: shapesCopy, baseBlob }))
+            .catch((e) => console.warn('onSave failed', e))
+            .finally(unlock)
+        })
       }
       if (out.toBlob) out.toBlob(emit, type, isPng ? undefined : 0.92)
       else fetch(out.toDataURL(type, 0.92)).then((r) => r.blob()).then(emit, fail)
@@ -915,6 +1110,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     }
   }
 
+  const cancel = () => { if (!savingRef.current) onCancel() }
+
   const zoomPct = baseSize.w ? Math.round((view.scale / (fitScale() || 1)) * 100) : 100
   const textScreen = textEditor ? toScreen(textEditor.ix, textEditor.iy) : null
 
@@ -922,12 +1119,20 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     <div className="fixed inset-0 bg-black z-[60] flex flex-col select-none">
       {/* Top bar */}
       <div className="flex items-center justify-between px-3 py-2 bg-gray-900 text-white">
-        <button onClick={onCancel} className="text-sm px-3 py-1.5 rounded bg-white/10 hover:bg-white/20">Anuluj</button>
+        <button onClick={cancel} disabled={saving} className="text-sm px-3 py-1.5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-40">Anuluj</button>
         <div className="text-sm font-medium">
           {mode === 'crop' ? 'Kadrowanie' : selectedShape ? 'Edycja zaznaczonego' : 'Adnotacje'}
         </div>
-        <button onClick={save} className="text-sm px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 font-medium">Zapisz</button>
+        <button onClick={save} disabled={saving || !ready} className="text-sm px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 font-medium disabled:opacity-40">Zapisz</button>
       </div>
+
+      {/* A2: blokada całego edytora na czas zapisu — z widocznym wskaźnikiem. */}
+      {saving && (
+        <div className="absolute inset-0 z-30 bg-black/60 flex flex-col items-center justify-center gap-3 text-white" role="status" aria-live="polite">
+          <div className="w-12 h-12 border-4 border-white/30 border-t-white rounded-full animate-spin" />
+          <div className="text-sm font-medium">Zapisywanie zdjęcia…</div>
+        </div>
+      )}
 
       {/* Canvas area */}
       <div ref={wrapRef} className="relative flex-1 overflow-hidden bg-gray-800" style={{ touchAction: 'none' }}>
@@ -936,7 +1141,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endPointer}
-          onPointerCancel={endPointer}
+          onPointerCancel={cancelPointer}
           onWheel={onWheel}
           className="absolute inset-0 w-full h-full"
           style={{ touchAction: 'none', cursor: tool === 'pan' ? 'grab' : selectedShape ? 'move' : 'crosshair' }}
@@ -995,7 +1200,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
             {TOOLS.map((t) => (
               <button
                 key={t.key}
-                onClick={() => { setTool(t.key); if (t.key !== 'text') setTextEditor(null) }}
+                onClick={() => { setTool(t.key); if (t.key !== 'text' && textEditor) commitText() }}
                 className={'flex-1 min-w-[58px] px-2 py-2 rounded text-xs flex flex-col items-center gap-0.5 transition ' +
                   (tool === t.key ? 'bg-sure-blue text-white' : 'bg-white/10 hover:bg-white/20')}
                 aria-pressed={tool === t.key}
