@@ -1,13 +1,13 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: jspdf 4 + autotable 5, potem vite 8, jeden push na końcu | model: Opus high
-Dyspozycja (człowiek 2026-12-16, ta sesja): „najpierw wykonaj WSZYSTKO co zaplanowałeś na kolejne partie, tak żeby zrobić push jeden ale większy” — kilka wyników w sesji, bez progu kontekstu; commit po każdym wyniku.
+Następna partia: brak zaplanowanej — temat wybiera człowiek (propozycje w „Kolejne partie”) | model: —
 
-## Stan (2026-12-16, partia 5f: npm audit fix)
-- `npm audit fix` bez `--force`: zgłoszenia 28 → 15 (krytyczne 3 → 2). Zmienił tylko `package-lock.json` (też pole wersji 0.44 → 1.26.0); kod i `package.json` bez zmian, więc bez bumpu wersji (D1 dotyczy kodu).
-- Bramki: build OK, E2E 59/59. Commit lokalny, **niewypchnięty** — push do `main` = wdrożenie, czeka na zgodę człowieka.
-- Zostaje 15, wszystkie wymagają wersji głównej albo nie mają poprawki: `jspdf` 2→4 (+`dompurify`, ścieżka `.html()` — aplikacja jej nie używa), `jspdf-autotable` 3→5, `vite` 5→8 (+`esbuild`, tylko build/dev), `vite-plugin-pwa`/`workbox-build`/`glob`/`minimatch`, `sharp` (dev), `pdfjs-dist` (D14), `xlsx` (brak poprawki; aplikacja tylko zapisuje, luki dotyczą parsowania).
-- `tar`/`rimraf`/`@mapbox/node-pre-gyp` — przez opcjonalne `canvas` z `pdfjs-dist` 3.x (Node, nie instaluje się tu, nie trafia do paczki); zejdą z D14.
-- Produkcja nadal v1.26 (Actions run 49744998208). Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
+## Stan (2026-12-16, partie 5f–5h: zależności, v1.27)
+- 5f `npm audit fix`; 5g jsPDF 2→4 + autotable 3→5; 5h Vite 5→8 (rolldown, `codeSplitting.groups`) + plugin-react 5.2 + vite-plugin-pwa 2 + sharp 0.35. npm audit: 28 → 9 (krytyczne 3 → 1).
+- Bramki: build OK, E2E 60/60 (nowy test startu offline — sprawdzony: pada na starym wzorcu grupy `pdfjs`), 14 PDF przed/po: tekst i strony identyczne, domknięcie precache 11 plików / 0 braków, `npm run dev` OK.
+- Wdrożenie jednym pushem 5f–5h do `main` za dyspozycją człowieka 2026-12-16 („push jeden ale większy”); wynik Actions — w komunikacie zamknięcia sesji i w `git log`.
+- Zostaje 9: `pdfjs-dist` + `tar`/`rimraf`/`@mapbox/node-pre-gyp` (opcjonalne `canvas` z pdf.js 3, D14); `workbox-build`/`glob`/`minimatch`/`vite-plugin-pwa` (upstream Workbox, tylko build); `xlsx` (npm bez poprawki; aplikacja tylko zapisuje).
+- Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, potem porównanie tekstu i renderu stron (skrypt jednorazowy, poza repo).
+- Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
 
 ## Obowiązujące decyzje
 | # | decyzja | uzasadnienie (1 linia) |
@@ -31,7 +31,7 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Wdrożenie lockfile’a z 5f (push do `main` + Actions + sprawdzenie adresu) — tylko za zgodą człowieka | model: Sonnet medium
-- `jspdf` 2→4 + `jspdf-autotable` 3→5 (krytyczne w paczce); ryzyko regresji PDF — porównanie wyjść `pdf-parse` przed/po | model: Opus high
-- `vite` 5→8 + `@vitejs/plugin-react` + `vite-plugin-pwa` (tylko narzędzia build/dev) | model: Sonnet high
+- pdf.js 3→6 (D14: osobna partia; worker `.mjs`, wymagania przeglądarek telefonów) — zdejmuje 5 z 9 zgłoszeń | model: Opus high
+- CI: Node 20 → 22 w `deploy.yml` (Node 20 bez wsparcia od 2026-04) | model: Sonnet medium
+- `xlsx` z CDN SheetJS (0.20.x, poprawki tylko poza npm) albo inna biblioteka zapisu XLSX | model: Sonnet high
 - Inny temat — przed propozycją `PRZEGLAD-2026-11-30.md` i `git log -S` | model: —
