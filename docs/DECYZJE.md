@@ -4,6 +4,7 @@ Najnowsze na górze. Obowiązujące decyzje są w tabeli w `NEXT.md`.
 
 | # | decyzja | uzasadnienie (1 linia) | wykonana |
 |---|---|---|---|
+| D26 | D3: zmiana daty w nagłówku uruchomienia przesuwa sesję i zatrzymania o tyle samo dni (godziny zostają), bez pytania | człowiek 2026-12-16: „Przesuń o tyle dni” | wykonana: v1.32 (D3), 2026-12-16 |
 | D24 | DYSPOZYCJA (zakres: sesja wdrożenia D20): wszystkie poprawki D20 w jednej sesji bez progu kontekstu; commit po każdym pakiecie; Opus high | człowiek 2026-12-16: „w nowej sesji niezależnie od wielkości kontekstu masz wykonać wszystkie zadania […] Wszystko lecimy na Opus High” | wykonana: v1.30 + v1.31 w jednej sesji, 2026-12-16 |
 | D22 | Powód zatrzymania: pusty na starcie i wymagany — „Zapisz i wznów” nie przejdzie bez wyboru | człowiek 2026-12-16: „3. A” | wykonana: v1.30 (audyt-D2), 2026-12-16 |
 | D21 | SAT/FAT: nowy test i wynik odbioru startują jako „nie oceniono”; nieocenione = ostrzeżenie „mimo to” (NIE brak krytyczny), w PDF „nie oceniono”; stare raporty bez zmian | człowiek 2026-12-16: „2. Ostrzeżenie” | wykonana: v1.30 (audyt-D1), 2026-12-16 |

@@ -1,14 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: decyzja człowieka — zakres dalszych poprawek z audytu (A12–A18, pakiet C, D3–D9) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D20 19/19 poprawek (v1.30 + v1.31); poza D20 na liście audytu zostaje 19 pozycji (A12–A18, C1–C5, D3–D9)
+Następna partia: v1.33 = A16 (spóźniony import zdjęć nadpisuje stan sprzed importu) + A15 (zapis adnotacji naraz), test E2E na każdą | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D25 8/12 poprawek (v1.32); zostają A15, A16, A17, D5
 
-## Stan (2026-12-16, wdrożenie D20, partia 3)
-- v1.30 (54d1d79): pakiet A (A1–A11, edytor zdjęć), audyt-D1 (SAT/FAT „nie oceniono”), audyt-D2 (powód zatrzymania wymagany).
-- v1.31 (b56a33d): pakiet B — `shapesSize` przy adnotacjach (B1), „Nadpisz” bierze zdjęcie edytowane na drugim urządzeniu (B2) i zapisuje zmienione pliki pod nowymi id (B5), backup z kontrolą braków (B3), PDF-ED z czasem ostatniego zapisu (B4), cache `medium` z rozmiarem źródła (B6).
-- Bramki: build OK, E2E 79/79; 18 nowych testów (13 + 5), każdy pada na wersji poprzedniej. P5 poprawiony: pozycja „sprzed v1.19” nie ma `shapesSize`.
-- Decyzja wykonawcy (B3): sam brak pliku wideo nie blokuje stempla backupu (PDF-ED celowo go nie niesie); brak zdjęcia blokuje.
-- v1.31 na produkcji: `main` = 3cfbd4b (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Wypchnij na main”), deploy OK, strona serwuje v1.31; na iPhonie jeszcze niesprawdzona.
-- CZEKA NA CZŁOWIEKA: zakres następnej partii z `AUDYT-2026-12-16.md` — rekomendacja: małe i istotne A12, A13, A14, A18, C1, C3, D3, D4 jako v1.32 (1 sesja); średnie A15, A16, A17, D5 osobno; C2 (niesprawdzone), C4, C5, D6–D9 i propozycje P później.
+## Stan (2026-12-16, partia 4)
+- v1.32 (gałąź `fix/partia-2-pdf-data`, nie wypchnięta): A12 komunikat edytora przy nieczytelnym zdjęciu, A13 MIME z rozszerzenia, A14 edycja na miniaturze zmienia tylko miniaturę, A18 jedno otwarcie edytora naraz, C1 ostrzeżenie o brakach przy PDF z listy + `LoadingOverlay` z-[90] pod komunikatami, C3 „ZIP” bez mediów jako PDF, D3 data nagłówka przesuwa sesję i zatrzymania (D26), D4 „Uzupełnij” z listy otwiera raport na sekcji; uruchomienie ma `sec-header` / `sec-session`.
+- Bramki: build OK, E2E 90/90; 11 nowych testów, każdy pada na v1.31 (sprawdzone na buildzie v1.31). A18: test odtwarza przeplot (drugie ✎ po wyrenderowaniu edytora) — sam podwójny klik w jednym zadaniu React scala i v1.31 go przechodzi.
+- Decyzje wykonawcy: A14 — po edycji na miniaturze kształty są wtopione (brak czystej bazy), pozycja bez `editBaseId`; D3 — przy wyczyszczonej dacie dniem odniesienia jest dzień startu sesji.
+- Produkcja: `main` = 3cfbd4b (v1.31). v1.32 czeka na „wypchnij na main”; na iPhonie v1.31 i v1.32 niesprawdzone.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
@@ -27,6 +25,7 @@ Postęp: zakres D20 19/19 poprawek (v1.30 + v1.31); poza D20 na liście audytu z
 | D17 | `xlsx` tylko z CDN SheetJS (tarball w `package.json`), nigdy `npm install xlsx` | npm kończy się na 0.18.5 z lukami; test pilnuje |
 | D18 | `overrides`: `workbox-build` → `glob` ^15; usunąć, gdy workbox-build sam przejdzie na glob ≥ 15 | luki glob/minimatch tylko w buildzie; lista precache sprawdzona bez zmian |
 | D19 | Nie robimy: React 19, Tailwind 4, `@vitejs/plugin-react` 6, odpięcie `ubuntu-24.04` w CI — nie proponować bez nowego powodu (luka, koniec wsparcia, wymóg biblioteki) | człowiek 2026-12-16: „Nie robimy nic z powyższych” |
+| D25 | Zakres po D20: A12, A13, A14, A18, C1, C3, D3, D4 (v1.32), potem A15, A16, A17, D5 (osobne partie); C2, C4, C5, D6–D9 i propozycje P — później | człowiek 2026-12-16: „8 małych + 4 średnie” |
 | D23 | Zdjęcia > 16 MP: zostaje pomniejszenie do ~16 MP przy edycji, nie trzymamy oryginału 48 MP (A19 nie robimy) | człowiek 2026-12-16: „4. A” |
 
 ## Cel i środowisko
@@ -36,4 +35,5 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- po odpowiedzi człowieka: v1.32 = wybrane pozycje A12–A18 / C / D3–D9, test E2E na każdą (D2) | model: Opus high
+- v1.34 = A17 (pamięć płócien w edytorze na iPhonie) + D5 (układ na telefonie: pasek górny, tabela zatrzymań, przycisk zatrzymania, klient na karcie listy) | model: Opus high
+- później (D25): C2, C4, C5, D6–D9 i propozycje P z audytu — wybór człowieka
