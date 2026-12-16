@@ -1,13 +1,13 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: audyt cz. 2 — kod silnika zdjęć (H1–H3) + scalenie z raportem Codexa → lista poprawek do decyzji | model: Opus high | Codex: gpt-6.3-astra max odczyt (raport z partii 1)
-Postęp: 1/2 partii audytu (ekrany obejrzane; kod silnika i scalenie zostają)
+Następna partia: wdrożenie v1.30 wg decyzji człowieka (domyślnie A1–A11 + D1 + D2 z `AUDYT-2026-12-16.md`) | model: Sonnet high | Codex: brak (małe poprawki z testem E2E każda — taniej w wątku)
+Postęp: audyt 2/2 partii (zamknięty); wdrożenie 0/13 poprawek (zakres do potwierdzenia)
 
-## Stan (2026-12-16, audyt v1.29, partia 1)
-- Nowy temat od człowieka: audyt całej aplikacji, łatwość obsługi, silnik edycji zdjęć i jego ulepszenie.
-- Ekrany obejrzane na żywo (iPhone 375×812, dane syntetyczne): 12 potwierdzonych uwag E1–E12 + hipotezy H1–H3 → `AUDYT-2026-12-16.md`.
-- Najważniejsze do sprawdzenia: H1 — zapis adnotacji na zdjęciu 12 Mpx jest wolny/asynchroniczny; PDF otwarty zaraz po „Zapisz” był bez strzałki.
-- Codex `gpt-6.3-astra` max gotowy (wejście 228k, 1 tura): `docs/AUDYT-2026-12-16-codex.md` — 37 znalezisk (12 „krytyczne”, m.in. Z1 kasowanie mediów zatrzymania przed zapisem = D9?, Z5 kadr gubi adnotacje), 14 propozycji. **Niezweryfikowane** — każde sprawdzić w kodzie/teście przed listą poprawek.
-- Kod bez zmian, v1.29 na produkcji. Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
+## Stan (2026-12-16, audyt v1.29, partia 2)
+- Audyt zamknięty: `AUDYT-2026-12-16.md` → „Lista poprawek do decyzji”, pakiety A (zdjęcia), B (przenoszenie), C (PDF), D (formularze), każda pozycja z werdyktem, wagą i kosztem.
+- H1 częściowo (PDF z jednej karty ma strzałkę; prawdziwy problem to brak wskaźnika zapisu i podwójne „Zapisz” = A2), H2 potwierdzona (A6), H3 obalona.
+- 37 znalezisk Codexa: 29 potwierdzonych, 5 częściowo, Z37 obalone, Z27 i Z34 niesprawdzone. Krytyczne i tanie: A1 kadr kasuje adnotacje, A2, A3 (=Z1, łamie D9), D1 SAT/FAT domyślnie „zaliczony/przyjęty”.
+- CZEKA NA CZŁOWIEKA: 1) zakres v1.30 — rekomendacja A1–A11 + D1 + D2 (2 partie Sonnet), alternatywa: + pakiet B (+2 partie, B1 na Opusie); 2) D1: pusty status testu jako brak krytyczny wg D5? (domyślnie tak); 3) D2: powód zatrzymania pusty i wymagany czy ostatnio użyty? (domyślnie pusty i wymagany); 4) A19: trzymać oryginał 48 MP? (domyślnie nie).
+- Kod bez zmian, v1.29 na produkcji. Weryfikacja tylko odczytem kodu — odtworzenie testem to część D2 przy każdej poprawce. Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
 | # | decyzja | uzasadnienie (1 linia) |
@@ -33,5 +33,6 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Status przeglądu: `PRZEGLAD-2026-11-30.md`. Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- audyt cz. 2 (wyżej) — wynik: jedna lista poprawek z wagą i kosztem, pytanie do człowieka, co do v1.30 | model: Opus high
-- wdrożenie wybranych poprawek (v1.30, D1 + D2) | model: Sonnet high
+- v1.30 cz. 1: A1–A6 + D1 + D2 (zapis i kadr w edytorze, media zatrzymań, SAT/FAT, powód zatrzymania) | model: Sonnet high
+- v1.30 cz. 2: A7–A11 (gesty, tekst przy krawędzi, zoom, grot) | model: Sonnet high
+- v1.31: pakiet B (B1 projekt układu współrzędnych bazy — najpierw plan) | model: Opus high
