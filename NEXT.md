@@ -5,7 +5,7 @@ Postęp: przegląd 2026-11-30 sekcja 5: 3/4
 ## Stan (2026-12-16, partia 5d-0: plan szkieletu)
 - Produkcja = `main` = v1.25 (`3364704`), deploy Pages OK. Kod aplikacji bez zmian od v1.25.
 - 5d-0: plan w `szkielet_plan.md` (pomiar duplikacji, 7 kroków, ok. 150 linii zysku). L1 już naprawione centralnie, formularzy 3, więc zysk umiarkowany.
-- CZEKA NA CZŁOWIEKA (`szkielet_plan.md`, „Pytania”): 1) zakres — domyślnie kroki 1–7, tańszy wariant: tylko 6+1; 2) Uruchomienie bez blokady po ukończeniu, a „Oznacz ukończony” obiecuje blokadę — domyślnie poprawić tekst, blokady nie dodawać.
+- Odpowiedzi (`szkielet_plan.md`, „Pytania”): 1) zakres — człowiek 2026-12-16: „Pełne 1–7”; 2) blokada Uruchomienia — bez odpowiedzi, wdrożenie stosuje domyślne (poprawić tekst „Oznacz ukończony” dla Uruchomienia, blokady nie dodawać).
 - `fix/partia-2-pdf-data` wyprzedza `main` o commity dokumentacji i testów, bez wdrożenia (push `main` zrobi zbędny deploy tej samej v1.25).
 - Otwarte drobne: `APLIKACJA.md` §11–12 nieaktualne („12 testów”, „Aktualna wersja: v1.24”) — poprawić przy najbliższej zmianie kodu.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.

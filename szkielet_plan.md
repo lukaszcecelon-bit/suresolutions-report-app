@@ -64,6 +64,9 @@ Kolejność od najmniejszego ryzyka. Po każdym kroku `npm run build`; E2E na ko
    nadal uzupełniać”, l. 428). Ale w trybie ręcznym „Oznacz ukończony” mówi „Zostanie zablokowany do edycji”
    (`useReportPage.js:67`) — a nie zostaje. Domyślnie: zmienić tekst potwierdzenia dla Uruchomienia, blokady nie dodawać.
 
+**Odpowiedzi (2026-12-16):** 1) „Pełne 1–7”. 2) bez odpowiedzi — stosujemy domyślne: tekst potwierdzenia
+dla Uruchomienia w kroku 7 (np. parametr komunikatu w `finishReport`), bez blokady.
+
 ## Zrobione / Zostaje
 
 - Zrobione: pomiar i plan (ta partia).
