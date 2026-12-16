@@ -5,6 +5,19 @@
 // nie w pełnej), a syncPackage.js nie może importować pdf/core.js — ściągnąłby
 // jsPDF z fontami do bundla importu/eksportu.
 
+// A17 (audyt v1.29, Z21): Safari oddaje pamięć płótna i zdekodowanego obrazu
+// dopiero przy GC, a limit pamięci płócien na iOS jest wspólny dla karty.
+// Płótno albo obraz, którego już nie potrzebujemy, zwalniamy od razu.
+// Obie funkcje przyjmują null i „nie ten typ” (no-op).
+export function releaseCanvas(c) {
+  if (c && typeof c.getContext === 'function') { c.width = 0; c.height = 0 }
+}
+export function releaseImage(img) {
+  if (!img || typeof img.getContext === 'function' || !('src' in img)) return
+  img.onload = img.onerror = null
+  img.src = ''
+}
+
 // Downsample Bloba (oryginał z IDB) do dataURL 1200×900. Zwraca {dataUrl, w, h}
 // — wymiary potrzebne do zachowania proporcji przy rysowaniu w PDF.
 export async function downsampleBlobToDataUrl(blob, maxW = 1200, maxH = 900, quality = 0.88) {

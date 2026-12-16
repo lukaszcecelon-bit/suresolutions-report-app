@@ -3005,3 +3005,83 @@ test('A15: błąd w połowie zapisu adnotacji nie rusza zdjęcia i zostawia edyt
   }, { timeout: 30_000 }).toEqual([])
   expect(await idb(page, 'keys', { store: 'images' })).not.toContain(before.photoId)
 })
+
+// =====================================================================
+// v1.34 — audyt v1.29: A17 (Z21, pamięć płócien edytora) i D5 (układ na telefonie).
+// =====================================================================
+
+// Śledzi płótna strony. Przy każdym toBlob zapamiętuje, ile dużych płócien poza
+// ekranem (baza, wynik, czysta baza) żyje naraz — to szczyt pamięci zapisu.
+const trackCanvases = (page) => page.addInitScript(() => {
+  const create = Document.prototype.createElement
+  const BIG = 1_000_000
+  window.__cv = []
+  window.__cvPeak = 0
+  window.__cvBig = () => window.__cv.filter((c) => !c.isConnected && c.width * c.height >= BIG).length
+  Document.prototype.createElement = function (tag, ...rest) {
+    const el = create.call(this, tag, ...rest)
+    if (String(tag).toLowerCase() === 'canvas') window.__cv.push(el)
+    return el
+  }
+  const toBlob = HTMLCanvasElement.prototype.toBlob
+  HTMLCanvasElement.prototype.toBlob = function (...a) {
+    window.__cvPeak = Math.max(window.__cvPeak, window.__cvBig())
+    return toBlob.apply(this, a)
+  }
+})
+// Płótna, które po zamknięciu edytora nadal trzymają piksele.
+const liveCanvases = (page) => page.evaluate(() => window.__cv.filter((c) => c.width * c.height > 0).map((c) => `${c.width}x${c.height}`))
+
+test('A17: edytor zwalnia płótna po kadrze, obrocie, zapisie i zamknięciu; zapis trzyma najwyżej dwa naraz (v1.34)', async ({ page }) => {
+  await trackCanvases(page)
+  await seedReports(page, [serviceReport('r_a17')])
+  await addPhoto(page, 'r_a17', await bluePhoto(2000, 1600))
+  await openAnnotator(page)
+  let at = await imgToScreen(page, 2000, 1600)
+  await dragMouse(page, at(600, 600), at(1200, 1000))
+  // Kadr (domyślna ramka, margines 6 %) i obrót — każdy tworzy nową bazę.
+  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  await page.getByRole('button', { name: 'Zastosuj kadr' }).click()
+  await page.getByRole('button', { name: '⟳ Obróć' }).click()
+  // Dopóki edytor jest otwarty, żyje tylko bieżąca baza (v1.33: także baza sprzed kadru).
+  expect(await page.evaluate(() => window.__cvBig())).toBe(1)
+  await saveAnnotator(page)
+  await expect.poll(async () => (await savedShapes(page, 'r_a17')).length).toBe(1)
+  const base = await idb(page, 'dims', { store: 'originals', key: firstImage(await readReport(page, 'r_a17')).editBaseId })
+  expect(Math.abs(base.w - 1408)).toBeLessThan(4)
+  expect(Math.abs(base.h - 1760)).toBeLessThan(4)
+  // v1.33: przy kodowaniu czystej bazy żyły 4 pełne płótna (dwie stare bazy, wynik, czysta baza).
+  expect(await page.evaluate(() => window.__cvPeak)).toBeLessThanOrEqual(2)
+  // Po zamknięciu żadne płótno nie trzyma pikseli (także widok i miniatura).
+  await expect.poll(() => liveCanvases(page)).toEqual([])
+
+  // „Anuluj” po obrocie też zwalnia obróconą bazę.
+  await openAnnotator(page)
+  await page.getByRole('button', { name: '⟳ Obróć' }).click()
+  await page.locator('div.fixed.inset-0.bg-black').getByRole('button', { name: 'Anuluj', exact: true }).click()
+  await expect(annotatorSave(page)).toHaveCount(0)
+  await expect.poll(() => liveCanvases(page)).toEqual([])
+})
+
+test('kadr: „Zastosuj kadr” kończy kadrowanie i przycina raz — „Zapisz” nie przycina drugi raz (regres v1.30, poprawka v1.34)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_crop1')])
+  // Niebieskie zdjęcie z czerwonym pasem x < 100 — po kadrze od x = 60 pas ma 40 px.
+  const stripe = await sharp({ create: { width: 100, height: 800, channels: 3, background: { r: 220, g: 30, b: 30 } } }).png().toBuffer()
+  const photo = await sharp({ create: { width: 1000, height: 800, channels: 3, background: { r: 40, g: 90, b: 200 } } })
+    .composite([{ input: stripe, left: 0, top: 0 }]).jpeg({ quality: 95 }).toBuffer()
+  await addPhoto(page, 'r_crop1', photo)
+  await openAnnotator(page)
+  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  await expect(page.getByText('Kadrowanie', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Zastosuj kadr' }).click()
+  // v1.33: przycisk rzucał wyjątek, edytor zostawał w trybie kadru.
+  await expect(page.getByText('Adnotacje', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '⟳ Obróć' })).toBeVisible()
+  await saveAnnotator(page)
+  await expect.poll(async () => firstImage(await readReport(page, 'r_crop1'))?.editBaseId || null).not.toBeNull()
+  const key = firstImage(await readReport(page, 'r_crop1')).editBaseId
+  expect(await idb(page, 'dims', { store: 'originals', key })).toEqual({ w: 880, h: 704 })
+  // Pas 60–99 oryginału → kolumny 0–39 bazy. v1.33 przycinało drugi raz (od x = 120): 0 czerwonych.
+  expect(await idb(page, 'red', { store: 'originals', key, box: { x: 0, y: 0, w: 40, h: 704 } })).toBeGreaterThan(25_000)
+  expect(await idb(page, 'red', { store: 'originals', key, box: { x: 45, y: 0, w: 800, h: 704 } })).toBe(0)
+})

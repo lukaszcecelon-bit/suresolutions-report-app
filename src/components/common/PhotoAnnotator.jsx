@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useToast, useConfirm } from './Toast.jsx'
+import { releaseCanvas, releaseImage } from '../../utils/imageScale.js'
 
 const COLORS = [
   { key: 'red',    value: '#EF4444' },
@@ -46,6 +47,9 @@ const arrowHeadLen = (w, len) => Math.min(w * 3.5, len * 0.5)
 // zwraca null — zdjęcie 48 MP z iPhone'a Pro tego nie mieści. Bazę zmniejszamy
 // przy wczytaniu (z zapasem), więc kadr/obrót/zapis zawsze mieszczą się w limicie.
 const MAX_CANVAS_PX = 16_000_000
+// A17: baza to <img> (zdjęcie bez zmian) albo płótno (po pomniejszeniu, kadrze
+// lub obrocie). Zwolnienie działa dla obu.
+const dropBase = (b) => { releaseImage(b); releaseCanvas(b) }
 
 // Przeskalowanie kształtów (współrzędne obrazu + grubość) o sx/sy.
 function scaleShape(s, sx, sy) {
@@ -157,7 +161,18 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
-  useEffect(() => () => { mountedRef.current = false }, [])
+  // A17 (audyt v1.29, Z21): zamknięcie edytora zwalnia bazę (do 16 MP ≈ 64 MB)
+  // od razu — Safari oddaje pamięć płócien dopiero przy GC, więc kilka edycji
+  // z rzędu kumulowało bufory. Trwający zapis zwalnia bazę sam, po skończeniu.
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (!savingRef.current) dropBase(baseRef.current)
+      releaseCanvas(measureRef.current?.canvas)
+      measureRef.current = null
+    }
+  }, [])
   const [view, setView] = useState({ scale: 1, tx: 0, ty: 0 })
   const [mode, setMode] = useState('draw') // 'draw' | 'crop'
   const [cropRect, setCropRect] = useState(null) // image coords {x,y,w,h}
@@ -237,6 +252,10 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
           baseRef.current = c
           baseDirtyRef.current = true
           size = { w, h }
+          // A17: zdekodowane 48 MP to ~190 MB — po pomniejszeniu niepotrzebne.
+          releaseImage(img)
+        } else {
+          releaseCanvas(c)
         }
       }
       // B1 (Z4): układ zapisanych kształtów → układ bazy, na której pracujemy.
@@ -251,6 +270,9 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     }
     img.onerror = () => setLoadError(true)
     img.src = source
+    // Zamknięcie przed wczytaniem: spóźnione onload nie ustawia już bazy
+    // (której nikt by nie zwolnił). Wczytaną bazę zwalnia efekt odmontowania.
+    return () => { if (baseRef.current !== img) releaseImage(img) }
     // initialShapes czytane tylko przy wczytaniu bazy (edytor montowany na nowo przy każdym otwarciu).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source])
@@ -272,7 +294,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     sync()
     const ro = new ResizeObserver(sync)
     ro.observe(wrap)
-    return () => ro.disconnect()
+    // A17: płótno widoku (ekran × DPR, na iPhonie ~3 Mpx) też zwalniamy przy zamknięciu.
+    return () => { ro.disconnect(); releaseCanvas(canvas) }
   }, [])
 
   // First good layout after the image is ready → fit to screen.
@@ -903,8 +926,10 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const off = document.createElement('canvas')
     off.width = cw; off.height = ch
     const octx = off.getContext('2d')
-    if (!octx) { toast.error('Nie udało się przyciąć zdjęcia (za mało pamięci).'); return null }
+    if (!octx) { releaseCanvas(off); toast.error('Nie udało się przyciąć zdjęcia (za mało pamięci).'); return null }
     octx.drawImage(baseRef.current, cx, cy, cw, ch, 0, 0, cw, ch)
+    // A17: poprzednia baza nie wraca (kadr czyści historię) — zwalniamy ją od razu.
+    dropBase(baseRef.current)
     baseRef.current = off
     baseDirtyRef.current = true
     // Translate shapes into the new origin; drop those fully outside the crop.
@@ -941,10 +966,11 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const off = document.createElement('canvas')
     off.width = nw; off.height = nh
     const octx = off.getContext('2d')
-    if (!octx) { toast.error('Nie udało się obrócić zdjęcia (za mało pamięci).'); return }
+    if (!octx) { releaseCanvas(off); toast.error('Nie udało się obrócić zdjęcia (za mało pamięci).'); return }
     octx.translate(nw, 0)
     octx.rotate(Math.PI / 2)
     octx.drawImage(baseRef.current, 0, 0, B.w, B.h)
+    dropBase(baseRef.current) // A17 — jak przy kadrze
     baseRef.current = off
     baseDirtyRef.current = true
     // Point (x,y) → (oldH - y, x)
@@ -1072,6 +1098,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const unlock = () => {
       savingRef.current = false
       if (mountedRef.current) setSaving(false)
+      else dropBase(base) // A17: edytor zamknięty w trakcie zapisu — baza już niepotrzebna
     }
     // Każda porażka (brak pamięci, toBlob → null) zostawia edytor otwarty
     // z adnotacjami — wcześniej „Zapisz” nic nie robił i praca przepadała.
@@ -1084,28 +1111,32 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     // Clean base blob — only when crop/rotate mutated it (else caller keeps the
     // existing base / snapshots the pristine original, avoiding a re-encode).
     // Brudnej bazy nie wolno pominąć: kształty są już w jej układzie.
+    // A17: płótno wyniku i płótno czystej bazy nie żyją naraz — każde zwalniamy
+    // zaraz po zakodowaniu (albo porażce), więc obok bazy jest najwyżej jedno.
     const makeBase = (cb) => {
       if (!dirty) { cb(undefined); return }
       const bc = document.createElement('canvas')
       bc.width = B.w; bc.height = B.h
       const bctx = bc.getContext('2d')
-      if (!bctx) { fail(); return }
+      if (!bctx) { releaseCanvas(bc); fail(); return }
       bctx.drawImage(base, 0, 0, B.w, B.h)
-      const done = (b) => (b ? cb(b) : fail())
+      const done = (b) => { releaseCanvas(bc); if (b) cb(b); else fail() }
       if (bc.toBlob) bc.toBlob(done, type, isPng ? undefined : 0.95)
-      else fetch(bc.toDataURL(type, 0.95)).then((r) => r.blob()).then(done, fail)
+      else fetch(bc.toDataURL(type, 0.95)).then((r) => r.blob()).then(done, (e) => { releaseCanvas(bc); fail(e) })
     }
 
+    let out = null
     try {
       // Flattened export image (base + shapes baked in).
-      const out = document.createElement('canvas')
+      out = document.createElement('canvas')
       out.width = B.w; out.height = B.h
       const octx = out.getContext('2d')
-      if (!octx) { fail(); return }
+      if (!octx) { releaseCanvas(out); fail(); return }
       octx.drawImage(base, 0, 0, B.w, B.h)
       for (const s of list) drawShape(octx, s)
 
       const emit = (flatBlob) => {
+        releaseCanvas(out)
         if (!flatBlob) { fail(); return }
         makeBase((baseBlob) => {
           // Edytor zostaje zablokowany, aż rodzic skończy zapis (IndexedDB)
@@ -1117,8 +1148,9 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
         })
       }
       if (out.toBlob) out.toBlob(emit, type, isPng ? undefined : 0.92)
-      else fetch(out.toDataURL(type, 0.92)).then((r) => r.blob()).then(emit, fail)
+      else fetch(out.toDataURL(type, 0.92)).then((r) => r.blob()).then(emit, (e) => { releaseCanvas(out); fail(e) })
     } catch (e) {
+      releaseCanvas(out)
       fail(e)
     }
   }
@@ -1212,7 +1244,9 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
         <div className="bg-gray-900 text-white px-3 py-3 flex items-center gap-2">
           <div className="text-xs text-white/70 flex-1">Przeciągnij ramkę i narożniki, aby przyciąć.</div>
           <button onClick={cancelCrop} className="px-3 py-2 rounded text-sm bg-white/10 hover:bg-white/20">Anuluj kadr</button>
-          <button onClick={applyCrop} className="px-4 py-2 rounded text-sm bg-sure-blue hover:bg-blue-700 font-medium">Zastosuj kadr</button>
+          {/* Nie `onClick={applyCrop}`: zdarzenie trafiałoby jako lista kształtów
+              (v1.30–v1.33: kadr stosowany do połowy, potem drugi raz przy „Zapisz"). */}
+          <button onClick={() => applyCrop()} className="px-4 py-2 rounded text-sm bg-sure-blue hover:bg-blue-700 font-medium">Zastosuj kadr</button>
         </div>
       ) : (
         <div className="bg-gray-900 text-white px-2 py-2 space-y-2">

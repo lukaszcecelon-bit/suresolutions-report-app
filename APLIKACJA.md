@@ -807,7 +807,15 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.33.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.34.** Skrót ostatnich zmian:
+- **v1.34** — audyt v1.29, zakres D25: A17 edytor zdjęć zwalnia płótna od razu
+  (`releaseCanvas` / `releaseImage` w `imageScale.js`): starą bazę po kadrze
+  i obrocie, zdekodowane 48 MP po pomniejszeniu, płótno wyniku przed kodowaniem
+  czystej bazy (przy zapisie obok bazy żyje najwyżej jedno płótno), bazę i widok
+  przy zamknięciu; miniatura (`compressImageFile`) zwalnia zdekodowany oryginał.
+  Poprawka regresu z v1.30: „Zastosuj kadr" dostawał zdarzenie kliknięcia jako
+  listę kształtów i rzucał wyjątek w połowie — baza była już przycięta, edytor
+  zostawał w trybie kadru, a „Zapisz" przycinał drugi raz (zły fragment zdjęcia).
 - **v1.33** — audyt v1.29, zakres D25: A16 zdjęcia, które kończą się wczytywać
   po kilku sekundach, trafiają do rekordu na jego najnowszym stanie — nie cofają
   tekstu innej obserwacji ani opisu zdjęcia; zatrzymanie ma `id` od otwarcia,

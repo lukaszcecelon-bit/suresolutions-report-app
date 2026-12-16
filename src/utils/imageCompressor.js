@@ -1,3 +1,5 @@
+import { releaseCanvas, releaseImage } from './imageScale.js'
+
 const MAX_W = 400
 const MAX_H = 300
 const QUALITY = 0.7
@@ -13,7 +15,10 @@ export function compressImageFile(blob) {
     }
     const url = URL.createObjectURL(blob)
     const img = new Image()
+    // A17: zdekodowane zdjęcie 12 MP to ~48 MB — zwalniamy je od razu, bez GC.
+    let canvas = null
     img.onerror = () => {
+      releaseImage(img)
       URL.revokeObjectURL(url)
       reject(new Error('Błąd ładowania obrazu'))
     }
@@ -22,7 +27,7 @@ export function compressImageFile(blob) {
         const ratio = Math.min(MAX_W / img.width, MAX_H / img.height, 1)
         const w = Math.round(img.width * ratio) || MAX_W
         const h = Math.round(img.height * ratio) || MAX_H
-        const canvas = document.createElement('canvas')
+        canvas = document.createElement('canvas')
         canvas.width = w
         canvas.height = h
         const ctx = canvas.getContext('2d')
@@ -34,6 +39,8 @@ export function compressImageFile(blob) {
       } catch (e) {
         reject(e)
       } finally {
+        releaseImage(img)
+        releaseCanvas(canvas)
         URL.revokeObjectURL(url)
       }
     }
