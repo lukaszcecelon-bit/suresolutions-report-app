@@ -20,6 +20,32 @@ const WIDTHS = [
   { key: 'thick',  px: 22, label: 'Gruba' },
 ]
 
+// P7 (audyt v1.29, v1.37): kontrastowa obwódka strzałek, figur i linii — kolor
+// kształtu potrafi zlać się z tłem maszyny (czerwona strzałka na czerwonej
+// osłonie). Grubość w px ekranu przy dopasowaniu, jak WIDTHS; zapisywana
+// w kształcie jako `o` (px obrazu). Kształty sprzed v1.37 nie mają `o` →
+// rysują się bez obwódki, tak jak zostały zapisane. Tekst ma własny obrys.
+const OUTLINES = [
+  { key: 'none',  px: 0, label: 'Brak' },
+  { key: 'thin',  px: 2, label: 'Cienka' },
+  { key: 'thick', px: 4, label: 'Gruba' },
+]
+const HALO_LIGHT = '#FFFFFF'
+const HALO_DARK = '#111827'
+// Obwódka w kolorze, który mocniej odcina się od koloru kształtu (współczynnik
+// kontrastu WCAG): niebieski i czarny → biała, czerwony, żółty, zielony i biały → ciemna.
+function luminance(hex) {
+  const n = parseInt(String(hex || '').replace('#', ''), 16)
+  if (!Number.isFinite(n)) return 0
+  const ch = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
+  return 0.2126 * ch((n >> 16) & 255) + 0.7152 * ch((n >> 8) & 255) + 0.0722 * ch(n & 255)
+}
+const L_LIGHT = luminance(HALO_LIGHT), L_DARK = luminance(HALO_DARK)
+function haloColor(color) {
+  const L = luminance(color)
+  return (L_LIGHT + 0.05) / (L + 0.05) >= (L + 0.05) / (L_DARK + 0.05) ? HALO_LIGHT : HALO_DARK
+}
+
 const TOOLS = [
   { key: 'arrow',    label: 'Strzałka',  icon: '➤' },
   { key: 'circle',   label: 'Kółko',     icon: '○' },
@@ -56,6 +82,7 @@ function scaleShape(s, sx, sy) {
   const k = Math.sqrt(sx * sy)
   const out = { ...s }
   if (typeof s.w === 'number') out.w = s.w * k
+  if (typeof s.o === 'number') out.o = s.o * k
   if (s.points) out.points = s.points.map((p) => ({ x: p.x * sx, y: p.y * sy }))
   if (typeof s.x1 === 'number') { out.x1 = s.x1 * sx; out.y1 = s.y1 * sy }
   if (typeof s.x2 === 'number') { out.x2 = s.x2 * sx; out.y2 = s.y2 * sy }
@@ -142,6 +169,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   const [tool, setTool] = useState('arrow')
   const [color, setColor] = useState(COLORS[0].value)
   const [width, setWidth] = useState(WIDTHS[1].px)
+  const [outline, setOutline] = useState(OUTLINES[1].px)
 
   // Lazy init restores any previously-saved shapes (shallow-copied so the
   // reducer never mutates the caller's array). Runs once per mount; the editor
@@ -355,14 +383,24 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
   // ---------- Shape drawing (pure image space) ----------
   function drawShape(ctx, s) {
+    if (s.type === 'text') { drawText(ctx, s); return }
+    // P7: najpierw obwódka — ten sam kształt, szerszy o 2 × o, w kolorze
+    // kontrastowym — potem kształt w swoim kolorze na wierzchu.
+    if (s.o > 0) strokeFigure(ctx, s, haloColor(s.color), s.o)
+    strokeFigure(ctx, s, s.color, 0)
+  }
+
+  // Strzałka, prostokąt, elipsa albo linia odręczna w kolorze `color`.
+  // `ext` > 0 = przebieg obwódki: linia szersza o 2 × ext, grot obrysowany.
+  function strokeFigure(ctx, s, color, ext) {
     ctx.save()
-    ctx.strokeStyle = s.color
-    ctx.fillStyle = s.color
-    ctx.lineWidth = s.w
+    ctx.strokeStyle = color
+    ctx.fillStyle = color
+    ctx.lineWidth = s.w + 2 * ext
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     if (s.type === 'arrow') {
-      drawArrow(ctx, s.x1, s.y1, s.x2, s.y2, s.w)
+      drawArrow(ctx, s.x1, s.y1, s.x2, s.y2, s.w, ext)
     } else if (s.type === 'rect') {
       ctx.strokeRect(Math.min(s.x1, s.x2), Math.min(s.y1, s.y2), Math.abs(s.x2 - s.x1), Math.abs(s.y2 - s.y1))
     } else if (s.type === 'circle') {
@@ -378,23 +416,30 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       ctx.moveTo(pts[0].x, pts[0].y)
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
       ctx.stroke()
-    } else if (s.type === 'text') {
-      const { fontPx, lineH } = measureTextShape(s)
-      ctx.font = textFontStr(fontPx)
-      ctx.textBaseline = 'top'
-      ctx.lineWidth = Math.max(fontPx * 0.14, 2)
-      ctx.strokeStyle = s.color === '#FFFFFF' ? '#111827' : '#FFFFFF'
-      const lines = String(s.text || '').split('\n')
-      lines.forEach((ln, i) => {
-        ctx.strokeText(ln, s.x1, s.y1 + i * lineH)
-        ctx.fillStyle = s.color
-        ctx.fillText(ln, s.x1, s.y1 + i * lineH)
-      })
     }
     ctx.restore()
   }
 
-  function drawArrow(ctx, x1, y1, x2, y2, w) {
+  // Napis: własny obrys (biały, ciemny przy białym tekście) — bez zmian od v1.29.
+  function drawText(ctx, s) {
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    const { fontPx, lineH } = measureTextShape(s)
+    ctx.font = textFontStr(fontPx)
+    ctx.textBaseline = 'top'
+    ctx.lineWidth = Math.max(fontPx * 0.14, 2)
+    ctx.strokeStyle = s.color === '#FFFFFF' ? '#111827' : '#FFFFFF'
+    const lines = String(s.text || '').split('\n')
+    lines.forEach((ln, i) => {
+      ctx.strokeText(ln, s.x1, s.y1 + i * lineH)
+      ctx.fillStyle = s.color
+      ctx.fillText(ln, s.x1, s.y1 + i * lineH)
+    })
+    ctx.restore()
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, w, ext = 0) {
     const dx = x2 - x1, dy = y2 - y1
     const len = Math.hypot(dx, dy)
     if (len < 1) return
@@ -407,7 +452,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     if (shaft > 0) {
       ctx.save()
       // Trzon nie grubszy niż grot — przy krótkiej strzałce gruby trzon zakrywałby grot.
-      ctx.lineWidth = Math.min(w, headLen * 0.6)
+      ctx.lineWidth = Math.min(w, headLen * 0.6) + 2 * ext
       ctx.beginPath()
       ctx.moveTo(x1, y1)
       ctx.lineTo(x1 + ux * shaft, y1 + uy * shaft)
@@ -422,6 +467,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     ctx.lineTo(x2 - headLen * Math.cos(ang + Math.PI / 7), y2 - headLen * Math.sin(ang + Math.PI / 7))
     ctx.closePath()
     ctx.fill()
+    // Obwódka grotu: obrys o grubości 2 × ext — połowa wystaje na zewnątrz.
+    if (ext > 0) { ctx.lineWidth = 2 * ext; ctx.stroke() }
   }
 
   // ---------- Bounding boxes / handles ----------
@@ -712,8 +759,9 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   // Nowy kształt bieżącym narzędziem od punktu `from` (px obrazu, w zdjęciu).
   const startDrawing = (from, to = from) => {
     const w = width / (fitScale() || 1) // preset screen-px → absolute image-px
-    if (tool === 'freehand') setDrawing({ id: newShapeId(), type: 'freehand', points: to === from ? [from] : [from, to], color, w })
-    else setDrawing({ id: newShapeId(), type: tool, x1: from.x, y1: from.y, x2: to.x, y2: to.y, color, w })
+    const o = outline / (fitScale() || 1) // P7: obwódka, tak samo w px obrazu
+    if (tool === 'freehand') setDrawing({ id: newShapeId(), type: 'freehand', points: to === from ? [from] : [from, to], color, w, o })
+    else setDrawing({ id: newShapeId(), type: tool, x1: from.x, y1: from.y, x2: to.x, y2: to.y, color, w, o })
   }
 
   const onPointerDown = (e) => {
@@ -1062,6 +1110,11 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     setWidth(px)
     if (selectedId) restyle({ w: px / (fitScale() || 1) })
   }
+  // P7: napis ma własny obrys — obwódka zmienia tylko strzałki, figury i linie.
+  const handleOutline = (px) => {
+    setOutline(px)
+    if (selectedShape && selectedShape.type !== 'text') restyle({ o: px / (fitScale() || 1) })
+  }
 
   // ---------- Save ----------
   // Non-destructive: returns the flattened image for export AND the editable
@@ -1295,6 +1348,22 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
             ))}
             <button onClick={undo} disabled={!canUndo} className="px-3 py-1.5 rounded text-xs bg-white/10 hover:bg-white/20 disabled:opacity-30" title="Cofnij">↶</button>
             <button onClick={redo} disabled={!canRedo} className="px-3 py-1.5 rounded text-xs bg-white/10 hover:bg-white/20 disabled:opacity-30" title="Ponów">↷</button>
+          </div>
+
+          {/* P7: obwódka strzałek, figur i linii (osobno od grubości) */}
+          <div className="flex gap-1 items-center" role="group" aria-label="Obwódka">
+            <div className="text-[10px] uppercase tracking-wider text-white/60 mr-1">Obwódka</div>
+            {OUTLINES.map((o) => (
+              <button
+                key={o.key}
+                onClick={() => handleOutline(o.px)}
+                className={'flex-1 px-2 py-1.5 rounded text-xs transition ' + (outline === o.px ? 'bg-sure-blue text-white' : 'bg-white/10 hover:bg-white/20')}
+                aria-pressed={outline === o.px}
+                aria-label={`Obwódka ${o.label.toLowerCase()}`}
+              >
+                {o.label}
+              </button>
+            ))}
           </div>
 
           {/* Transforms */}

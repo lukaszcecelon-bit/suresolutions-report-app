@@ -26,6 +26,14 @@ export function isActiveType(r) {
   return !!r && Object.prototype.hasOwnProperty.call(TYPE_LABELS, r.type)
 }
 
+// Trwająca sesja uruchomienia (E6, audyt v1.29, v1.37): 'running' (maszyna
+// pracuje), 'stopped' (trwa zatrzymanie) albo null. Karty Startu i listy
+// pokazują ją osobnym znacznikiem, a Start przypina ją na górze „Wróć do pracy".
+export function liveSessionPhase(r) {
+  if (r?.type !== 'commissioning') return null
+  return r.phase === 'running' || r.phase === 'stopped' ? r.phase : null
+}
+
 // Krótkie etykiety do ciasnych miejsc (skróty „nowy raport" na pulpicie,
 // chipy) — pełne TYPE_LABELS są za długie na przycisk szerokości 1/3 ekranu.
 export const TYPE_SHORT = {

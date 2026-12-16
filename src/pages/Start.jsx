@@ -5,7 +5,8 @@ import { getStorageEstimate } from '../utils/imageStore.js'
 import { backupAllReports, reportBackupResult } from '../utils/syncPackage.js'
 import { useToast } from '../components/common/Toast.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
-import { TYPE_LABELS, TYPE_SHORT, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType } from '../utils/reportMeta.js'
+import { TYPE_LABELS, TYPE_SHORT, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType, liveSessionPhase } from '../utils/reportMeta.js'
+import StatusBadge from '../components/common/StatusBadge.jsx'
 import { reportClient, reportMinutes, cardTitle } from '../utils/reportFields.js'
 import { localDateOf } from '../utils/time.js'
 
@@ -98,9 +99,14 @@ export default function Start({ navigate }) {
 
   // Trzy ostatnio edytowane raporty — „tu skończyłem". W terenie żongluje się
   // kilkoma naraz, więc jedna karta (jak było do v0.50) była za mało.
+  // E6 (v1.37): trwająca sesja uruchomienia zawsze na górze — stoper liczy,
+  // a po edycji kilku innych raportów sesja wypadała z trzech ostatnich.
   const recent = useMemo(() => {
     const t = (r) => new Date(r.updatedAt || r.createdAt || 0).getTime()
-    return [...reports].sort((a, b) => t(b) - t(a)).slice(0, 3)
+    const byTime = [...reports].sort((a, b) => t(b) - t(a))
+    const live = byTime.filter((r) => liveSessionPhase(r))
+    const rest = byTime.filter((r) => !liveSessionPhase(r))
+    return [...live, ...rest].slice(0, Math.max(3, live.length))
   }, [reports])
 
   const firstName = useMemo(() => (getDefaultAuthor().trim().split(/\s+/)[0] || ''), [])
@@ -192,7 +198,6 @@ export default function Start({ navigate }) {
             ⏱ Wróć do pracy
           </div>
           {recent.map((r) => {
-            const completed = r.status === 'completed'
             return (
               <button
                 key={r.id}
@@ -211,14 +216,7 @@ export default function Start({ navigate }) {
                     {TYPE_SHORT[r.type] || TYPE_LABELS[r.type] || r.type} · zmienione {fmtUpdated(r.updatedAt)} · {r.header?.reportNumber || '(brak nr)'}
                   </div>
                 </div>
-                <span className={
-                  'text-xs px-2 py-0.5 rounded-full border shrink-0 ' +
-                  (completed
-                    ? 'border-emerald-400 text-emerald-700 bg-emerald-50 dark:border-emerald-500/50 dark:text-emerald-300 dark:bg-emerald-900/30'
-                    : 'border-amber-400 text-amber-700 bg-amber-50 dark:border-amber-500/50 dark:text-amber-300 dark:bg-amber-900/30')
-                }>
-                  {completed ? '🔒' : 'Roboczy'}
-                </span>
+                <StatusBadge report={r} compact />
                 <span className="text-sure-blue text-xl shrink-0" aria-hidden="true">›</span>
               </button>
             )

@@ -711,7 +711,10 @@ const idb = (page, op, args) => page.evaluate(([op, args]) => new Promise((resol
           const d = ctx.getImageData(b.x, b.y, b.w, b.h).data
           let n = 0
           // rule 'ink': wszystko, co nie jest niebieskim tłem (czerwień i biała obwódka napisu).
-          const hit = args.rule === 'ink' ? (i) => d[i] > 120 : (i) => d[i] > 170 && d[i + 1] < 120 && d[i + 2] < 120
+          // rule 'dark': ciemna obwódka kształtu (P7, v1.37) — tło i czerwień są jaśniejsze.
+          const hit = args.rule === 'ink' ? (i) => d[i] > 120
+            : args.rule === 'dark' ? (i) => d[i] < 70 && d[i + 1] < 70 && d[i + 2] < 90
+              : (i) => d[i] > 170 && d[i + 1] < 120 && d[i + 2] < 120
           for (let i = 0; i < d.length; i += 4) if (hit(i)) n++
           resolve(n)
         }, reject)
@@ -3321,4 +3324,99 @@ test('audyt-D8: zmiana daty sesji na żywo zachowuje sekundy znaczników (v1.36)
   expect(localDay(r.stops[0].startAt)).toBe('2026-12-17')
   expect(new Date(r.stops[0].startAt) - new Date(r.sessionStartAt)).toBe(10_500)
   expect(new Date(r.stops[0].endAt) - new Date(r.stops[0].startAt)).toBe(15_000)
+})
+
+// =====================================================================
+// v1.37 — audyt v1.29, zakres D27: C5, reszta E6, P7. Każdy pada na v1.36.
+// =====================================================================
+
+test('C5: dostępność % na podsumowaniu sesji i w PDF-ie (v1.37)', async ({ page }) => {
+  // Przykład z audytu (E7): 8 h 30 min sesji, 26 min przestojów → 94,9 %.
+  const at = (hm) => new Date(`2026-12-16T${hm}:00`).toISOString()
+  await seedReports(page, [commissioningReport('r_c5', {
+    phase: 'finished', status: 'completed', sessionStartAt: at('06:00'), sessionEndAt: at('14:30'),
+    stops: [
+      { id: 's1', startAt: at('08:00'), endAt: at('08:20'), durationMs: 20 * 60_000, reason: 'Awaria', customReason: '', comment: '', media: [] },
+      { id: 's2', startAt: at('11:00'), endAt: at('11:06'), durationMs: 6 * 60_000, reason: 'Zacięcie detalu', customReason: '', comment: '', media: [] },
+    ],
+  })])
+  await page.goto('/#/commissioning/r_c5')
+  const summary = page.locator('.card', { hasText: 'Podsumowanie sesji' })
+  await expect(summary.getByText('Dostępność', { exact: true })).toBeVisible()
+  await expect(summary.getByText('94,9 %', { exact: true })).toBeVisible()
+
+  const text = await pdfText(await savePdf(page))
+  expect(text).toContain('DOSTĘPNOŚĆ')
+  expect(text).toContain('94,9 %')
+})
+
+test('E6: trwająca sesja uruchomienia — własny znacznik na kartach i pierwsze miejsce w „Wróć do pracy" (v1.37)', async ({ page }) => {
+  const ago = (min) => new Date(Date.now() - min * 60_000).toISOString()
+  await seedReports(page, [
+    commissioningReport('r_e6_run', { updatedAt: ago(600) }),
+    commissioningReport('r_e6_stop', { phase: 'stopped', updatedAt: ago(900), activeStop: { startAt: ago(5), reason: '', customReason: '', comment: '', media: [] } }),
+    serviceReport('r_e6_a', { updatedAt: ago(1) }),
+    serviceReport('r_e6_b', { updatedAt: ago(2) }),
+    serviceReport('r_e6_c', { updatedAt: ago(3) }),
+    commissioningReport('r_e6_done', { phase: 'finished', status: 'completed', sessionEndAt: ago(30), updatedAt: ago(4) }),
+  ])
+  await page.goto('/')
+  const recent = page.locator('section', { hasText: 'Wróć do pracy' }).getByRole('button')
+  // v1.36: trzy najnowsze serwisy — obie trwające sesje wypadały z pulpitu.
+  await expect(recent).toHaveCount(3)
+  await expect(recent.nth(0)).toContainText('URU-r_e6_run')
+  await expect(recent.nth(0).locator('[data-status]')).toHaveText('Sesja trwa')
+  await expect(recent.nth(1)).toContainText('URU-r_e6_stop')
+  await expect(recent.nth(1).locator('[data-status]')).toHaveText('Postój trwa')
+  await expect(recent.nth(2)).toContainText('RPT-r_e6_a')
+  await expect(recent.nth(2).locator('[data-status]')).toHaveText('Roboczy')
+
+  await page.goto('/#/reports')
+  const badge = (no) => page.locator('.card', { hasText: no }).locator('[data-status]')
+  await expect(badge('URU-r_e6_run')).toHaveText('Sesja trwa')
+  await expect(badge('URU-r_e6_stop')).toHaveText('Postój trwa')
+  await expect(badge('URU-r_e6_done')).toHaveText('🔒 Ukończony')
+  await expect(badge('RPT-r_e6_a')).toHaveText('Roboczy')
+})
+
+test('P7: strzałka ma kontrastową obwódkę, „Brak" ją wyłącza, kształt sprzed v1.37 zostaje bez niej (v1.37)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_p7')])
+  await addPhoto(page, 'r_p7', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  let at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(150, 200), at(450, 200)) // domyślnie obwódka cienka
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  await page.getByRole('button', { name: 'Obwódka brak' }).click()
+  at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(550, 600), at(850, 600))
+  await saveAnnotator(page)
+
+  await expect.poll(async () => (await savedShapes(page, 'r_p7')).length).toBe(2)
+  const [withOutline, without] = await savedShapes(page, 'r_p7')
+  expect(withOutline.o).toBeGreaterThan(0)
+  expect(without.o).toBe(0)
+  // Czerwona strzałka → ciemna obwódka (mocniejszy kontrast niż biała).
+  const dark = async (box) => idb(page, 'red', { store: 'originals', key: firstImage(await readReport(page, 'r_p7')).originalId, rule: 'dark', box })
+  const top = { x: 100, y: 120, w: 400, h: 160 }
+  const bottom = { x: 500, y: 520, w: 400, h: 160 }
+  expect(await dark(top)).toBeGreaterThan(300)
+  expect(await dark(bottom)).toBeLessThan(20)
+
+  // Kształt zapisany przed v1.37 (bez pola `o`) po ponownym zapisie wygląda jak dawniej.
+  // Najpierw wyjście z raportu (zapisuje stan z pamięci), potem zmiana danych
+  // „z innej karty" — zdarzenie storage unieważnia pamięć podręczną raportów.
+  // Bez reload — skrypt startowy seedReports nadpisałby raport wersją bez zdjęcia.
+  await page.goto('/#/reports')
+  await expect(page.getByText('RPT-r_p7')).toBeVisible()
+  await page.evaluate(() => {
+    const k = 'suresolutions.report.v2:r_p7'
+    const r = JSON.parse(localStorage.getItem(k))
+    for (const s of r.actions[0].media.find((m) => m.kind === 'image').shapes) delete s.o
+    localStorage.setItem(k, JSON.stringify(r))
+    window.dispatchEvent(new StorageEvent('storage', { key: k }))
+  })
+  await page.goto('/#/service/r_p7')
+  await openAnnotator(page)
+  await saveAnnotator(page)
+  await expect.poll(() => dark(top), { timeout: 30_000 }).toBeLessThan(20)
 })

@@ -813,7 +813,18 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.36.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.37.** Skrót ostatnich zmian:
+- **v1.37** — audyt v1.29, zakres D27: C5, reszta E6, P7. C5: dostępność %
+  ((czas sesji − przestoje) / czas sesji) jako kafelek „Dostępność" na
+  podsumowaniu uruchomienia i w PDF-ie; jedna funkcja `availabilityPct`
+  (`commissioningTime.js`) liczy ją też dla eksportu analitycznego — wcześniej
+  na zaokrąglonych minutach. Kafelki PDF zmniejszają font wartości, gdy się
+  nie mieści. E6: trwająca sesja uruchomienia ma na kartach Startu i listy
+  czerwony znacznik „Sesja trwa" / „Postój trwa" (`StatusBadge.jsx`) i jest
+  przypięta na górze „Wróć do pracy". P7: strzałki, prostokąty, elipsy i linie
+  mają kontrastową obwódkę (biała albo ciemna — ta, która mocniej odcina się
+  od koloru kształtu) z wyborem Brak / Cienka / Gruba; pole `o` w kształcie.
+  Kształty sprzed v1.37 (bez `o`) rysują się bez obwódki, jak zostały zapisane.
 - **v1.36** — audyt v1.29, zakres D27: cztery małe błędy. C2: zdjęcie z
   uszkodzonym plikiem (nie wczytuje się albo jsPDF je odrzuca) ma w PDF-ie
   przekreśloną ramkę, w załączniku z napisem, a komunikat podaje ich liczbę

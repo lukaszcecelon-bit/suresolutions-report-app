@@ -20,6 +20,7 @@ import { todayLocal, localDateOf } from '../../utils/time.js'
 import {
   timeHHMM, setTimeOnISO, isoOnDate, addDays, dayOffset, clampOffset,
   moveKeepingOffset, stopOnSessionDay, formatDuration, formatDurationShort, endOffsetOk,
+  availabilityPct, formatPct,
 } from '../../utils/commissioningTime.js'
 
 const nowISO = () => new Date().toISOString()
@@ -446,6 +447,7 @@ export default function CommissioningReport({ navigate, reportId }) {
     return {
       totalRunMs,
       totalStopMs,
+      availability: availabilityPct(totalRunMs, totalStopMs),
       stopCount: report.stops.length,
       longestStop,
     }
@@ -700,6 +702,7 @@ export default function CommissioningReport({ navigate, reportId }) {
             </h3>
             <div className="grid grid-cols-2 gap-4">
               <Stat label="Całkowity czas pracy" value={formatDuration(stats.totalRunMs)} mono />
+              <Stat label="Dostępność" value={formatPct(stats.availability)} />
               <Stat label="Liczba zatrzymań" value={String(stats.stopCount)} />
               <Stat label="Łączny czas przestojów" value={formatDurationShort(stats.totalStopMs)} />
               <Stat label="Najdłuższe zatrzymanie" value={formatDurationShort(stats.longestStop)} />

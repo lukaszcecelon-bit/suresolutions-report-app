@@ -9,6 +9,7 @@ import { exportAllReportsPackage, shareOrDownload, shareFileOrDownload, download
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import PackageImportDialog from '../components/common/PackageImportDialog.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
+import StatusBadge from '../components/common/StatusBadge.jsx'
 import { todayLocal, localDateOf } from '../utils/time.js'
 import { ensureValidOrConfirm, requestSectionFocus } from '../utils/validateReport.js'
 
@@ -585,7 +586,6 @@ export default function Reports({ navigate }) {
         ) : (
           <div className="space-y-3">
             {filtered.map((r) => {
-              const completed = r.status === 'completed'
               const isBusy = busyId === r.id
               const isSelected = selectedIds.has(r.id)
               const accent = CATEGORY_ACCENT[typeCategory(r.type)] || ''
@@ -613,14 +613,7 @@ export default function Reports({ navigate }) {
                     <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 flex-wrap">
                       <span className="text-lg leading-none">{TYPE_ICONS[r.type] || '📄'}</span>
                       <span className="truncate">{TYPE_LABELS[r.type] || r.type}</span>
-                      <span className={
-                        'ml-auto text-xs px-2 py-0.5 rounded-full border ' +
-                        (completed
-                          ? 'border-emerald-400 text-emerald-700 bg-emerald-50 dark:border-emerald-500/50 dark:text-emerald-300 dark:bg-emerald-900/30'
-                          : 'border-amber-400 text-amber-700 bg-amber-50 dark:border-amber-500/50 dark:text-amber-300 dark:bg-amber-900/30')
-                      }>
-                        {completed ? '🔒 Ukończony' : 'Roboczy'}
-                      </span>
+                      <StatusBadge report={r} className="ml-auto" />
                     </div>
                     <div className="mt-1.5 font-semibold text-sure-dark dark:text-gray-100 truncate">
                       {cardTitle(r)}

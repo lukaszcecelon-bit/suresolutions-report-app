@@ -1,14 +1,15 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: v1.37 — C5 dostępność % (podsumowanie + PDF), reszta E6 (trwająca sesja na karcie listy), P7 obwódka kształtów (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D27 4/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8)
+Następna partia: v1.38 — C4: 2 zdjęcia na stronę PDF; na starcie pytanie: zawsze czy opcja; porównanie PDF przed/po (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D27 7/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7)
 
-## Stan (2026-12-16, partia 9)
-- v1.36 gotowe: C2 uszkodzone zdjęcie → przekreślona ramka w PDF + komunikat (`brokenPhotos`); audyt-D6 „Zapisz i wyjdź” / „← Strona główna” wychodzą po udanym zapisie (`flushNow`, `saveAndExit`); audyt-D7 `remove()` najpierw wpis, potem pliki, zwraca `{ok}`; audyt-D8 `moveKeepingOffset` zachowuje sekundy.
-- Testy: 5 nowych E2E (wszystkie padają na v1.35); pełny zestaw 104/104, build OK. Porównania PDF przed/po nie robiono — poprawne zdjęcia idą tym samym `addImage`.
-- v1.36 na produkcji: `main` = bc8d80e, deploy OK (strona serwuje v1.36). Na iPhonie v1.31–v1.36 niesprawdzone.
+## Stan (2026-12-16, partia 10)
+- v1.37 gotowe: C5 kafelek „Dostępność” na podsumowaniu i w PDF (`availabilityPct` w `commissioningTime.js`, ta sama funkcja w eksporcie — test 92,5 % bez zmian); E6 znacznik „Sesja trwa” / „Postój trwa” (`StatusBadge.jsx`) na kartach Startu i listy + przypięcie trwającej sesji w „Wróć do pracy”; P7 obwódka Brak / Cienka / Gruba (D28).
+- Testy: 3 nowe E2E (wszystkie padają na v1.36); pełny zestaw 107/107, build OK. Porównania PDF przed/po nie robiono — kafelki uruchomienia: 5 zamiast 4, długa wartość zmniejsza font.
+- Partię zamknął próg kontekstu (230k). Na ekranie telefonu niesprawdzone: rząd „Obwódka” zabiera ~32 px wysokości edytora (pasek i tak przebuduje P6 w v1.39).
+- Commit na `fix/partia-2-pdf-data`, niewypchnięty; produkcja nadal v1.35. Deploy (push do `main`) — za zgodą człowieka. Na iPhonie v1.31–v1.37 niesprawdzone.
 - Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu — przy konflikcie kart edycja nadal ginie tą drogą.
-- Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P7/P13/P14`).
-- Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = kontrastowa obwódka kształtów. Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
+- Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P13/P14`).
+- Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = obwódka kształtów (zrobione). Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
@@ -29,6 +30,7 @@ Postęp: zakres D27 4/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8)
 | D19 | Nie robimy: React 19, Tailwind 4, `@vitejs/plugin-react` 6, odpięcie `ubuntu-24.04` w CI — nie proponować bez nowego powodu (luka, koniec wsparcia, wymóg biblioteki) | człowiek 2026-12-16: „Nie robimy nic z powyższych” |
 | D27 | Zakres po D25 = cała reszta audytu, kolejność błędy → drobne → średnie: v1.36 C2, audyt-D6, -D7, -D8; v1.37 C5, reszta E6, P7; v1.38 C4; v1.39 audyt-D9 + P6; potem P14, P13, P2 — każda osobno | człowiek 2026-12-16: zaznaczył wszystkie 4 grupy; podział na partie i kolejność — domyślne wykonawcy |
 | D23 | Zdjęcia > 16 MP: zostaje pomniejszenie do ~16 MP przy edycji, nie trzymamy oryginału 48 MP (A19 nie robimy) | człowiek 2026-12-16: „4. A” |
+| D28 | Obwódka P7 tylko dla kształtów z polem `o` (px obrazu); kształty sprzed v1.37 bez obwódki; nowe domyślnie „Cienka”; kolor obwódki = biały albo ciemny, ten z większym kontrastem do koloru kształtu; tekst zostaje z własnym obrysem | ponowny zapis starego zdjęcia nie może zmienić jego wyglądu; szczegóły — domyślne wykonawcy |
 
 ## Cel i środowisko
 PWA klient-only (React 18 + Vite 8, localStorage + IndexedDB), deploy GitHub Actions (Node 24) → Pages po pushu do `main`.
@@ -37,7 +39,6 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- v1.38 — C4: 2 zdjęcia na stronę PDF; na starcie pytanie: zawsze czy opcja; porównanie PDF przed/po | model: Opus high
 - v1.39 — audyt-D9 (dostępność edytora, „Dalej” w samouczku, miniatura otwiera edycję) + P6 przyciski 44 px | model: Opus high
 - v1.40 — P14: chwila wznowienia oddzielona od opisu zatrzymania | model: Opus high
 - v1.41 — P13: udostępnianie dokładnie tej wersji PDF, która była w podglądzie | model: Opus high

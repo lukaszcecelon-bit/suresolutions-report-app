@@ -582,8 +582,13 @@ export function drawStatCards(ctx, cards) {
     setFill(doc, BLUE); doc.rect(x, y0, 1.2, ch, 'F')
     doc.setFont('Roboto', 'bold'); doc.setFontSize(6.5); setInk(doc, MUT)
     doc.text(doc.splitTextToSize((c.label || '').toUpperCase(), cw - 5), x + 3.5, y0 + 4)
-    doc.setFont('Roboto', 'bold'); doc.setFontSize(14); setInk(doc, INK)
-    doc.text(String(c.value ?? '—'), x + 3.5, y0 + ch - 3.5)
+    // v1.37: przy pięciu kafelkach (dostępność w uruchomieniu) długa wartość,
+    // np. „125 min 30 s", wychodziłaby poza kafelek — font maleje do szerokości.
+    const value = String(c.value ?? '—')
+    let fs = 14
+    doc.setFont('Roboto', 'bold'); doc.setFontSize(fs); setInk(doc, INK)
+    while (fs > 8 && doc.getTextWidth(value) > cw - 5) doc.setFontSize(fs -= 0.5)
+    doc.text(value, x + 3.5, y0 + ch - 3.5)
   })
   ctx.y = y0 + ch + 4
   doc.setFont('Roboto', 'normal'); doc.setFontSize(BODY_FS); setInk(doc, INK)

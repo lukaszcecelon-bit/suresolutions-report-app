@@ -23,6 +23,7 @@ import { collectMediaIds, SCHEMA_VERSION } from './storage.js'
 import { reportClient, reportLocation, reportTimeRange, reportMinutes, travelKm } from './reportFields.js'
 import { APP_VERSION } from './version.js'
 import { localDateOf } from './time.js'
+import { availabilityPct } from './commissioningTime.js'
 import {
   TYPE_SHORT, STATUS_LABELS, VISIT_STATUS_LABELS, PART_PRIORITY_LABELS,
   TEST_STATUS_LABELS, PUNCH_PRIORITY_LABELS, SATFAT_FINAL_LABELS,
@@ -78,8 +79,11 @@ function measures(r) {
       ? round1(Math.max(...stops.map((s) => Number(s.durationMs) || 0)) / 60000)
       : ''
     // Dostępność = (czas sesji − czas zatrzymań) / czas sesji. Bez zamkniętej
-    // sesji nie ma mianownika, więc zostaje pusto.
-    m.availability = runMin ? pct(Math.max(0, runMin - stopMin), runMin) : ''
+    // sesji nie ma mianownika, więc zostaje pusto. Od v1.37 ta sama funkcja co
+    // podsumowanie i PDF (na milisekundach) — liczby w trzech miejscach się zgadzają.
+    const sessionMs = runMin ? new Date(r.sessionEndAt) - new Date(r.sessionStartAt) : 0
+    const stopMs = stops.reduce((s, st) => s + (Number(st.durationMs) || 0), 0)
+    m.availability = availabilityPct(sessionMs, stopMs) ?? ''
     m.mtbf = runMin && stops.length ? round1(runMin / stops.length) : ''
     m.mttr = stops.length ? round1(stopMin / stops.length) : ''
     m.notes = list(r.observations).length + list(r.conclusions).length

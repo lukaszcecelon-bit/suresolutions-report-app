@@ -95,6 +95,19 @@ export function formatDurationShort(ms) {
   return `${m} min ${s} s`
 }
 
+// Dostępność maszyny w sesji (C5, audyt v1.29, E7, v1.37): (czas sesji −
+// czas zatrzymań) / czas sesji, w procentach z jednym miejscem po przecinku.
+// Jedna funkcja dla podsumowania, PDF i eksportu analitycznego — wcześniej
+// eksport liczył na zaokrąglonych minutach, więc liczby mogły się rozjechać
+// o 0,1 %. Bez sesji (brak mianownika) → null: „brak danych" to nie „0 %".
+// Przestoje dłuższe niż sesja (błąd wpisu ręcznego) dają 0, nie wynik ujemny.
+export function availabilityPct(sessionMs, stopMs) {
+  if (!(sessionMs > 0)) return null
+  const up = Math.max(0, sessionMs - (stopMs || 0))
+  return Math.round((up / sessionMs) * 1000) / 10
+}
+export const formatPct = (v) => (v == null ? '—' : `${v.toFixed(1).replace('.', ',')} %`)
+
 // Samo-naprawa raportów ręcznych (patrz CommissioningReport): koniec w
 // następnym dniu jest prawidłowy tylko przy zmianie nocnej — godzina końca
 // PRZED godziną startu (L2, v1.12).

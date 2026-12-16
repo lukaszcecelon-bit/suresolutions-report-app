@@ -7,6 +7,7 @@ import {
   drawTable, drawTextBlock, drawThumbsRow, drawVideosTable, drawPhotoAppendix, drawEmpty,
 } from './core.js'
 import { reportClient } from '../reportFields.js'
+import { availabilityPct, formatPct } from '../commissioningTime.js'
 
 function collectMedia(report) {
   const { push, finalize } = mediaCollector()
@@ -59,6 +60,7 @@ function buildPdf(ctx, report, photos, videos) {
   drawSectionHeader(ctx, 'Podsumowanie statystyk')
   drawStatCards(ctx, [
     { label: 'Całkowity czas pracy', value: formatDurationFull(totalRunMs) },
+    { label: 'Dostępność', value: formatPct(availabilityPct(totalRunMs, totalStopMs)) },
     { label: 'Liczba zatrzymań', value: report.stops?.length || 0 },
     { label: 'Łączny czas przestojów', value: formatDurationShort(totalStopMs) },
     { label: 'Najdłuższe zatrzymanie', value: formatDurationShort(longest) },
