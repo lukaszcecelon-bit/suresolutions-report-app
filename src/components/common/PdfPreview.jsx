@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-// Statyczny `?url` (zamiast dynamicznego) — Vite poprawnie EMITUJE pełny plik
-// workera jako asset i daje jego URL. Sam plik (~1 MB) pobiera się dopiero gdy
-// pdf.js tworzy workera (przy otwarciu podglądu), nie przy starcie apki.
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.js?url'
+import { loadPdfjs } from '../../utils/pdfjs'
 
 // Podgląd wygenerowanego PDF WEWNĄTRZ aplikacji — renderuje strony na <canvas>
 // przez pdf.js. Canvas działa wszędzie (też iOS, gdzie <iframe>/<embed> z PDF
@@ -22,13 +19,11 @@ export default function PdfPreview({ blob, filename, canShare, onShare, onDownlo
 
     ;(async () => {
       try {
-        const pdfjsLib = await import('pdfjs-dist')
-        pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+        const pdfjsLib = await loadPdfjs()
 
         const data = await blob.arrayBuffer()
         if (cancelled) return
-        // isEvalSupported: false — bez eval przy glifach (CVE-2024-4367), jak w pdfAttachment.js.
-        pdfDoc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise
+        pdfDoc = await pdfjsLib.getDocument({ data }).promise
         if (cancelled) return
 
         setPageCount(pdfDoc.numPages)
@@ -68,7 +63,7 @@ export default function PdfPreview({ blob, filename, canShare, onShare, onDownlo
             canvas.style.height = '100%'
             canvas.style.display = 'block'
             wrapper.appendChild(canvas)
-            page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.catch(() => {})
+            page.render({ canvas, viewport: vp }).promise.catch(() => {})
           }, { root, rootMargin: '400px 0px' })
           io.observe(wrapper)
           observers.push(io)

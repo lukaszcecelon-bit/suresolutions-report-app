@@ -1,4 +1,4 @@
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.js?url'
+import { loadPdfjs } from './pdfjs'
 
 // ZASZYWANIE PACZKI DANYCH W PDF-ie (v1.4) — jeden plik zamiast dwóch.
 //
@@ -80,18 +80,18 @@ export async function isPdfFile(file) {
 // które załączniki wycina) — caller pokazuje wtedy zrozumiały komunikat.
 export async function extractPackageFromPdf(file) {
   const data = new Uint8Array(await file.arrayBuffer())
-  const pdfjsLib = await import('pdfjs-dist')
-  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
-  // isEvalSupported: false — pdf.js 3.x nie kompiluje glifów przez eval (CVE-2024-4367).
-  // Tu czytamy OBCE PDF-y (import), więc to jest właściwe miejsce na tę blokadę.
-  const doc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise
+  const pdfjsLib = await loadPdfjs()
+  // Czytamy OBCE PDF-y (import) — pdf.js ≥ 4.2.67 nie wykonuje kodu z glifów (CVE-2024-4367).
+  const doc = await pdfjsLib.getDocument({ data }).promise
   try {
+    // pdf.js 6: Map id → metadane; treść pobiera się osobno (getAttachmentContent).
     const attachments = await doc.getAttachments()
-    if (!attachments) return null
-    const entries = Object.values(attachments)
-    const pick = entries.find((a) => /\.suresync$/i.test(a.filename || '')) || entries[0]
-    if (!pick?.content) return null
-    return new File([pick.content], pick.filename || 'dane.suresync', { type: 'application/zip' })
+    if (!attachments?.size) return null
+    const entries = [...attachments.entries()]
+    const [id, meta] = entries.find(([, a]) => /\.suresync$/i.test(a.filename || '')) || entries[0]
+    const content = meta.content || await doc.getAttachmentContent(id)
+    if (!content?.length) return null
+    return new File([content], meta.filename || 'dane.suresync', { type: 'application/zip' })
   } finally {
     doc.destroy?.()
   }

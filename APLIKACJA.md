@@ -33,7 +33,7 @@ SharePointem) tylko po wyraźnej decyzji biznesowej.
 | PWA / offline | vite-plugin-pwa + Workbox (`registerType: 'prompt'`) |
 | Routing | własny, oparty o hash (`#/typ/id`) — bez react-router |
 | Generowanie PDF | jsPDF 4.2 + jspdf-autotable 5.0 + osadzony font Roboto |
-| Podgląd PDF w apce | pdf.js (pdfjs-dist 3.11.174) → render na `<canvas>` |
+| Podgląd PDF w apce | pdf.js (pdfjs-dist 6.x, build `legacy`) → render na `<canvas>` |
 | Paczki ZIP / sync | JSZip |
 | Eksport rejestru (XLSX) | SheetJS (`xlsx`) — leniwie, wykluczony z precache |
 | Drag & drop | @dnd-kit |
@@ -367,7 +367,9 @@ Rdzeń: **`src/utils/pdf/core.js`** + 3 moduły per typ
 ### Podgląd PDF w aplikacji (`src/components/common/PdfPreview.jsx`, v0.35)
 - Renderuje **ten sam, wygenerowany PDF** na `<canvas>` przez pdf.js —
   działa wszędzie, także na iOS (gdzie `<iframe>`/`<embed>` z PDF bywa pusty).
-- pdf.js i worker ładowane **leniwie** (osobny chunk, wykluczony z precache),
+- pdf.js i worker ładowane **leniwie** (osobny chunk, wykluczony z precache)
+  przez `utils/pdfjs.js` — jedyne miejsce importu; build `legacy` (v1.28), bo
+  zwykły build 6.x wymaga API, których Safari na iPhonach jeszcze nie ma,
   strony renderowane **na żądanie** (IntersectionObserver) — bezpieczne dla
   pamięci telefonu przy długich raportach.
 
@@ -420,7 +422,7 @@ Jak to działa (`utils/pdfAttachment.js`):
   `EmbeddedFile` → `Filespec` → drzewo `Names` dopisujemy ręcznie. Bajty idą jako
   „binary string" porcjami po 8 KB (jsPDF tak trzyma dane obrazów i przy zapisie
   robi `charCodeAt & 0xFF`), więc plik nie puchnie — **bez base64**.
-- **Odczyt:** pdf.js `getAttachments()` — pdf.js i tak jest w apce (podgląd PDF),
+- **Odczyt:** pdf.js `getAttachments()` + `getAttachmentContent(id)` (6.x) — pdf.js i tak jest w apce (podgląd PDF),
   więc zero nowych zależności. `readPackage()` wykrywa PDF po sygnaturze `%PDF-`,
   wyciąga paczkę i dalej idzie **niezmieniona** ścieżka importu: podgląd zawartości,
   wykrywanie konfliktów (nadpisz / dodaj jako kopię), odtworzenie mediów.
@@ -662,7 +664,7 @@ wartości osiadał w bazie na stałe. Lista zapełniała się szkicami-widmami.
   offline). **Wykluczone z precache**: martwe opcjonalne zależności jsPDF
   (`index.es`, `purify.es`, `html2canvas`), **pdf.js + worker** (~1,3 MB) oraz
   **SheetJS `xlsx`** (~430 KB) — ładowane online dopiero przy 1. użyciu (podgląd
-  PDF / eksport rejestru XLSX). Nazwane chunki (`pdfjs`, `xlsx`) w `manualChunks`.
+  PDF / eksport rejestru XLSX). Nazwane chunki (`pdfjs`, `xlsx`) w `codeSplitting.groups`.
 - Instalacja PWA z ekranu głównego (`InstallPrompt`). Na Androidzie/desktopie
   przycisk „Zainstaluj" (`beforeinstallprompt`); na **iOS** (gdzie Safari tego
   zdarzenia nie odpala) — instrukcja „Udostępnij → Do ekranu początkowego"
@@ -702,6 +704,7 @@ utils/
   validateReport.js         # walidacja przed eksportem + buildChecks (total/filled do wskaźnika)
   syncPackage.js            # paczki .suresync + helpery Web Share + canShareFiles
   pdfAttachment.js          # zaszywanie paczki w PDF (jsPDF) + odczyt (pdf.js)
+  pdfjs.js                  # loadPdfjs(): jedyny import pdf.js (build legacy + adres workera)
   pdfGenerator.js           # barrel API generowania
   pdf/
     core.js                 # silnik PDF + prymitywy + buildReportPdf + makeReportGenerators
@@ -756,7 +759,12 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.27.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.28.** Skrót ostatnich zmian:
+- **v1.28** — pdf.js 3→6 (D14 wykonana): build `legacy` przez `utils/pdfjs.js`,
+  worker `.mjs`; CVE-2024-4367 zamknięte wersją (opcja `isEvalSupported` już nie
+  istnieje — test pilnuje wersji ≥ 4.2.67 i importu tylko z `legacy`). Import
+  z PDF: `getAttachments()` zwraca `Map`, treść przez `getAttachmentContent(id)`.
+  Znika opcjonalny `canvas` z pdf.js 3 i łańcuch `tar` w `npm audit`.
 - **v1.27** — aktualizacja zależności (bez zmiany zachowania): jsPDF 2→4 i
   jspdf-autotable 3→5 (luki krytyczne); 14 PDF-ów z testów porównane przed/po —
   tekst i liczba stron identyczne, układ bez zmian. `PDF_DUMP_DIR=<katalog>`

@@ -565,18 +565,26 @@ test('podgląd PDF w aplikacji renderuje strony (v0.35)', async ({ page }) => {
   await expect(page.locator('.fixed.inset-0 canvas').first()).toBeVisible({ timeout: 60_000 })
 })
 
-// CVE-2024-4367: pdf.js 3.x z włączonym eval wykonuje kod z glifów złośliwego PDF-a.
-// Każde wywołanie getDocument w src/ musi mieć isEvalSupported: false — także przyszłe.
-test('pdf.js: każde getDocument ma isEvalSupported: false (v1.25)', async () => {
+// CVE-2024-4367: pdf.js < 4.2.67 wykonuje kod z glifów złośliwego PDF-a — od v1.28
+// zamyka to sama wersja (6.x). Strażnik: wersja nie spada poniżej 4.2.67, a src/
+// importuje pdf.js tylko przez utils/pdfjs.js i tylko build `legacy` (telefony).
+test('pdf.js: wersja z poprawką CVE i tylko build legacy (v1.28)', async () => {
+  const { version } = JSON.parse(await fs.readFile('node_modules/pdfjs-dist/package.json', 'utf8'))
+  const [maj, min, pat] = version.split('.').map(Number)
+  expect(maj * 1e6 + min * 1e3 + pat, version).toBeGreaterThanOrEqual(4 * 1e6 + 2 * 1e3 + 67)
+
   const files = (await fs.readdir('src', { recursive: true }))
     .filter((f) => /\.(js|jsx)$/.test(f))
-  const calls = []
+  const imports = []
   for (const f of files) {
     const src = await fs.readFile(`src/${f}`, 'utf8')
-    for (const m of src.matchAll(/getDocument\(([^)]*)\)/g)) calls.push({ f, args: m[1] })
+    for (const m of src.matchAll(/['"](pdfjs-dist[^'"]*)['"]/g)) imports.push({ f, spec: m[1] })
   }
-  expect(calls.length).toBeGreaterThanOrEqual(2)
-  for (const c of calls) expect(c.args, c.f).toMatch(/isEvalSupported:\s*false/)
+  expect(imports.length).toBe(2)
+  for (const i of imports) {
+    expect(i.f.replace(/\\/g, '/')).toBe('utils/pdfjs.js')
+    expect(i.spec).toMatch(/^pdfjs-dist\/legacy\//)
+  }
 })
 
 // =====================================================================

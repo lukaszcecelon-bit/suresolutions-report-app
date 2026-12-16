@@ -24,10 +24,10 @@ export default defineConfig({
             // pdf.js (podgląd PDF w apce) w osobnym, nazwanym chunku — ładowany
             // leniwie dopiero przy otwarciu podglądu i WYKLUCZONy z precache
             // (patrz globIgnores) by nie obciążać instalacji ~1 MB.
-            // `\.js$` celowo: moduł `pdf.worker.min.js?url` (sam adres workera,
-            // statyczny import w pdfAttachment.js) NIE może tu trafić — wtedy
+            // `\.mjs$` celowo: moduł `pdf.worker.min.mjs?url` (sam adres workera,
+            // statyczny import w utils/pdfjs.js) NIE może tu trafić — wtedy
             // wejście importowałoby chunk pdfjs i offline start by padł.
-            { name: 'pdfjs', test: /[\\/]node_modules[\\/]pdfjs-dist[\\/].*\.js$/ },
+            { name: 'pdfjs', test: /[\\/]node_modules[\\/]pdfjs-dist[\\/].*\.mjs$/ },
             // xlsx (SheetJS) — TYLKO do eksportu analitycznego do Excela.
             // Ciężki (~kilkaset KB), ładowany leniwie i WYKLUCZONY z precache —
             // eksport to akcja „przy biurku", nie krytyczna w terenie.
@@ -74,7 +74,7 @@ export default defineConfig({
         // precache'owałby ~370KB martwego kodu przy KAŻDEJ instalacji/aktualizacji.
         // Fonty Roboto (roboto-*.js) ŚWIADOMIE zostają w precache — są potrzebne
         // do generowania PDF OFFLINE (jednorazowy koszt, zmieniają się rzadko).
-        globIgnores: ['**/index.es-*.js', '**/purify.es-*.js', '**/html2canvas*.js', '**/pdfjs-*.js', '**/pdf.worker*.js', '**/xlsx-*.js'],
+        globIgnores: ['**/index.es-*.js', '**/purify.es-*.js', '**/html2canvas*.js', '**/pdfjs-*.js', '**/pdf.worker*','**/xlsx-*.js'],
         // limit precache entry size so large jspdf/html2canvas chunks still get cached
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
