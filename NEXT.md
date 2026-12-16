@@ -6,7 +6,7 @@ Postęp: 1/2 partii audytu (ekrany obejrzane; kod silnika i scalenie zostają)
 - Nowy temat od człowieka: audyt całej aplikacji, łatwość obsługi, silnik edycji zdjęć i jego ulepszenie.
 - Ekrany obejrzane na żywo (iPhone 375×812, dane syntetyczne): 12 potwierdzonych uwag E1–E12 + hipotezy H1–H3 → `AUDYT-2026-12-16.md`.
 - Najważniejsze do sprawdzenia: H1 — zapis adnotacji na zdjęciu 12 Mpx jest wolny/asynchroniczny; PDF otwarty zaraz po „Zapisz” był bez strzałki.
-- Codex `gpt-6.3-astra` max, wyciąg 73 plików `src` (~185k tok.), uruchomiony 2026-12-16 ~10:40 → wynik ma trafić do `docs/AUDYT-2026-12-16-codex.md`; brak pliku = przebieg nie skończył się w partii 1 (katalog roboczy w scratchpadzie sesji, nietrwały — wtedy uruchomić ponownie briefem `docs/AUDYT-2026-12-16-codex-brief.md` + wyciąg całego `src` bez fontów).
+- Codex `gpt-6.3-astra` max gotowy (wejście 228k, 1 tura): `docs/AUDYT-2026-12-16-codex.md` — 37 znalezisk (12 „krytyczne”, m.in. Z1 kasowanie mediów zatrzymania przed zapisem = D9?, Z5 kadr gubi adnotacje), 14 propozycji. **Niezweryfikowane** — każde sprawdzić w kodzie/teście przed listą poprawek.
 - Kod bez zmian, v1.29 na produkcji. Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
