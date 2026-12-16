@@ -1,12 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: wybór kolejnego zakresu z audytu (człowiek) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D25 12/12 poprawek (v1.35) — zakres wykonany
+Następna partia: v1.36 — 4 małe błędy z audytu: C2, audyt-D6, audyt-D7, audyt-D8 (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D27 0/13 pozycji audytu (partia 8 = wybór zakresu)
 
-## Stan (2026-12-16, partia 7)
-- v1.35 (commit „Partia 7”): D5 układ na telefonie. E2 `ReportTopBar` zawija grupy (nic nie nachodzi przy 320–375 px). E3 `StopsTable` poniżej 640 px = karty z „✎ Edytuj” na ekranie (`useMediaQuery`, jedna wersja w DOM), tabela bez łamania czasu. E4 po schowaniu dużego stopera pod nagłówkiem — pasek `fixed` ze stoperem i „⏸ ZATRZYMAJ” (`IntersectionObserver`, rootMargin −64 px). E6 karty Start/lista: `cardTitle` = klient · projekt, numer w drugiej linii.
-- Bramki: build OK, E2E 99/99. 4 nowe testy D5 — wszystkie padają na v1.34 (sprawdzone na buildzie; E2 dopiero przy 320 px, w fontach Chromium testowego 375 px się mieści).
-- Poza D5 zostaje z E6: wyróżnienie trwającej sesji uruchomienia na karcie (dziś tylko „Roboczy”) — kandydat do wyboru człowieka.
-- v1.35 na produkcji: `main` = 36702df (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Push to main”), deploy OK, strona serwuje v1.35; na iPhonie v1.31–v1.35 niesprawdzone.
+## Stan (2026-12-16, partia 8)
+- Człowiek wybrał całą resztę audytu (D27): 13 pozycji w 7 partiach (v1.36–v1.42, „Kolejne partie”). Kod bez zmian, nadal v1.35.
+- v1.35 na produkcji: `main` = 36702df, deploy OK; na iPhonie v1.31–v1.35 niesprawdzone.
+- Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P7/P13/P14`).
+- Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = kontrastowa obwódka kształtów. Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
@@ -25,7 +25,7 @@ Postęp: zakres D25 12/12 poprawek (v1.35) — zakres wykonany
 | D17 | `xlsx` tylko z CDN SheetJS (tarball w `package.json`), nigdy `npm install xlsx` | npm kończy się na 0.18.5 z lukami; test pilnuje |
 | D18 | `overrides`: `workbox-build` → `glob` ^15; usunąć, gdy workbox-build sam przejdzie na glob ≥ 15 | luki glob/minimatch tylko w buildzie; lista precache sprawdzona bez zmian |
 | D19 | Nie robimy: React 19, Tailwind 4, `@vitejs/plugin-react` 6, odpięcie `ubuntu-24.04` w CI — nie proponować bez nowego powodu (luka, koniec wsparcia, wymóg biblioteki) | człowiek 2026-12-16: „Nie robimy nic z powyższych” |
-| D25 | Zakres po D20: A12, A13, A14, A18, C1, C3, D3, D4 (v1.32), potem A15, A16, A17, D5 (osobne partie); C2, C4, C5, D6–D9 i propozycje P — później | człowiek 2026-12-16: „8 małych + 4 średnie” |
+| D27 | Zakres po D25 = cała reszta audytu, kolejność błędy → drobne → średnie: v1.36 C2, audyt-D6, -D7, -D8; v1.37 C5, reszta E6, P7; v1.38 C4; v1.39 audyt-D9 + P6; potem P14, P13, P2 — każda osobno | człowiek 2026-12-16: zaznaczył wszystkie 4 grupy; podział na partie i kolejność — domyślne wykonawcy |
 | D23 | Zdjęcia > 16 MP: zostaje pomniejszenie do ~16 MP przy edycji, nie trzymamy oryginału 48 MP (A19 nie robimy) | człowiek 2026-12-16: „4. A” |
 
 ## Cel i środowisko
@@ -35,4 +35,9 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- później (D25): C2, C4, C5, D6–D9, propozycje P z audytu i reszta E6 (trwająca sesja na karcie listy) — wybór człowieka | model: Opus high
+- v1.37 — C5 dostępność % (podsumowanie + PDF), reszta E6 (trwająca sesja na karcie listy), P7 obwódka kształtów | model: Opus high
+- v1.38 — C4: 2 zdjęcia na stronę PDF; na starcie pytanie: zawsze czy opcja; porównanie PDF przed/po | model: Opus high
+- v1.39 — audyt-D9 (dostępność edytora, „Dalej” w samouczku, miniatura otwiera edycję) + P6 przyciski 44 px | model: Opus high
+- v1.40 — P14: chwila wznowienia oddzielona od opisu zatrzymania | model: Opus high
+- v1.41 — P13: udostępnianie dokładnie tej wersji PDF, która była w podglądzie | model: Opus high
+- v1.42 — P2: numerowane znaczniki z legendą | model: Opus high
