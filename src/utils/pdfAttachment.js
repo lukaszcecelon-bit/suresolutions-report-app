@@ -82,7 +82,9 @@ export async function extractPackageFromPdf(file) {
   const data = new Uint8Array(await file.arrayBuffer())
   const pdfjsLib = await import('pdfjs-dist')
   pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
-  const doc = await pdfjsLib.getDocument({ data }).promise
+  // isEvalSupported: false — pdf.js 3.x nie kompiluje glifów przez eval (CVE-2024-4367).
+  // Tu czytamy OBCE PDF-y (import), więc to jest właściwe miejsce na tę blokadę.
+  const doc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise
   try {
     const attachments = await doc.getAttachments()
     if (!attachments) return null

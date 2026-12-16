@@ -554,6 +554,20 @@ test('podgląd PDF w aplikacji renderuje strony (v0.35)', async ({ page }) => {
   await expect(page.locator('.fixed.inset-0 canvas').first()).toBeVisible({ timeout: 60_000 })
 })
 
+// CVE-2024-4367: pdf.js 3.x z włączonym eval wykonuje kod z glifów złośliwego PDF-a.
+// Każde wywołanie getDocument w src/ musi mieć isEvalSupported: false — także przyszłe.
+test('pdf.js: każde getDocument ma isEvalSupported: false (v1.25)', async () => {
+  const files = (await fs.readdir('src', { recursive: true }))
+    .filter((f) => /\.(js|jsx)$/.test(f))
+  const calls = []
+  for (const f of files) {
+    const src = await fs.readFile(`src/${f}`, 'utf8')
+    for (const m of src.matchAll(/getDocument\(([^)]*)\)/g)) calls.push({ f, args: m[1] })
+  }
+  expect(calls.length).toBeGreaterThanOrEqual(2)
+  for (const c of calls) expect(c.args, c.f).toMatch(/isEvalSupported:\s*false/)
+})
+
 // =====================================================================
 // v1.9 — naprawy utraty danych z przeglądu 2026-11-30 (K1–K5, W1, W2).
 // Każdy test odtwarza scenariusz, w którym v1.8 gubiło zdjęcia albo dane.

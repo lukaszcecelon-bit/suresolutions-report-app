@@ -27,7 +27,8 @@ export default function PdfPreview({ blob, filename, canShare, onShare, onDownlo
 
         const data = await blob.arrayBuffer()
         if (cancelled) return
-        pdfDoc = await pdfjsLib.getDocument({ data }).promise
+        // isEvalSupported: false — bez eval przy glifach (CVE-2024-4367), jak w pdfAttachment.js.
+        pdfDoc = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise
         if (cancelled) return
 
         setPageCount(pdfDoc.numPages)
