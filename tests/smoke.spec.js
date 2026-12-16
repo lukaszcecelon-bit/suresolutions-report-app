@@ -1942,3 +1942,24 @@ test('5d: SAT/FAT — dodaj i usuń test oraz uczestnika przez wspólne listy', 
   await expect.poll(async () => (await readReport(page, 'r_sf')).participants.client.map((p) => p.name)).toEqual([''])
   expect((await readReport(page, 'r_sf')).participants.vendor).toEqual([{ id: 'pv1', name: 'Jan', role: 'Technik' }])
 })
+
+// v1.27 (Vite 8): podział na chunki przez `codeSplitting.groups` dopasowuje
+// moduły po ścieżce — raz wciągnął adres workera pdf.js do chunku `pdfjs`,
+// który wykluczony z precache i importowany statycznie z wejścia psułby start
+// offline. Strażnik: po instalacji SW apka wstaje i otwiera formularz bez sieci.
+test('v1.27: po instalacji service workera apka startuje offline', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+
+  await page.context().setOffline(true)
+  try {
+    await page.reload()
+    await expect(page.getByRole('button', { name: /Nowy raport/ })).toBeVisible()
+    await page.goto('/#/service')
+    await expect(page.locator('input.field-input').first()).toBeVisible()
+  } finally {
+    await page.context().setOffline(false)
+  }
+})

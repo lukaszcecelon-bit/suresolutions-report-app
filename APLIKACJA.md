@@ -29,7 +29,7 @@ SharePointem) tylko po wyraźnej decyzji biznesowej.
 | Warstwa | Technologia |
 |---|---|
 | UI | React 18, Tailwind CSS 3 |
-| Bundler | Vite 5 |
+| Bundler | Vite 8 (rolldown) |
 | PWA / offline | vite-plugin-pwa + Workbox (`registerType: 'prompt'`) |
 | Routing | własny, oparty o hash (`#/typ/id`) — bez react-router |
 | Generowanie PDF | jsPDF 4.2 + jspdf-autotable 5.0 + osadzony font Roboto |
@@ -725,7 +725,7 @@ assets/logo.png
 
 - **Dev:** `npm run dev` (Vite, port 5173). **Build:** `npm run build`.
   **Testy E2E:** `npm run test:e2e` (Playwright).
-- **Smoke testy** (`tests/smoke.spec.js`, 59 testów; poniżej najstarsze, nowsze
+- **Smoke testy** (`tests/smoke.spec.js`, 60 testów; poniżej najstarsze, nowsze
   opisują nagłówki testów — przegląd 2026-11-30, usuwanie, pełna pamięć, listy SAT/FAT): ładowanie Home; serwisowy
   PDF z natywnym tekstem + polskie znaki; osobny PDF vs ZIP + załącznik dużych
   zdjęć; **eksport
@@ -761,6 +761,9 @@ eksport analityczny stempluje nim pliki.
   jspdf-autotable 3→5 (luki krytyczne); 14 PDF-ów z testów porównane przed/po —
   tekst i liczba stron identyczne, układ bez zmian. `PDF_DUMP_DIR=<katalog>`
   przy `npm run test:e2e` zapisuje kopie pobranych PDF-ów do takiego porównania.
+  Vite 5→8 (rolldown) + `@vitejs/plugin-react` 5.2 + vite-plugin-pwa 2: podział na
+  chunki przez `codeSplitting.groups` w `vite.config.js` (obiektowe `manualChunks`
+  już nie działa); nowy test startu offline po instalacji SW. `sharp` (tylko testy) 0.35.
 - **v1.26** — **wspólny szkielet formularzy** (przegląd §5, bez zmiany zachowania):
   `useReportState` i `useListField` (`utils/useReportForm.js`), `SectionCard`,
   `ListItemCard` + `AddButton`, `ClientLocationFields`; Uruchomienie podzielone —

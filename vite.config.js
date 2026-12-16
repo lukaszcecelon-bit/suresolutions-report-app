@@ -14,18 +14,25 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   base: './',
   build: {
-    rollupOptions: {
+    // Vite 8 (rolldown): obiektowe `manualChunks` nie istnieje — grupy
+    // `codeSplitting.groups` dopasowują moduły po ścieżce (v1.27).
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          // pdf.js (podgląd PDF w apce) w osobnym, nazwanym chunku — ładowany
-          // leniwie dopiero przy otwarciu podglądu i WYKLUCZONy z precache
-          // (patrz globIgnores) by nie obciążać instalacji ~1 MB.
-          'pdfjs': ['pdfjs-dist'],
-          // xlsx (SheetJS) — TYLKO do eksportu rejestru lekcji do Excela.
-          // Ciężki (~kilkaset KB), ładowany leniwie i WYKLUCZONY z precache —
-          // eksport rejestru to akcja „przy biurku", nie krytyczna w terenie.
-          'xlsx': ['xlsx'],
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            // pdf.js (podgląd PDF w apce) w osobnym, nazwanym chunku — ładowany
+            // leniwie dopiero przy otwarciu podglądu i WYKLUCZONy z precache
+            // (patrz globIgnores) by nie obciążać instalacji ~1 MB.
+            // `\.js$` celowo: moduł `pdf.worker.min.js?url` (sam adres workera,
+            // statyczny import w pdfAttachment.js) NIE może tu trafić — wtedy
+            // wejście importowałoby chunk pdfjs i offline start by padł.
+            { name: 'pdfjs', test: /[\\/]node_modules[\\/]pdfjs-dist[\\/].*\.js$/ },
+            // xlsx (SheetJS) — TYLKO do eksportu analitycznego do Excela.
+            // Ciężki (~kilkaset KB), ładowany leniwie i WYKLUCZONY z precache —
+            // eksport to akcja „przy biurku", nie krytyczna w terenie.
+            { name: 'xlsx', test: /[\\/]node_modules[\\/]xlsx[\\/]/ },
+          ],
         },
       },
     },
