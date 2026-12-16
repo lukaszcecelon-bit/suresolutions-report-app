@@ -5,7 +5,7 @@ Postęp: zakres D27 4/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8)
 ## Stan (2026-12-16, partia 9)
 - v1.36 gotowe: C2 uszkodzone zdjęcie → przekreślona ramka w PDF + komunikat (`brokenPhotos`); audyt-D6 „Zapisz i wyjdź” / „← Strona główna” wychodzą po udanym zapisie (`flushNow`, `saveAndExit`); audyt-D7 `remove()` najpierw wpis, potem pliki, zwraca `{ok}`; audyt-D8 `moveKeepingOffset` zachowuje sekundy.
 - Testy: 5 nowych E2E (wszystkie padają na v1.35); pełny zestaw 104/104, build OK. Porównania PDF przed/po nie robiono — poprawne zdjęcia idą tym samym `addImage`.
-- Commit na `fix/partia-2-pdf-data`, niewypchnięty; produkcja nadal v1.35. Deploy (push do `main`) — za zgodą człowieka. Na iPhonie v1.31–v1.36 niesprawdzone.
+- v1.36 na produkcji: `main` = bc8d80e, deploy OK (strona serwuje v1.36). Na iPhonie v1.31–v1.36 niesprawdzone.
 - Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu — przy konflikcie kart edycja nadal ginie tą drogą.
 - Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P7/P13/P14`).
 - Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = kontrastowa obwódka kształtów. Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
