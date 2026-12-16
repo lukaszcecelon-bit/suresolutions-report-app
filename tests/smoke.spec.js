@@ -1825,3 +1825,63 @@ test('v1.24: import pomija raporty usuniętych typów z komunikatem; sam ticket 
   await expect(page.getByText(/usunięto z aplikacji/)).toBeVisible({ timeout: 30_000 })
   expect((await allReports(page)).map((r) => r.id)).toEqual(['r_v124_imp'])
 })
+
+// ============ Przegląd 2026-11-30 §5: luki w testach (usuwanie, pełna pamięć) ============
+
+test('§5: usunięcie pojedynczego raportu z menu „⋯" — „Anuluj" nic nie zmienia, „Usuń" kasuje raport i jego zdjęcia', async ({ page }) => {
+  const own = { id: 'm1', kind: 'image', photoId: 'p_own_1', originalId: 'o_own_1' }
+  await seedReports(page, [
+    serviceReport('r_del', { actions: [{ id: 'a1', description: 'Do usunięcia', media: [own] }] }),
+    serviceReport('r_keep'),
+  ])
+  await page.goto('/#/reports')
+  await idb(page, 'put', { store: 'images', entries: [['p_own_1', 'data:image/jpeg;base64,AAAA']] })
+  await idb(page, 'put', { store: 'originals', entries: [['o_own_1', 'blob']] })
+
+  const openMenu = async () => {
+    const row = page.locator('li, article, div').filter({ hasText: 'RPT-r_del' })
+      .filter({ has: page.getByRole('button', { name: 'Więcej akcji' }) }).last()
+    await row.getByRole('button', { name: 'Więcej akcji' }).click()
+    await page.getByRole('menuitem', { name: /Usuń raport/ }).click()
+  }
+
+  // „Anuluj" — raport i zdjęcia zostają.
+  await openMenu()
+  await expect(page.getByRole('dialog')).toContainText('RPT-r_del')
+  await page.getByRole('dialog').getByRole('button', { name: 'Anuluj' }).click()
+  await page.waitForTimeout(300)
+  expect((await allReports(page)).map((r) => r.id).sort()).toEqual(['r_del', 'r_keep'])
+  expect(await idb(page, 'keys', { store: 'originals' })).toContain('o_own_1')
+
+  // „Usuń" — raport znika z listy i z pamięci, jego własne zdjęcia też; drugi zostaje.
+  await openMenu()
+  await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click()
+  await expect(page.getByText('Raport usunięty')).toBeVisible()
+  await expect(page.getByText('RPT-r_del')).toHaveCount(0)
+  await expect(page.getByText('RPT-r_keep')).toBeVisible()
+  expect((await allReports(page)).map((r) => r.id)).toEqual(['r_keep'])
+  await expect.poll(async () => (await idb(page, 'keys', { store: 'images' })).includes('p_own_1')).toBe(false)
+  await expect.poll(async () => (await idb(page, 'keys', { store: 'originals' })).includes('o_own_1')).toBe(false)
+})
+
+test('§5: pełna pamięć (QuotaExceededError) — baner „Pamięć urządzenia pełna", zmiana nie zapisana', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_quota')])
+  await page.goto('/#/service/r_quota')
+  await expect(page.locator('input.field-input').first()).toBeVisible()
+
+  // Przeglądarka odmawia zapisu tak jak przy przepełnionym localStorage.
+  await page.evaluate(() => {
+    const orig = Storage.prototype.setItem
+    Storage.prototype.setItem = function (k, v) {
+      if (String(k).startsWith('suresolutions.report.v2:')) throw new DOMException('quota', 'QuotaExceededError')
+      return orig.call(this, k, v)
+    }
+  })
+  await page.locator('input.field-input').first().fill('99-507')
+  await expect(page.getByText('NIE ZAPISANO')).toBeVisible()
+  const banner = page.getByRole('alert')
+  await expect(banner).toContainText('Pamięć urządzenia pełna')
+  await expect(banner).not.toContainText('Zapis raportu nie powiódł się')
+  await expect(banner.getByRole('button', { name: /Zrób backup/ })).toBeVisible()
+  expect((await readReport(page, 'r_quota')).header.projectNumber).toBe('99-100')
+})

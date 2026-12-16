@@ -1,11 +1,11 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: sekcja 5c — przegląd luk w testach (import z konfliktem, pełna pamięć, usuwanie, północ), dopisać tylko brakujące | model: Opus medium
-Postęp: przegląd 2026-11-30 sekcja 5: 2/4
+Następna partia: sekcja 5d — wspólny szkielet 3 formularzy, partia „-0”: plan w `szkielet_plan.md`, kod bez zmian | model: Opus high
+Postęp: przegląd 2026-11-30 sekcja 5: 3/4
 
-## Stan (2026-12-16, partia 5b: DEPLOY.md)
-- Produkcja = `main` = v1.25 (`3364704`), deploy Pages OK. Kod bez zmian od v1.25.
-- `DEPLOY.md` przepisany na stan bieżący (fakty z `gh`: adres, Pages z Actions, środowisko `github-pages` tylko z `main`); `PRZEGLAD-2026-11-30.md` §5 ✔.
-- Zmiana tylko w dokumentach: `fix/partia-2-pdf-data` wyprzedza `main` o commity dokumentacji, bez wdrożenia (push `main` zrobi zbędny deploy tej samej v1.25).
+## Stan (2026-12-16, partia 5c: luki w testach)
+- Produkcja = `main` = v1.25 (`3364704`), deploy Pages OK. Kod aplikacji bez zmian od v1.25.
+- 5c: import z konfliktem, usuwanie zbiorcze i północ miały testy; dopisane 2 brakujące w `tests/smoke.spec.js` (usunięcie pojedynczego raportu z menu „⋯”, `QuotaExceededError` → baner „Pamięć urządzenia pełna”). Build OK, E2E 58/58. `PRZEGLAD-2026-11-30.md` §5 ✔.
+- `fix/partia-2-pdf-data` wyprzedza `main` o commity dokumentacji i testów, bez wdrożenia (push `main` zrobi zbędny deploy tej samej v1.25).
 - Otwarte drobne: `APLIKACJA.md` §11–12 nieaktualne („12 testów”, „Aktualna wersja: v1.24”) — poprawić przy najbliższej zmianie kodu.
 - Poza Gitem od dawna: notatki SharePoint (4 pliki .md) i `.claude/`, nie ruszane.
 
@@ -30,5 +30,5 @@ Status przeglądu: `PRZEGLAD-2026-11-30.md` (✔ = zrobione; przed propozycją t
 Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Sekcja 5d: wspólny szkielet 3 formularzy — najpierw partia „-0” z planem (`szkielet_plan.md`), kod bez zmian | model: Opus high
+- Sekcja 5d, wdrożenie szkieletu wg `szkielet_plan.md` (po partii „-0”) | model: Opus high
 - Opcjonalnie: `npm audit fix` (bez `--force`) dla `tar`/`glob`/`semver`/`brace-expansion` + build + E2E | model: Sonnet medium
