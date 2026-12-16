@@ -807,7 +807,16 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.34.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.35.** Skrót ostatnich zmian:
+- **v1.35** — audyt v1.29, zakres D25: D5 układ na telefonie. Pasek górny
+  raportu zawija się zamiast nachodzić („🗑 Odrzuć" na fazę sesji przy 375 px).
+  Log zatrzymań poniżej 640 px to lista kart (godzina, czas, media, powód,
+  komentarz, „✎ Edytuj" zawsze na ekranie) zamiast tabeli przewijanej w bok
+  (`useMediaQuery`, renderowana jest tylko jedna wersja). W trakcie sesji, gdy
+  duży stoper z „ZATRZYMANIE MASZYNY" schowa się pod nagłówkiem, pojawia się
+  niski pasek ze stoperem i „⏸ ZATRZYMAJ" (`fixed`, bez przesuwania treści).
+  Karty na Starcie i w liście raportów prowadzą klientem i projektem
+  (`cardTitle`), numer raportu w drugiej linii.
 - **v1.34** — audyt v1.29, zakres D25: A17 edytor zdjęć zwalnia płótna od razu
   (`releaseCanvas` / `releaseImage` w `imageScale.js`): starą bazę po kadrze
   i obrocie, zdekodowane 48 MP po pomniejszeniu, płótno wyniku przed kodowaniem

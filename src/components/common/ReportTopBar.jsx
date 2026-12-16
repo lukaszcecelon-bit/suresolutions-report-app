@@ -10,11 +10,16 @@ import AutoSaveIndicator from './AutoSaveIndicator.jsx'
 //
 // `children` → dodatkowa treść po prawej (np. faza sesji w uruchomieniu,
 // znacznik FAT/SAT w odbiorze).
+//
+// D5 (audyt v1.29, E2, v1.35): przy 375 px lewa grupa kurczyła się poniżej
+// swojej treści i „🗑 Odrzuć" wchodził na „Faza 2: Logowanie na żywo".
+// Teraz grupy się zawijają: gdy nie mieszczą się w jednej linii, prawa
+// schodzi pod spód (wyrównana do prawej), nic na siebie nie nachodzi.
 export default function ReportTopBar({ page, report, navigate, children }) {
   return (
     <>
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex items-center gap-3 min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="flex items-center gap-3">
         <button onClick={() => navigate('')} className="text-sure-blue text-sm shrink-0">
           ← Strona główna
         </button>
@@ -28,7 +33,7 @@ export default function ReportTopBar({ page, report, navigate, children }) {
           </button>
         )}
       </div>
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 min-w-0 ml-auto" data-testid="topbar-right">
         {children}
         <AutoSaveIndicator savedAt={page.savedAt} unsaved={page.unsaved} failed={page.saveFailed || !!page.conflict} />
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Header from '../common/Header.jsx'
 import MediaUploader from '../common/MediaUploader.jsx'
 import ReportTopBar from '../common/ReportTopBar.jsx'
@@ -89,6 +89,26 @@ export default function CommissioningReport({ navigate, reportId }) {
   // Ekran nie gaśnie podczas trwającej sesji (running/stopped) — inżynier
   // obserwuje maszynę i live-timer, nie dotykając telefonu.
   useWakeLock(report.phase === 'running' || report.phase === 'stopped')
+
+  // D5 (audyt v1.29, E4, v1.35): przyklejony był tylko stoper — przycisk
+  // „ZATRZYMANIE MASZYNY" znikał przy przewijaniu do obserwacji, a to on jest
+  // potrzebny w każdej chwili. Gdy duży stoper z przyciskiem schowa się pod
+  // nagłówkiem apki (64 px), pokazujemy niski pasek: stoper + „⏸ ZATRZYMAJ".
+  // Pasek jest `fixed`, a nie `sticky`, żeby jego pojawienie się nie przesuwało
+  // treści pod palcem.
+  const liveTopRef = useRef(null)
+  const [liveTopHidden, setLiveTopHidden] = useState(false)
+  const live = report.phase === 'running' || report.phase === 'stopped'
+  useEffect(() => {
+    const el = liveTopRef.current
+    if (!live || !el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      ([e]) => setLiveTopHidden(!e.isIntersecting),
+      { rootMargin: '-64px 0px 0px 0px' },
+    )
+    io.observe(el)
+    return () => { io.disconnect(); setLiveTopHidden(false) }
+  }, [live])
 
   // Samo-naprawa raportów ręcznych zapisanych przez v1.0: tamta wersja mogła
   // dosunąć koniec sesji o dobę (patrz komentarz przy setSessionTime), co dawało
@@ -505,32 +525,68 @@ export default function CommissioningReport({ navigate, reportId }) {
       {/* FAZA 2 — live */}
       {(report.phase === 'running' || report.phase === 'stopped') && (
         <>
-          {/* Big timer */}
-          <div id="sec-session" className={
-            'rounded-xl shadow-lg p-6 text-center sticky top-16 z-20 ' +
-            (report.phase === 'stopped' ? 'bg-red-600 text-white' : 'bg-sure-dark text-white')
-          }>
-            <div className="text-xs uppercase tracking-wider opacity-80">
-              {report.phase === 'stopped' ? 'MASZYNA ZATRZYMANA' : 'Czas pracy maszyny'}
-            </div>
-            <div className="font-mono text-5xl sm:text-6xl font-bold mt-1 tabular-nums">
-              {formatDuration(liveMs)}
-            </div>
-            {report.phase === 'stopped' && (
-              <div className="mt-2 text-sm opacity-90">
-                Bieżące zatrzymanie: {formatDurationShort(activeStopMs)}
+          {/* Big timer + main action. Po schowaniu pod nagłówkiem zastępuje je
+              niski pasek poniżej (D5/E4). */}
+          <div ref={liveTopRef} className="space-y-4">
+            <div id="sec-session" className={
+              'rounded-xl shadow-lg p-6 text-center ' +
+              (report.phase === 'stopped' ? 'bg-red-600 text-white' : 'bg-sure-dark text-white')
+            }>
+              <div className="text-xs uppercase tracking-wider opacity-80">
+                {report.phase === 'stopped' ? 'MASZYNA ZATRZYMANA' : 'Czas pracy maszyny'}
               </div>
+              <div className="font-mono text-5xl sm:text-6xl font-bold mt-1 tabular-nums">
+                {formatDuration(liveMs)}
+              </div>
+              {report.phase === 'stopped' && (
+                <div className="mt-2 text-sm opacity-90">
+                  Bieżące zatrzymanie: {formatDurationShort(activeStopMs)}
+                </div>
+              )}
+            </div>
+
+            {report.phase === 'running' && (
+              <button
+                onClick={openStop}
+                className="w-full bg-red-600 hover:bg-red-700 text-white font-bold text-2xl py-8 rounded-xl shadow-lg active:scale-[0.98] transition"
+              >
+                ⏸ ZATRZYMANIE MASZYNY
+              </button>
             )}
           </div>
 
-          {/* Main action */}
-          {report.phase === 'running' && (
-            <button
-              onClick={openStop}
-              className="w-full bg-red-600 hover:bg-red-700 text-white font-bold text-2xl py-8 rounded-xl shadow-lg active:scale-[0.98] transition"
-            >
-              ⏸ ZATRZYMANIE MASZYNY
-            </button>
+          {/* `!mt-0`: rodzic ma space-y-4, a margines przesuwałby pasek
+              o 16 px pod nagłówkiem (treść prześwitywała nad nim). */}
+          {liveTopHidden && (
+            <div className="fixed top-16 inset-x-0 z-20 !mt-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-b border-gray-200 dark:border-gray-700 shadow-sm">
+              <div className="max-w-5xl mx-auto px-4 py-2">
+                <div
+                  role="region"
+                  aria-label="Pasek sesji"
+                  className={
+                    'rounded-xl pl-4 pr-2 py-1.5 flex items-center justify-between gap-3 text-white dark:ring-1 dark:ring-white/10 ' +
+                    (report.phase === 'stopped' ? 'bg-red-600' : 'bg-sure-dark')
+                  }
+                >
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider opacity-80 leading-tight">
+                      {report.phase === 'stopped' ? 'Maszyna zatrzymana' : 'Czas pracy'}
+                    </div>
+                    <div className="font-mono text-2xl font-bold tabular-nums leading-tight">
+                      {formatDuration(liveMs)}
+                    </div>
+                  </div>
+                  {report.phase === 'running' && (
+                    <button
+                      onClick={openStop}
+                      className="shrink-0 bg-red-600 hover:bg-red-700 text-white font-bold text-base px-4 py-3 rounded-lg shadow ring-1 ring-white/30 active:scale-[0.98] transition"
+                    >
+                      ⏸ ZATRZYMAJ
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
 
           {/* Stops log */}

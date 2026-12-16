@@ -3085,3 +3085,104 @@ test('kadr: „Zastosuj kadr” kończy kadrowanie i przycina raz — „Zapisz�
   expect(await idb(page, 'red', { store: 'originals', key, box: { x: 0, y: 0, w: 40, h: 704 } })).toBeGreaterThan(25_000)
   expect(await idb(page, 'red', { store: 'originals', key, box: { x: 45, y: 0, w: 800, h: 704 } })).toBe(0)
 })
+
+// ===== D5 (audyt v1.29, E2/E3/E4/E6, v1.35): układ na telefonie =====
+const PHONE = { width: 375, height: 812 }
+const d5Stops = () => [
+  { id: 's1', startAt: new Date(Date.now() - 2400_000).toISOString(), endAt: new Date(Date.now() - 1920_000).toISOString(), durationMs: 480_000, reason: 'Zacięcie detalu', customReason: '', comment: 'Detal zablokował się w podajniku, trzeba było rozebrać osłonę', media: [{ id: 'm1', kind: 'image', photoId: 'p_d5', filename: 'a.jpg', description: '' }] },
+  { id: 's2', startAt: new Date(Date.now() - 1200_000).toISOString(), endAt: new Date(Date.now() - 1020_000).toISOString(), durationMs: 180_000, reason: 'Inne', customReason: '', comment: '', media: [] },
+]
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+test('D5/E2: pasek górny przy 320 i 375 px — „Odrzuć" nie nachodzi na fazę sesji (v1.35)', async ({ page }) => {
+  await seedReports(page, [commissioningReport('r_e2')])
+  // Szerokość tekstu zależy od czcionki systemu — 320 px (iPhone SE 1. gen.)
+  // nie mieści paska w jednej linii przy żadnej.
+  for (const width of [320, PHONE.width]) {
+    await page.setViewportSize({ width, height: 700 })
+    await page.goto('/#/commissioning/r_e2')
+    const discard = page.getByRole('button', { name: '🗑 Odrzuć' })
+    const phase = page.getByText('Faza 2: Logowanie na żywo')
+    await expect(phase).toBeVisible()
+    const a = await discard.boundingBox()
+    const b = await phase.boundingBox()
+    expect(overlaps(a, b), `${width} px: Odrzuć ${JSON.stringify(a)} vs faza ${JSON.stringify(b)}`).toBe(false)
+    expect(b.x + b.width).toBeLessThanOrEqual(width)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+})
+
+test('D5/E3: log zatrzymań na telefonie to karty z „Edytuj" na ekranie; na szerokim — tabela (v1.35)', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await seedReports(page, [commissioningReport('r_e3', { stops: d5Stops() })])
+  await page.goto('/#/commissioning/r_e3')
+  await expect(page.getByTestId('stops-cards')).toBeVisible()
+  await expect(page.locator('table')).toHaveCount(0)
+  // Czas w jednej linii (v1.34: „8 min 0 s" w trzech).
+  const dur = page.getByTestId('stops-cards').getByText('8 min 0 s')
+  expect((await dur.boundingBox()).height).toBeLessThan(30)
+  await expect(page.getByTestId('stops-cards').getByText('📷 1')).toBeVisible()
+  await expect(page.getByText('Detal zablokował się w podajniku', { exact: false })).toBeVisible()
+  // „Edytuj" w całości na ekranie, bez przewijania w bok.
+  const edit = page.getByRole('button', { name: 'Edytuj zatrzymanie 1' })
+  const box = await edit.boundingBox()
+  expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
+  await edit.click()
+  await expect(page.getByText('Edytuj zatrzymanie')).toBeVisible()
+
+  // Szeroki ekran: dalej tabela z kolumnami, jedna wersja w DOM.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.reload()
+  await expect(page.locator('table').getByText('Komentarz')).toBeVisible()
+  await expect(page.getByTestId('stops-cards')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Edytuj zatrzymanie/ })).toHaveCount(2)
+})
+
+test('D5/E4: po przewinięciu do obserwacji pasek ze stoperem i „ZATRZYMAJ" zostaje na ekranie (v1.35)', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await seedReports(page, [commissioningReport('r_e4', {
+    stops: d5Stops(),
+    observations: [1, 2, 3].map((n) => ({ id: `o${n}`, text: `Obserwacja ${n}`, media: [] })),
+  })])
+  await page.goto('/#/commissioning/r_e4')
+  const bar = page.getByRole('region', { name: 'Pasek sesji' })
+  await expect(page.getByRole('button', { name: /ZATRZYMANIE MASZYNY/ })).toBeInViewport()
+  await expect(bar).toHaveCount(0)
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(page.getByRole('button', { name: /ZATRZYMANIE MASZYNY/ })).not.toBeInViewport()
+  await expect(bar).toBeVisible()
+  const stopBtn = bar.getByRole('button', { name: '⏸ ZATRZYMAJ' })
+  await expect(stopBtn).toBeInViewport()
+  // Pasek leży tuż pod nagłówkiem apki, nie odjeżdża z treścią.
+  const header = await page.locator('header').first().boundingBox()
+  const barBox = await bar.boundingBox()
+  expect(barBox.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
+  expect(barBox.y).toBeLessThan(header.y + header.height + 24)
+
+  await stopBtn.click()
+  await expect(page.locator('#stop-reason')).toBeVisible()
+  await expect.poll(async () => (await readReport(page, 'r_e4')).phase).toBe('stopped')
+  await page.getByRole('button', { name: 'Anuluj zatrzymanie' }).click()
+  await expect.poll(async () => (await readReport(page, 'r_e4')).phase).toBe('running')
+
+  // Powrót na górę — duży przycisk widać, pasek znika.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(bar).toHaveCount(0)
+})
+
+test('D5/E6: karta na Starcie i w liście raportów prowadzi klientem i projektem, numer niżej (v1.35)', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await seedReports(page, [commissioningReport('r_e6', {
+    header: { ...commissioningReport('x').header, reportNumber: 'URU-99-300-2026-12-16-DLUGI', client: 'Fabryka Okien' },
+  })])
+  await page.goto('/#/')
+  const recent = page.getByRole('button').filter({ hasText: 'Fabryka Okien · Linia' })
+  await expect(recent).toBeVisible()
+  await expect(recent).toContainText('URU-99-300-2026-12-16-DLUGI')
+
+  await page.goto('/#/reports')
+  await expect(page.getByText('Fabryka Okien · Linia', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Nr: URU-99-300-2026-12-16-DLUGI · Maszyna: Wtryskarka/)).toBeVisible()
+})

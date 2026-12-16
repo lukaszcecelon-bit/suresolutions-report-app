@@ -1,13 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: v1.35 = D5 (układ na telefonie: pasek górny, tabela zatrzymań, przycisk zatrzymania, klient na karcie listy) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D25 11/12 poprawek (v1.34); zostaje D5
+Następna partia: push v1.35 do `main` (za zgodą człowieka), potem wybór kolejnego zakresu z audytu | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D25 12/12 poprawek (v1.35) — zakres wykonany
 
-## Stan (2026-12-16, partia 6)
-- v1.34 (commit „Partia 6”): A17 edytor zwalnia płótna od razu (`releaseCanvas`/`releaseImage` w `imageScale.js`) — stara baza po kadrze/obrocie, zdekodowane 48 MP po pomniejszeniu, wynik przed kodowaniem czystej bazy, baza i widok przy zamknięciu; `compressImageFile` zwalnia zdekodowany oryginał.
-- Regres z v1.30 (54d1d79) naprawiony poza zakresem D25: „Zastosuj kadr” (`onClick={applyCrop}`) dostawał zdarzenie jako listę kształtów i rzucał wyjątek po podmianie bazy — edytor zostawał w kadrze, „Zapisz” przycinał drugi raz (zły fragment zdjęcia), „Anuluj kadr” rozciągał przyciętą bazę. Zdjęcia kadrowane tym przyciskiem w v1.30–v1.33 mogą mieć przesunięty kadr.
-- Bramki: build OK, E2E 95/95. 2 nowe testy: kadr pada na v1.33, A17 pada na v1.33 z samą poprawką kadru (sprawdzone na buildach).
-- D5 przeniesione do v1.35: kontekst 178k (UWAGA) przed etapem z wieloma odczytami.
-- v1.34 na produkcji: `main` = 9639c89 (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Push to main”), deploy OK, strona serwuje v1.34; na iPhonie v1.31–v1.34 niesprawdzone.
+## Stan (2026-12-16, partia 7)
+- v1.35 (commit „Partia 7”): D5 układ na telefonie. E2 `ReportTopBar` zawija grupy (nic nie nachodzi przy 320–375 px). E3 `StopsTable` poniżej 640 px = karty z „✎ Edytuj” na ekranie (`useMediaQuery`, jedna wersja w DOM), tabela bez łamania czasu. E4 po schowaniu dużego stopera pod nagłówkiem — pasek `fixed` ze stoperem i „⏸ ZATRZYMAJ” (`IntersectionObserver`, rootMargin −64 px). E6 karty Start/lista: `cardTitle` = klient · projekt, numer w drugiej linii.
+- Bramki: build OK, E2E 99/99. 4 nowe testy D5 — wszystkie padają na v1.34 (sprawdzone na buildzie; E2 dopiero przy 320 px, w fontach Chromium testowego 375 px się mieści).
+- Poza D5 zostaje z E6: wyróżnienie trwającej sesji uruchomienia na karcie (dziś tylko „Roboczy”) — kandydat do wyboru człowieka.
+- Produkcja: `main` = 9639c89 (v1.34); v1.35 tylko na `fix/partia-2-pdf-data`. Na iPhonie v1.31–v1.35 niesprawdzone.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
@@ -36,4 +35,4 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- później (D25): C2, C4, C5, D6–D9 i propozycje P z audytu — wybór człowieka
+- później (D25): C2, C4, C5, D6–D9, propozycje P z audytu i reszta E6 (trwająca sesja na karcie listy) — wybór człowieka | model: Opus high

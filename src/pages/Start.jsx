@@ -6,7 +6,7 @@ import { backupAllReports, reportBackupResult } from '../utils/syncPackage.js'
 import { useToast } from '../components/common/Toast.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
 import { TYPE_LABELS, TYPE_SHORT, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType } from '../utils/reportMeta.js'
-import { reportClient, reportMinutes } from '../utils/reportFields.js'
+import { reportClient, reportMinutes, cardTitle } from '../utils/reportFields.js'
 import { localDateOf } from '../utils/time.js'
 
 // Ekran startowy — pulpit „co teraz zrobić" (przebudowany w v0.51).
@@ -205,10 +205,10 @@ export default function Start({ navigate }) {
                 <div className="text-2xl shrink-0" aria-hidden="true">{TYPE_ICONS[r.type] || '📄'}</div>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sure-dark dark:text-gray-100 truncate">
-                    {r.header?.reportNumber || '(brak nr)'} · {r.header?.projectName || '(brak projektu)'}
+                    {cardTitle(r)}
                   </div>
                   <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">
-                    {TYPE_LABELS[r.type] || r.type} · zmienione {fmtUpdated(r.updatedAt)}
+                    {TYPE_SHORT[r.type] || TYPE_LABELS[r.type] || r.type} · zmienione {fmtUpdated(r.updatedAt)} · {r.header?.reportNumber || '(brak nr)'}
                   </div>
                 </div>
                 <span className={

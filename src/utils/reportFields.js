@@ -16,6 +16,16 @@ export function reportLocation(r) {
   return (r?.header?.location || r?.visit?.location || r?.info?.location || '').trim()
 }
 
+// Tytuł karty raportu na Starcie i w liście (D5, audyt v1.29, E6, v1.35):
+// klient i projekt, bo po nich się szuka. Wcześniej kartę otwierał numer
+// raportu, który na telefonie był ucięty („RPT-TEST-01-2026-12…"), a klienta
+// nie było wcale. Numer jest w drugiej linii karty.
+export function cardTitle(r) {
+  const project = (r?.header?.projectName || '').trim()
+  return [reportClient(r), project].filter(Boolean).join(' · ')
+    || r?.header?.reportNumber || '(brak klienta i projektu)'
+}
+
 // Godziny „od–do" wpisywane ręcznie: serwis = przyjazd/odjazd obiektu,
 // SAT/FAT = start/koniec testu (dodane w v0.52).
 export function reportTimeRange(r) {

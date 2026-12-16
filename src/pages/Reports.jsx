@@ -4,7 +4,7 @@ import { buildCommissioningPdf, buildServicePdf, buildSatFatPdf } from '../utils
 import { missingPhotosMessage } from '../utils/pdf/core.js'
 import { buildAnalyticsXlsx, buildAnalyticsJsonl } from '../utils/analyticsExport.js'
 import { TYPE_LABELS, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType } from '../utils/reportMeta.js'
-import { reportClient, reportLocation, isBlankReport } from '../utils/reportFields.js'
+import { reportClient, reportLocation, isBlankReport, cardTitle } from '../utils/reportFields.js'
 import { exportAllReportsPackage, shareOrDownload, shareFileOrDownload, downloadBlob, canShareFiles, backupAllReports, reportBackupResult } from '../utils/syncPackage.js'
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import PackageImportDialog from '../components/common/PackageImportDialog.jsx'
@@ -618,10 +618,10 @@ export default function Reports({ navigate }) {
                       </span>
                     </div>
                     <div className="mt-1.5 font-semibold text-sure-dark dark:text-gray-100 truncate">
-                      {r.header?.reportNumber || '(brak nr)'} · {r.header?.projectName || '(brak projektu)'}
+                      {cardTitle(r)}
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                      Maszyna: {r.header?.machineName || '—'} · Data: {r.header?.date || '—'} · Autor: {r.header?.author || '—'}
+                      Nr: {r.header?.reportNumber || '—'} · Maszyna: {r.header?.machineName || '—'} · Data: {r.header?.date || '—'} · Autor: {r.header?.author || '—'}
                     </div>
                     {r.updatedAt && (
                       <div className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
