@@ -7,7 +7,7 @@ Postęp: zakres D25 11/12 poprawek (v1.34); zostaje D5
 - Regres z v1.30 (54d1d79) naprawiony poza zakresem D25: „Zastosuj kadr” (`onClick={applyCrop}`) dostawał zdarzenie jako listę kształtów i rzucał wyjątek po podmianie bazy — edytor zostawał w kadrze, „Zapisz” przycinał drugi raz (zły fragment zdjęcia), „Anuluj kadr” rozciągał przyciętą bazę. Zdjęcia kadrowane tym przyciskiem w v1.30–v1.33 mogą mieć przesunięty kadr.
 - Bramki: build OK, E2E 95/95. 2 nowe testy: kadr pada na v1.33, A17 pada na v1.33 z samą poprawką kadru (sprawdzone na buildach).
 - D5 przeniesione do v1.35: kontekst 178k (UWAGA) przed etapem z wieloma odczytami.
-- v1.34 tylko na `fix/partia-2-pdf-data`; `main` = 37ca4bd (v1.33). Wypchnięcie na `main` — na polecenie człowieka. Na iPhonie v1.31–v1.34 niesprawdzone.
+- v1.34 na produkcji: `main` = 9639c89 (fast-forward z `fix/partia-2-pdf-data`, człowiek 2026-12-16: „Push to main”), deploy OK, strona serwuje v1.34; na iPhonie v1.31–v1.34 niesprawdzone.
 - Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
