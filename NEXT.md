@@ -3,7 +3,7 @@ Następna partia: sekcja 5b — `DEPLOY.md` do stanu z kontem GitHub i Pages | m
 Postęp: przegląd 2026-11-30 sekcja 5: 1/4
 
 ## Stan (2026-12-16, partia v1.25 — sekcja 5a: pdf.js bez eval)
-- v1.25 lokalnie, NIE wdrożone (`main` = v1.24 na produkcji). Wdrożenie = push do `main`, wymaga zgody człowieka.
+- Produkcja = `main` = v1.25 (`3364704`), wdrożone 2026-12-16 za zgodą człowieka („ok, wdróż v1.25”); deploy Pages OK, bundel na produkcji ma v1.25. `fix/partia-2-pdf-data` = `main`.
 - Oba `getDocument` (`PdfPreview.jsx`, `pdfAttachment.js`) mają `isEvalSupported: false` (CVE-2024-4367); nowy test E2E pilnuje każdego wywołania w `src`.
 - Build OK; `test:e2e` 56/56 (w tym podgląd PDF i wczytanie danych z PDF).
 - `npm audit --omit=dev`: 11 zgłoszeń, rozpisane w `PRZEGLAD-2026-11-30.md` §5 (✔ v1.25). Do paczki w przeglądarce trafiają tylko `pdfjs-dist` (obejście w kodzie), `dompurify` przez `jspdf` (nieużywane `doc.html()`) i `xlsx` (tylko zapis).
