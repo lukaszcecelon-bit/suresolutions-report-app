@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import { useAutoSave } from './useAutoSave.js'
-import { isBlankReport, lessonPoints } from './reportFields.js'
+import { isBlankReport } from './reportFields.js'
 import { remove, collectMediaIds } from './storage.js'
 import { formatBytes } from './text.js'
 import { TRANSFER_BUILDERS } from './pdfGenerator.js'
@@ -151,8 +151,7 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
   // PDF idzie do poczty jako załącznik; inaczej pobiera PDF i otwiera domyślny
   // klient poczty (Outlook) z tematem i treścią, a załącznik user przeciąga
   // z Pobranych (mailto nie potrafi załączać plików).
-  // `subject`/`body` — od v1.23 ten sam przebieg wysyła ticket (sendTicket).
-  const mailPdf = async ({ subject, body } = {}) => {
+  const emailReport = async () => {
     const builder = buildPdf || buildPackage
     if (!builder) return
     if (!(await ensureValidOrConfirm(report, confirm))) return
@@ -177,8 +176,8 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
         { title: 'Załącz PDF ręcznie', confirmLabel: 'Otwórz pocztę', cancelLabel: 'Anuluj' },
       ))) return
       const num = report.header?.reportNumber || 'raport'
-      const subj = subject || `Raport ${num}`
-      const text = `Dzień dobry,\n\n${body || `w załączeniu raport ${num}.`}\n\n(Załącz pobrany plik „${filename}" z folderu Pobrane.)\n\nPozdrawiam`
+      const subj = `Raport ${num}`
+      const text = `Dzień dobry,\n\nw załączeniu raport ${num}.\n\n(Załącz pobrany plik „${filename}" z folderu Pobrane.)\n\nPozdrawiam`
       const a = document.createElement('a')
       a.href = `mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(text)}`
       document.body.appendChild(a)
@@ -190,20 +189,6 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     } finally {
       setDownloading(false)
     }
-  }
-
-  const emailReport = () => mailPdf()
-
-  // „Wyślij do konstruktora” (ticket z montażu, v1.23): ten sam przebieg co
-  // „Wyślij mailem”, z tematem ticketu. Adresata wybiera monter — stały adres
-  // konstrukcji w Ustawieniach zamrożony (człowiek 2026-12-14, D11).
-  const sendTicket = () => {
-    const num = report.header?.reportNumber || 'ticket'
-    const n = lessonPoints(report).filter((p) => (p.text || '').trim() || p.media?.length).length
-    return mailPdf({
-      subject: `Ticket z montażu ${num}`,
-      body: `w załączeniu ticket z montażu ${num}${n ? ` (punkty: ${n})` : ''}.`,
-    })
   }
 
   // Podgląd PDF w aplikacji — BEZ bramki walidacji (można podejrzeć też szkic).
@@ -230,6 +215,6 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf }) {
     downloading, sending, previewing, preview,
     locked, unlock,
     finishReport, sendToDevice, downloadPdf, downloadPackage, sharePdf, sharePackage,
-    emailReport, sendTicket, openPreview, closePreview,
+    emailReport, openPreview, closePreview,
   }
 }

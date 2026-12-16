@@ -17,24 +17,9 @@ const REPORT_TYPES = [
     desc: 'Raport z wizyty serwisowej u klienta: wykonane czynności, elementy do wymiany, obserwacje własne, rekomendacje. Liczy łączny czas wizyty (przyjazd–odjazd) i kto odebrał prace.',
   },
   {
-    icon: '🧪',
-    name: 'Testy prototypu / podzespołu',
-    desc: 'Iteracyjne testy konstrukcji: warunki i parametry, punkty kontrolne z wynikiem (OK / NOK / warunkowo), ocena ogólna i decyzja — wdrożyć, poprawić w kolejnej iteracji, albo odrzucić.',
-  },
-  {
     icon: '📋',
     name: 'SAT / FAT — odbiór maszyny',
     desc: 'Protokół odbioru u producenta (FAT) lub na obiekcie (SAT): uczestnicy obu stron, testy odbiorowe, lista usterek (punch list) z priorytetami, status końcowy i miejsce na podpisy stron.',
-  },
-  {
-    icon: '🚩',
-    name: 'Reklamacja / zgłoszenie wady',
-    desc: 'Szybkie zgłoszenie wady części do dostawcy: zdjęcie wady, kategoria, opis, znacznik „blokuje montaż". Appka przygotowuje paczkę i gotowy mail do zakupowca.',
-  },
-  {
-    icon: '🎓',
-    name: 'Ticket z montażu (Lesson Learned)',
-    desc: 'Zgłoszenie z hali do konstrukcji: co było źle zaprojektowane, jaki to miało skutek i jaki z tego wniosek na przyszłość. Nagłówek jest chudy — numer projektu i opcjonalnie numery części — żeby dało się to wypełnić w biegu. Gotowy ticket wysyłasz przyciskiem „📨 Wyślij do konstruktora” (PDF do poczty albo Teams). Wszystkie tickety eksportujesz jednym kliknięciem do arkusza Excel: to filtrowalny rejestr.',
   },
 ]
 
@@ -42,8 +27,8 @@ const REPORT_TYPES = [
 const HOW_IT_WORKS = [
   {
     icon: '🧭',
-    title: 'Nawigacja i strefy',
-    body: 'Dolny pasek: Start (szybkie akcje i „kontynuuj ostatni”), 🗂 Raporty (pełna lista z wyszukiwarką i filtrami), Pomoc. Typy raportów dzielą się na dwie strefy: 🏢 Dla klienta (serwis, SAT/FAT, uruchomienie — niebieski akcent) i 🔒 Wewnętrzne (prototyp, ticket z montażu, reklamacja — fioletowy).',
+    title: 'Nawigacja i typy raportów',
+    body: 'Dolny pasek: Start (szybkie akcje i „kontynuuj ostatni”), 🗂 Raporty (pełna lista z wyszukiwarką i filtrami), Pomoc. Typy raportów: serwis, SAT/FAT i uruchomienie — wszystkie to dokumenty 🏢 dla klienta (niebieski akcent).',
   },
   {
     icon: '✍️',

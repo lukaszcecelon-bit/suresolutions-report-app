@@ -21,10 +21,7 @@ export function LockBanner({ locked, onUnlock }) {
 // Wspólny pasek akcji stron raportów + overlay generowania.
 // `page` to wynik useReportPage(). showFinish=false dla typów bez przycisku
 // „Oznacz ukończony" (uruchomienie — tam kończy się SESJĘ, nie raport).
-// ticket=true (ticket z montażu, v1.22): jedna główna akcja „Wyślij do konstruktora”
-// + „Zapisz i wyjdź”; reszta zwinięta pod „Więcej opcji” — monter nie wybiera
-// spośród 9 przycisków, gdy w 95% chce jednego.
-export default function ReportActionBar({ page, status, navigate, showFinish = true, ticket = false }) {
+export default function ReportActionBar({ page, status, navigate, showFinish = true }) {
   // Telefon (iOS/Android) → systemowe okno udostępniania wprost do Teams/Maila.
   // Desktop → klasyczne pobranie pliku.
   const canShare = canShareFiles()
@@ -122,7 +119,7 @@ export default function ReportActionBar({ page, status, navigate, showFinish = t
               {page.sending ? '⏳' : '💾 Zapisz do Plików'}
             </button>
           )}
-          {!ticket && exitButton}
+          {exitButton}
         </div>
     </div>
   )
@@ -131,29 +128,7 @@ export default function ReportActionBar({ page, status, navigate, showFinish = t
     <>
       <LoadingOverlay visible={page.downloading} />
 
-      {ticket ? (
-        <div className="action-bar space-y-2">
-          <button
-            onClick={page.sendTicket}
-            disabled={page.downloading}
-            className="btn-primary w-full text-base"
-            title={canShare
-              ? 'Otwiera okno udostępniania z PDF-em ticketu — wybierz pocztę albo Teams'
-              : 'Pobiera PDF i otwiera pocztę z tematem ticketu — załącz pobrany plik'}
-          >
-            {page.downloading ? '⏳ Przygotowanie…' : '📨 Wyślij do konstruktora'}
-          </button>
-          <div className="flex">{exitButton}</div>
-          <details className="pt-1">
-            <summary className="cursor-pointer text-sm font-medium text-gray-600 dark:text-gray-300 py-2">
-              Więcej opcji
-            </summary>
-            <div className="pt-2">{actions}</div>
-          </details>
-        </div>
-      ) : (
-        <div className="action-bar">{actions}</div>
-      )}
+      <div className="action-bar">{actions}</div>
 
       {page.preview && (
         <PdfPreview

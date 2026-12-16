@@ -214,13 +214,6 @@ export function thumbDescriptors(media) {
   }))
 }
 
-// Deskryptory dużych zdjęć-dowodów (reklamacja) — z podpisem.
-export function evidenceDescriptors(media) {
-  return (media || []).filter((m) => m.kind === 'image' && m.dataUrl).map((m) => ({
-    dataUrl: m.dataUrl, w: m._w, h: m._h, description: m.description || '',
-  }))
-}
-
 export function formatDurationFull(ms) {
   if (!ms || ms < 0) ms = 0
   const totalSec = Math.floor(ms / 1000)
@@ -750,45 +743,6 @@ export function drawThumbsRow(ctx, thumbs) {
     x += dw + gap
   })
   ctx.y = rowTop + maxH + 3
-}
-
-// Czerwony baner "BLOKUJE MONTAŻ" (reklamacja).
-export function drawBlockerBanner(ctx, text) {
-  const { doc, margin, contentW } = ctx
-  doc.setFont('Roboto', 'bold'); doc.setFontSize(11)
-  const lines = doc.splitTextToSize(text, contentW - 8)
-  const h = lines.length * 5 + 6
-  ensureSpace(ctx, h + 2)
-  setFill(doc, [254, 226, 226]); doc.rect(margin.l, ctx.y, contentW, h, 'F')
-  setDraw(doc, [220, 38, 38]); doc.setLineWidth(0.5); doc.rect(margin.l, ctx.y, contentW, h)
-  setInk(doc, [153, 27, 27])
-  let ty = ctx.y + 5
-  lines.forEach((l) => { doc.text(l, margin.l + contentW / 2, ty, { align: 'center' }); ty += 5 })
-  ctx.y += h + 3
-  doc.setFont('Roboto', 'normal'); doc.setFontSize(BODY_FS); setInk(doc, INK)
-}
-
-// Duże zdjęcia-dowody (reklamacja) — contain, z podpisem.
-export function drawEvidencePhotos(ctx, photos) {
-  if (!photos || !photos.length) return
-  const { doc, margin, contentW } = ctx
-  photos.forEach((p) => {
-    const [dw, dh] = fitBox(p.w, p.h, contentW, 150)
-    const capH = p.description ? 5 : 0
-    ensureSpace(ctx, dh + capH + 4)
-    const x = margin.l + (contentW - dw) / 2
-    try { doc.addImage(p.dataUrl, 'JPEG', x, ctx.y, dw, dh) } catch { /* ignore */ }
-    setDraw(doc, BORDER); doc.setLineWidth(0.2); doc.rect(x, ctx.y, dw, dh)
-    // (bez hiperłącza — zdjęcia w PDF nie są klikalne)
-    ctx.y += dh
-    if (p.description) {
-      doc.setFont('Roboto', 'normal'); doc.setFontSize(7.5); setInk(doc, MUT)
-      doc.text(doc.splitTextToSize(p.description, contentW), x, ctx.y + 3.5)
-      ctx.y += capH
-    }
-    ctx.y += 4
-  })
-  setInk(doc, INK)
 }
 
 // Załącznik fotograficzny: WSZYSTKIE zdjęcia raportu DUŻE (≈ pół strony A4 każde,

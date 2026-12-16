@@ -8,21 +8,14 @@ import { TYPE_ICONS } from '../../utils/reportMeta.js'
 const TYPE_TITLES = {
   commissioning: 'Raport uruchomienia / obserwacji maszyny',
   service: 'Raport serwisu na obiekcie',
-  prototype: 'Raport testów prototypu',
   satfat: 'Raport odbioru SAT / FAT',
-  lesson: 'Ticket z montażu (Lesson Learned)',
 }
 
 // `requiredFields` (default: all) — which header fields are validated as required.
 // `showErrors` (default: false) — only show red borders after user attempted a gated action.
 // `showClient` (default: false) — dokłada opcjonalne pole „Klient" (v0.52).
-//   Włączone dla typów, które NIE mają własnej sekcji z klientem (uruchomienie,
-//   prototyp, lekcja); serwis i SAT/FAT edytują header.client w swojej sekcji A.
-// `showProject` / `showMachine` (default: true) — pozwalają OKROIĆ nagłówek.
-//   Ticket z montażu (v1.3) ma świadomie chudy nagłówek: numer projektu plus
-//   opcjonalne numery części, bo zgłasza się go w biegu na hali i każde dodatkowe
-//   pole to kolejna wymówka, żeby go nie wypełnić.
-// `extra` — slot na treść specyficzną dla typu (u ticketu: numery części).
+//   Włączone dla uruchomienia, które NIE ma własnej sekcji z klientem; serwis
+//   i SAT/FAT edytują header.client w swojej sekcji A.
 export default function Header({
   header,
   onChange,
@@ -30,9 +23,6 @@ export default function Header({
   requiredFields = ['reportNumber', 'projectName', 'machineName', 'date', 'author'],
   showErrors = false,
   showClient = false,
-  showProject = true,
-  showMachine = true,
-  extra = null,
 }) {
   const set = (k, v) => onChange({ ...header, [k]: v })
   const invalid = (k) => showErrors && requiredFields.includes(k) && !(header[k] || '').toString().trim()
@@ -52,10 +42,9 @@ export default function Header({
   // projektu, a numer raportu generuje się automatycznie (RPT-/URU-{nr}-{data}).
   // Wartość auto jest liczona w updateHeader danej strony i trzymana w
   // header.reportNumber — tu tylko ją pokazujemy jako podgląd.
-  // Wszystkie typy używające Header (serwis/uruchomienie/prototyp/SAT-FAT)
-  // wpisują numer projektu → numer raportu liczony automatycznie (RPT-/URU-/
-  // PRT-/FAT-/SAT-). Reklamacja ma własny formularz i nie korzysta z Header.
-  const autoNumber = ['service', 'commissioning', 'prototype', 'satfat', 'lesson'].includes(reportType)
+  // Wszystkie typy (serwis/uruchomienie/SAT-FAT) wpisują numer projektu →
+  // numer raportu liczony automatycznie (RPT-/URU-/FAT-/SAT-).
+  const autoNumber = ['service', 'commissioning', 'satfat'].includes(reportType)
 
   return (
     <div className="space-y-3">
@@ -100,18 +89,16 @@ export default function Header({
               />
             </div>
           )}
-          {showProject && (
-            <div className="min-w-0">
-              <label className={labelCls('projectName')}>Nazwa projektu</label>
-              <SuggestInput
-                type="text"
-                className={inputCls('projectName')}
-                suggestions={projectNameSug}
-                value={header.projectName || ''}
-                onChange={(e) => set('projectName', e.target.value)}
-              />
-            </div>
-          )}
+          <div className="min-w-0">
+            <label className={labelCls('projectName')}>Nazwa projektu</label>
+            <SuggestInput
+              type="text"
+              className={inputCls('projectName')}
+              suggestions={projectNameSug}
+              value={header.projectName || ''}
+              onChange={(e) => set('projectName', e.target.value)}
+            />
+          </div>
           {showClient && (
             <div className="min-w-0">
               <label className="field-label">Klient</label>
@@ -125,19 +112,16 @@ export default function Header({
               />
             </div>
           )}
-          {showMachine && (
-            <div className={(showClient ? '' : 'sm:col-span-2 ') + 'min-w-0'}>
-              <label className={labelCls('machineName')}>Nazwa / numer maszyny</label>
-              <SuggestInput
-                type="text"
-                className={inputCls('machineName')}
-                suggestions={machineNameSug}
-                value={header.machineName || ''}
-                onChange={(e) => set('machineName', e.target.value)}
-              />
-            </div>
-          )}
-          {extra}
+          <div className={(showClient ? '' : 'sm:col-span-2 ') + 'min-w-0'}>
+            <label className={labelCls('machineName')}>Nazwa / numer maszyny</label>
+            <SuggestInput
+              type="text"
+              className={inputCls('machineName')}
+              suggestions={machineNameSug}
+              value={header.machineName || ''}
+              onChange={(e) => set('machineName', e.target.value)}
+            />
+          </div>
         </div>
 
         {/* Short fields — stacked on phones (iOS native date input is wider than

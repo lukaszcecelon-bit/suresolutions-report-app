@@ -6,8 +6,8 @@ import { loadAll } from './storage.js'
 //
 // prevNumber: gdy numer projektu jest pusty, ZACHOWUJEMY dotychczasowy numer
 // (ręczny / ze starych raportów sprzed auto-numeracji) zamiast go kasować.
-// Wcześniej serwis i lekcja kasowały ręczny numer przy pustym projekcie —
-// gryzło to najstarsze raporty serwisowe. Uruchomienie/prototyp/SAT-FAT miały
+// Wcześniej serwis kasował ręczny numer przy pustym projekcie —
+// gryzło to najstarsze raporty serwisowe. Uruchomienie i SAT-FAT miały
 // ten guard; teraz wszystkie typy działają tak samo.
 //
 // Licznik (L5, v1.12): drugi raport tego samego typu, projektu i dnia dostaje

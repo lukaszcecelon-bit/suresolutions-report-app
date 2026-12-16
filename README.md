@@ -14,7 +14,7 @@ Zaimplementowano:
 - Eksport do PDF (jsPDF + html2canvas) z logo firmowym
 - Auto-save do localStorage
 
-Kolejne fazy: Typ 2 (serwis), Typ 1 (testy prototypu), PWA offline, IndexedDB + zdjęcia.
+Kolejne fazy: Typ 2 (serwis), PWA offline, IndexedDB + zdjęcia. (Testy prototypu, ticket z montażu i reklamacja usunięte w v1.24.)
 
 ## Uruchomienie
 

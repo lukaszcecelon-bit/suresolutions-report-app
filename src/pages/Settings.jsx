@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { loadSettings, saveSettings, getBuyerEmail, setBuyerEmailGlobal, ROLE_OPTIONS } from '../utils/settings.js'
+import { loadSettings, saveSettings, ROLE_OPTIONS } from '../utils/settings.js'
 import { getStorageEstimate, isStoragePersisted, persistStorage } from '../utils/imageStore.js'
 import { formatBytes } from '../utils/text.js'
 
@@ -8,7 +8,6 @@ import { formatBytes } from '../utils/text.js'
 // spójnie z resztą aplikacji (auto-save).
 export default function Settings({ navigate }) {
   const [settings, setSettings] = useState(() => loadSettings())
-  const [buyerEmail, setBuyerEmailState] = useState(() => getBuyerEmail())
   const [estimate, setEstimate] = useState(null)       // { usage, quota } | null
   const [persisted, setPersisted] = useState(null)     // true/false/null (API brak)
 
@@ -28,11 +27,6 @@ export default function Settings({ navigate }) {
   const updateAuthor = (v) => setSettings(saveSettings({ defaultAuthor: v }))
   const updateRole = (v) => setSettings(saveSettings({ defaultRole: v }))
   const updateStopReasons = (arr) => setSettings(saveSettings({ stopReasons: arr }))
-  const updateLessonCategories = (arr) => setSettings(saveSettings({ lessonCategories: arr }))
-  const updateBuyerEmail = (v) => {
-    setBuyerEmailState(v)
-    setBuyerEmailGlobal(v)
-  }
 
   const usagePct = estimate?.quota ? Math.min(100, Math.round((estimate.usage / estimate.quota) * 100)) : null
 
@@ -119,46 +113,6 @@ export default function Settings({ navigate }) {
         </button>
       </section>
 
-      {/* === Kategorie błędu (ticket z montażu) === */}
-      <section className="card">
-        <h2 className="section-title">🎓 Kategorie błędu (ticket z montażu)</h2>
-        <p className="text-sm text-gray-600 dark:text-gray-300 mb-3 leading-relaxed">
-          Lista wyboru w tickecie z montażu. To po niej (obok istotności)
-          filtrujesz rejestr ticketów w Excelu. „Inne" jest zawsze dostępne — nie trzeba go dodawać.
-        </p>
-        <div className="space-y-2">
-          {(settings.lessonCategories || []).map((cat, i) => (
-            <div key={i} className="flex gap-2">
-              <span className="index-badge shrink-0">{i + 1}</span>
-              <input
-                type="text"
-                className="field-input flex-1 min-w-0"
-                value={cat}
-                onChange={(e) => {
-                  const next = [...settings.lessonCategories]
-                  next[i] = e.target.value
-                  updateLessonCategories(next)
-                }}
-                placeholder="np. Dobór komponentu"
-              />
-              <button
-                type="button"
-                onClick={() => updateLessonCategories(settings.lessonCategories.filter((_, j) => j !== i))}
-                className="btn-icon bg-red-600 hover:bg-red-700 focus:ring-red-500/40 shrink-0"
-                aria-label="Usuń kategorię"
-              >✕</button>
-            </div>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => updateLessonCategories([...(settings.lessonCategories || []), ''])}
-          className="mt-2 btn-sm bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600 w-full"
-        >
-          + Dodaj kategorię
-        </button>
-      </section>
-
       {/* === Integracja SharePoint === */}
       <section className="card">
         <h2 className="section-title">☁️ Integracja SharePoint</h2>
@@ -199,22 +153,6 @@ export default function Settings({ navigate }) {
           Aplikacja łączy się wyłącznie z nowymi projektami w witrynie PROJEKTY. Starsze projekty
           z własnymi witrynami pozostają poza integracją (obsługa po staremu).
         </p>
-      </section>
-
-      {/* === E-mail zakupowca === */}
-      <section className="card">
-        <h2 className="section-title">📧 Domyślny e-mail zakupowca</h2>
-        <p className="text-sm text-gray-600 dark:text-gray-300 mb-2 leading-relaxed">
-          Podpowiadany automatycznie w nowych reklamacjach. W konkretnym zgłoszeniu możesz go nadpisać.
-        </p>
-        <input
-          type="email"
-          inputMode="email"
-          className="field-input"
-          value={buyerEmail}
-          onChange={(e) => updateBuyerEmail(e.target.value)}
-          placeholder="zakupowiec@firma.pl"
-        />
       </section>
 
       {/* === Pamięć urządzenia === */}

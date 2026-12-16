@@ -1,21 +1,29 @@
-// Wspólne metadane typów raportów + podział na STREFY (v0.42).
+// Wspólne metadane typów raportów + strefa (v0.42).
 // Jedno źródło prawdy dla Start / Raporty / NewReport — wcześniej
 // TYPE_LABELS i TYPE_ICONS były powielone w Home.jsx i NewReport.jsx.
 //
-// Strefy (decyzja użytkownika, 2026-07-17):
-//  - „Dla klienta"  (niebieski, sure-blue) — dokumenty przekazywane klientowi:
-//    serwis, SAT/FAT, uruchomienie.
-//  - „Wewnętrzne"   (fiolet) — dokumentacja firmowa: prototyp, ticket z montażu
-//    projektowa oraz reklamacja (idzie do zakupowca → dostawcy; klient
-//    jej nie widzi, więc w obiegu jest „wewnętrzna").
+// v1.24 (człowiek 2026-12-16, decyzja ostateczna): usunięte moduły testów
+// prototypu, ticketu z montażu i reklamacji — zostały trzy typy „dla klienta”.
+// Raporty usuniętych typów, które leżą jeszcze w pamięci urządzenia, NIE są
+// kasowane: nie widać ich na listach, ale jadą w pełnym backupie (nic nie ginie
+// bez decyzji człowieka). Import paczki pomija je z komunikatem.
 
 export const TYPE_LABELS = {
   commissioning: 'Uruchomienie / obserwacja maszyny',
   service: 'Serwis na obiekcie',
-  prototype: 'Testy prototypu / podzespołu',
   satfat: 'SAT / FAT — odbiór maszyny',
-  complaint: 'Reklamacja / zgłoszenie wady',
-  lesson: 'Ticket z montażu (Lesson Learned)',
+}
+
+// Typy usunięte w v1.24 — nazwy tylko do komunikatów (import, pomoc).
+export const REMOVED_TYPE_LABELS = {
+  prototype: 'Testy prototypu',
+  lesson: 'Ticket z montażu',
+  complaint: 'Reklamacja',
+}
+
+// Czy raport jest typu, który aplikacja jeszcze obsługuje (listy, statystyki).
+export function isActiveType(r) {
+  return !!r && Object.prototype.hasOwnProperty.call(TYPE_LABELS, r.type)
 }
 
 // Krótkie etykiety do ciasnych miejsc (skróty „nowy raport" na pulpicie,
@@ -23,19 +31,13 @@ export const TYPE_LABELS = {
 export const TYPE_SHORT = {
   commissioning: 'Uruchomienie',
   service: 'Serwis',
-  prototype: 'Prototyp',
   satfat: 'SAT / FAT',
-  complaint: 'Reklamacja',
-  lesson: 'Ticket',
 }
 
 export const TYPE_ICONS = {
   commissioning: '▶',
   service: '🔧',
-  prototype: '🧪',
   satfat: '📋',
-  complaint: '🚩',
-  lesson: '🎓',
 }
 
 export const CATEGORIES = [
@@ -46,17 +48,10 @@ export const CATEGORIES = [
     desc: 'Dokumenty, które trafiają do klienta',
     types: ['service', 'satfat', 'commissioning'],
   },
-  {
-    key: 'internal',
-    label: 'Wewnętrzne',
-    icon: '🔒',
-    desc: 'Dokumentacja firmowa: konstrukcja, testy, dostawcy',
-    types: ['prototype', 'lesson', 'complaint'],
-  },
 ]
 
 export function typeCategory(type) {
-  return CATEGORIES.find((c) => c.types.includes(type))?.key || 'internal'
+  return CATEGORIES.find((c) => c.types.includes(type))?.key || ''
 }
 
 // === Słowniki wartości pól: klucz zapisany w danych → etykieta ===
@@ -77,18 +72,9 @@ export const SATFAT_FINAL_LABELS = {
   conditional: 'Zaakceptowano warunkowo',
   rejected: 'Odrzucono',
 }
-export const POINT_RESULT_LABELS = { ok: 'OK', nok: 'NOK', cond: 'Warunkowo' }
-export const PROTO_OVERALL_LABELS = { positive: 'Pozytywny', negative: 'Negatywny', conditional: 'Warunkowo pozytywny' }
-export const PROTO_DECISION_LABELS = {
-  implement: 'Wdrożyć rozwiązanie',
-  iterate: 'Poprawki / kolejna iteracja',
-  reject: 'Odrzucić koncepcję',
-}
-export const SAMPLE_METHOD_LABELS = { print3d: 'Druk 3D', cnc: 'Obróbka CNC', other: 'Inne' }
 export const STATUS_LABELS = { draft: 'Roboczy', completed: 'Ukończony' }
 
 // Akcent strefy na kartach listy (kolor lewej krawędzi).
 export const CATEGORY_ACCENT = {
   client: 'border-l-4 border-l-sure-blue',
-  internal: 'border-l-4 border-l-violet-500',
 }

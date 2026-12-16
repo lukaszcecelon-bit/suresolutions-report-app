@@ -15,12 +15,12 @@ const STEPS = [
   {
     icon: '👋',
     title: 'Witaj w Raporty SURE',
-    body: 'Aplikacja do raportów serwisowych, uruchomień, testów prototypu i odbiorów SAT/FAT. Działa offline, instalujesz na telefonie jak natywną apkę.',
+    body: 'Aplikacja do raportów serwisowych, uruchomień i odbiorów SAT/FAT. Działa offline, instalujesz na telefonie jak natywną apkę.',
   },
   {
     icon: '📋',
-    title: 'Sześć typów w dwóch strefach',
-    body: 'Kliknij „+ Nowy raport" — typy są podzielone na 🏢 Dla klienta (serwis, SAT/FAT, uruchomienie) i 🔒 Wewnętrzne (prototyp, ticket z montażu, reklamacja). Pełna lista raportów czeka w zakładce 🗂 Raporty na dolnym pasku.',
+    title: 'Trzy typy raportów',
+    body: 'Kliknij „+ Nowy raport" i wybierz: serwis, SAT/FAT albo uruchomienie. Pełna lista raportów czeka w zakładce 🗂 Raporty na dolnym pasku.',
   },
   {
     icon: '📷',

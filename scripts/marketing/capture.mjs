@@ -188,22 +188,6 @@ async function captureMobileScreenshots(browser, fixtures) {
   await page.waitForTimeout(800)
   await shoot(page, '06-service-top.png', OUT_MOBILE)
 
-  // 7. Open prototype report
-  await page.goto(APP_URL, { waitUntil: 'networkidle' })
-  await page.waitForTimeout(400)
-  await page.locator('button:has-text("Otwórz")').nth(2).click()
-  await page.waitForLoadState('networkidle')
-  await page.waitForTimeout(800)
-  await shoot(page, '07-prototype-top.png', OUT_MOBILE)
-
-  // Scroll to results (C section)
-  await page.evaluate(() => {
-    const el = document.getElementById('sec-c')
-    if (el) el.scrollIntoView({ block: 'start' })
-  })
-  await page.waitForTimeout(400)
-  await shoot(page, '08-prototype-results.png', OUT_MOBILE)
-
   await ctx.close()
 }
 

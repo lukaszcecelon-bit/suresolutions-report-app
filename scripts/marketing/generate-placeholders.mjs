@@ -51,7 +51,6 @@ const placeholders = [
   { file: 'photo-machine-overview.jpg',     title: 'Pakowaczka A-7',         subtitle: 'Stacja 3 · widok ogólny' },
   { file: 'photo-stoppage-detail.jpg',      title: 'Zacięcie detalu',         subtitle: 'Stacja 3 · 14:32', accent: '#EF4444' },
   { file: 'photo-electrical-cabinet.jpg',   title: 'Rozdzielnica elektryczna', subtitle: 'Naprawa SW14 → SW16', accent: '#10B981' },
-  { file: 'photo-prototype-component.jpg',  title: 'Chwytak mechaniczny v3',  subtitle: 'Iteracja po Teście #2' },
   { file: 'photo-belt-replacement.jpg',     title: 'Pas przekładni',          subtitle: 'Wymiana zalecana w 30 dni', accent: '#F59E0B' },
   { file: 'photo-general-overview.jpg',     title: 'Linia produkcyjna',       subtitle: 'BSH-Łódź · widok ogólny' },
 ]

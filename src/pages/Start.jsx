@@ -5,7 +5,7 @@ import { getStorageEstimate } from '../utils/imageStore.js'
 import { backupAllReports } from '../utils/syncPackage.js'
 import { useToast } from '../components/common/Toast.jsx'
 import EmptyState from '../components/common/EmptyState.jsx'
-import { TYPE_LABELS, TYPE_SHORT, TYPE_ICONS, typeCategory, CATEGORY_ACCENT } from '../utils/reportMeta.js'
+import { TYPE_LABELS, TYPE_SHORT, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType } from '../utils/reportMeta.js'
 import { reportClient, reportMinutes } from '../utils/reportFields.js'
 import { localDateOf } from '../utils/time.js'
 
@@ -28,8 +28,8 @@ function monthStats(reports) {
   const clientCount = new Map()
   for (const r of inMonth) {
     // „U klientów" = wizyty serwisowe + sesje uruchomień (reportMinutes zna
-    // różnicę: godziny HH:MM vs znaczniki sesji). Odbiory i testy prototypu
-    // mają teraz też godziny, ale to nie jest czas „u klienta".
+    // różnicę: godziny HH:MM vs znaczniki sesji). Odbiory mają też godziny,
+    // ale to nie jest czas „u klienta".
     if (r.type === 'service' || r.type === 'commissioning') {
       minutes += reportMinutes(r) || 0
     }
@@ -46,7 +46,7 @@ function monthStats(reports) {
 }
 
 // Trzy skróty „nowy raport typu X" — te, których naprawdę używasz najczęściej;
-// dopełniane domyślnymi (strefa „dla klienta"), gdy historia jest krótka.
+// dopełniane domyślnymi, gdy historia jest krótka.
 const DEFAULT_QUICK = ['service', 'commissioning', 'satfat']
 function quickTypes(reports) {
   const count = new Map()
@@ -65,7 +65,8 @@ export default function Start({ navigate }) {
   const [reports, setReports] = useState([])
   const [estimate, setEstimate] = useState(null) // { usage, quota }
   const [backupBusy, setBackupBusy] = useState(false)
-  useEffect(() => { setReports(loadAll()) }, [])
+  // Raporty usuniętych typów (v1.24) nie wchodzą do skrótów ani statystyk.
+  useEffect(() => { setReports(loadAll().filter(isActiveType)) }, [])
   useEffect(() => { getStorageEstimate().then(setEstimate).catch(() => {}) }, [])
 
   const stats = useMemo(() => monthStats(reports), [reports])

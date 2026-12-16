@@ -5,8 +5,7 @@ import ToggleGroup from './ToggleGroup.jsx'
 import { TYPE_LABELS, TYPE_ICONS } from '../../utils/reportMeta.js'
 
 // Etykieta typu z jednego źródła (reportMeta) — wcześniej lokalna mapa gubiła
-// typy „lesson" i „complaint" (import backupu z lekcją/reklamacją pokazywał
-// surowy klucz zamiast nazwy).
+// część typów (import pokazywał surowy klucz zamiast nazwy).
 const typeLabel = (t) => `${TYPE_ICONS[t] || '📄'} ${TYPE_LABELS[t] || t}`
 
 // Powłoka modala — DEFINIOWANA W MODULE, nie w komponencie. Wcześniej `const
@@ -161,6 +160,7 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
   const totalCount = reports.length
   const newCount = totalCount - conflicts.length
   const stats = manifest?.stats || {}
+  const removedEntries = Object.entries(payload?.removed || {})
 
   return (
     <Wrap>
@@ -190,6 +190,13 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
           <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
             🎬 Ten plik nie zawiera {stats.videosOmitted} pliku/ów wideo — zostały na urządzeniu,
             z którego wysłano raport (plik do przenoszenia musi zmieścić się w mailu).
+          </p>
+        )}
+        {/* v1.24: raporty typów usuniętych z aplikacji nie wchodzą do bazy. */}
+        {removedEntries.length > 0 && (
+          <p className="text-xs text-amber-700 dark:text-amber-300 mt-1" data-testid="import-removed-types">
+            ⚠️ Pominięte — typy usunięte z aplikacji:{' '}
+            {removedEntries.map(([name, n]) => `${name} ×${n}`).join(', ')}.
           </p>
         )}
       </div>

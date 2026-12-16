@@ -23,7 +23,7 @@ import {
 } from './imageStore.js'
 import { downsampleBlobToDataUrl, dataUrlToBlob } from './imageScale.js'
 import { collectMediaIds, loadAll, saveReport, newId, withMediaWriteLock, migrateReport, SCHEMA_VERSION } from './storage.js'
-import { TYPE_LABELS } from './reportMeta.js'
+import { TYPE_LABELS, REMOVED_TYPE_LABELS } from './reportMeta.js'
 import { isPdfFile, extractPackageFromPdf } from './pdfAttachment.js'
 import { slugify } from './text.js'
 import { setLastBackupAt } from './settings.js'
@@ -231,7 +231,9 @@ export async function exportAllReportsPackage(reportsArg) {
 // conflictingIds — lista raportów o id które już istnieją lokalnie (do
 // pokazania UI conflict resolution).
 // Sprawdzenie raportu z paczki (W5, v1.12) + migracja schematu (W3).
-const KNOWN_TYPES = new Set(Object.keys(TYPE_LABELS))
+// Typy usunięte w v1.24 są „znane” — paczka z nimi nie jest uszkodzona; same
+// raporty takich typów pomija readPackage (niżej), resztę paczki importujemy.
+const KNOWN_TYPES = new Set([...Object.keys(TYPE_LABELS), ...Object.keys(REMOVED_TYPE_LABELS)])
 function validateIncoming(r, i) {
   const where = `raport nr ${i + 1}`
   if (!r || typeof r !== 'object' || Array.isArray(r)) {
@@ -313,10 +315,26 @@ export async function readPackage(inputFile) {
     throw new Error(`Nieznany bundleType: ${manifest.bundleType}`)
   }
   const checked = (payload.mode === 'single' ? [payload.report] : payload.reports).map(validateIncoming)
+  // v1.24: raporty typów usuniętych z aplikacji (prototyp, ticket z montażu,
+  // reklamacja) nie wchodzą do bazy — nie da się ich otworzyć. Reszta paczki
+  // (np. backup z mieszanymi typami) importuje się normalnie, a dialog mówi,
+  // ile pominięto. Plik paczki zostaje nietknięty, więc dane nie giną.
+  const removed = {}
+  for (const r of checked) {
+    const name = REMOVED_TYPE_LABELS[r.type]
+    if (name) removed[name] = (removed[name] || 0) + 1
+  }
+  const kept = checked.filter((r) => !REMOVED_TYPE_LABELS[r.type])
+  if (kept.length === 0) {
+    throw new Error(
+      `Ten plik zawiera tylko raporty typu, który usunięto z aplikacji (${Object.keys(removed).join(', ')}). Nie da się go wczytać.`
+    )
+  }
+  payload.removed = removed
   // W3: stary schemat migruje się przy wczytaniu — podgląd, konflikty i zapis
   // widzą już aktualny układ pól.
-  if (payload.mode === 'single') payload.report = checked[0]
-  else payload.reports = checked
+  if (payload.mode === 'single') payload.report = kept[0]
+  else payload.reports = kept
 
   // Wykryj konflikty
   const existing = loadAll()
@@ -558,10 +576,8 @@ export function canShareFiles() {
 }
 
 // Generyczne udostępnienie DOWOLNEGO pliku przez Web Share API z opcjonalnym
-// tematem (title) i treścią (text) — używane przez reklamację do wysłania PDF
-// mailem do zakupowca. W odróżnieniu od shareOrDownload (paczki .zip) tu
-// PODAJEMY title+text, bo celem jest e-mail: Outlook/Mail tworzy wiadomość
-// z załączonym PDF, tematem i treścią. Adresata user wybiera/wkleja.
+// tematem (title) i treścią (text). W odróżnieniu od shareOrDownload (paczki
+// .zip) można tu PODAĆ title+text, gdy celem jest e-mail.
 // Fallback: pobranie pliku.
 // TYP PLIKU DECYDUJE O LIŚCIE APLIKACJI w oknie udostępniania iOS (v1.5).
 // System dobiera aplikacje po zarejestrowanym UTI, który wyprowadza z typu MIME

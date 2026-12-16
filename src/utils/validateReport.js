@@ -10,7 +10,7 @@
 // projektu → numer raportu, data), w serwisie godziny i odbiór prac, w
 // uruchomieniu poprawny przedział sesji.
 import { minutesBetween, durationLabel, VISIT_SANITY_MINUTES } from './time.js'
-import { travelKmInvalid, lessonPoints } from './reportFields.js'
+import { travelKmInvalid } from './reportFields.js'
 
 function get(obj, path) {
   return path.split('.').reduce((acc, k) => acc?.[k], obj)
@@ -42,25 +42,10 @@ function buildChecks(report) {
   // raporty mają ręczny numer raportu bez numeru projektu i to wystarcza.
   const noNumber = isEmpty(report.header?.reportNumber)
 
-  // Reklamacja — własna, minimalna walidacja (lean form, bez wspólnego nagłówka).
-  if (report.type === 'complaint') {
-    req(report.header?.projectNumber, 'Numer projektu', 'sec-ident', noNumber)
-    req(report.partNo, 'Numer / nazwa części', 'sec-ident')
-    req(report.header?.author, 'Zgłaszający', 'sec-ident')
-    const hasPhoto = Array.isArray(report.media) && report.media.some((m) => m.kind === 'image')
-    checks.push({ ok: hasPhoto, label: 'Co najmniej 1 zdjęcie wady', sectionId: 'sec-photos', hard: false })
-    return checks
-  }
-
-  // Identyfikator raportu — serwis/uruchomienie/prototyp/SAT-FAT wpisują NUMER
+  // Identyfikator raportu — serwis/uruchomienie/SAT-FAT wpisują NUMER
   // PROJEKTU, z którego auto-generuje się numer raportu.
   req(report.header?.projectNumber, 'Numer projektu', 'sec-header', noNumber)
-  // Ticket z montażu ma świadomie chudy nagłówek (v1.3): nazwa projektu i maszyna
-  // nie są ani wpisywane, ani wymagane — zostają data i autor zgłoszenia.
-  const headerFields = report.type === 'lesson'
-    ? COMMON_HEADER.filter((c) => c.field === 'header.date' || c.field === 'header.author')
-    : COMMON_HEADER
-  for (const r of headerFields) req(get(report, r.field), r.label, r.sectionId, !!r.hard)
+  for (const r of COMMON_HEADER) req(get(report, r.field), r.label, r.sectionId, !!r.hard)
 
   if (report.type === 'service') {
     // Klient/lokalizacja od v0.52 w header (edytowane w sekcji A) — sectionId
@@ -80,22 +65,10 @@ function buildChecks(report) {
       checks.push({ ok: ms > 0, label: 'Zakończenie sesji wcześniejsze niż rozpoczęcie', sectionId: 'sec-header', hard: true })
     }
   }
-  if (report.type === 'prototype') {
-    req(report.info?.component, 'Podzespół testowany', 'sec-a')
-    req(report.info?.goal, 'Cel testu', 'sec-a')
-    req(report.points, 'Co najmniej 1 punkt kontrolny (sekcja C)', 'sec-c')
-  }
   if (report.type === 'satfat') {
     req(report.header?.client, 'Klient / Zamawiający', 'sec-a')
     req(report.header?.location, 'Lokalizacja', 'sec-a')
     req(report.tests, 'Co najmniej 1 test (sekcja C)', 'sec-c')
-  }
-  if (report.type === 'lesson') {
-    // Szybki ticket (v1.21): monter zgłasza, CO jest źle — wymagany jest tylko
-    // jeden punkt z opisem albo zdjęciem. Kategoria, skutek i wnioski są
-    // opcjonalne: to analiza, którą może dopisać konstrukcja.
-    const filled = lessonPoints(report).some((p) => (p.text || '').trim() || (p.media || []).length)
-    checks.push({ ok: filled, label: 'Co najmniej 1 punkt z opisem lub zdjęciem', sectionId: 'sec-points', hard: false })
   }
   return checks
 }

@@ -39,7 +39,7 @@ function strToRecords(v) {
 //         i .conclusions string→lista (te pola stały się listami rekordów).
 //  v2→v3: satfat.conclusions string→lista rekordów.
 //  v3→v4: klient i lokalizacja z pól per-typ (service.visit, satfat.info) →
-//         wspólny `header`. Przedtem uruchomienie/prototyp/lekcja w ogóle nie
+//         wspólny `header`. Przedtem uruchomienie (i usunięte w v1.24 typy) nie
 //         miały klienta, więc żadna analiza „per klient" nie obejmowała ich.
 export function migrateReport(r) {
   if (!r || typeof r !== 'object') return r
@@ -399,7 +399,7 @@ export function newId() {
 }
 
 // Clones a report into a fresh "template" — keeps reusable bits (header, client,
-// project, conditions/params for prototypes) but **drops everything specific to
+// project) but **drops everything specific to
 // the original visit/test**: stops, actions, parts, points, photos, descriptions,
 // statuses. Goal: speed up the start of a recurring visit / next iteration.
 //
@@ -509,91 +509,6 @@ export function cloneReport(source) {
       conclusions: [],                                      // lista rekordów (jak w serwisie)
       signatures: { clientName: '', clientDate: '', vendorName: '', vendorDate: '' },
       media: [],
-    }
-  }
-
-  if (source.type === 'complaint') {
-    // Duplikat reklamacji: zachowujemy nr projektu, część, e-mail zakupowca
-    // (zwykle ta sama partia/dostawca); czyścimy zdjęcia, opis, kategorię, flagę.
-    const projectNumber = source.header?.projectNumber || ''
-    const date = todayISO()
-    return {
-      ...base,
-      header: {
-        ...base.header,
-        projectNumber,
-        reportNumber: computeReportNumber('REK', projectNumber, date),
-      },
-      partNo: source.partNo || '',
-      supplier: source.supplier || '',   // keep — zwykle ta sama partia/dostawca
-      defectCategory: '',
-      blocksAssembly: false,
-      description: '',
-      media: [],
-      buyerEmail: source.buyerEmail || '',
-    }
-  }
-
-  if (source.type === 'prototype') {
-    const projectNumber = source.header?.projectNumber || ''
-    const date = todayISO()
-    return {
-      ...base,
-      header: {
-        ...base.header,
-        projectNumber,
-        reportNumber: computeReportNumber('PRT', projectNumber, date),
-      },
-      info: {
-        component: source.info?.component || '',                 // keep — same part
-        iteration: (source.info?.iteration || 1) + 1,            // bump for next iteration
-        sampleMethod: source.info?.sampleMethod || 'print3d',    // keep
-        sampleMethodOther: source.info?.sampleMethodOther || '',
-        goal: '',                                                // each iteration sets its own
-        startTime: '',                                           // reset — nowy test
-        endTime: '',
-        media: [],
-      },
-      conditions: {
-        setup: source.conditions?.setup || '',                   // keep — same setup
-        params: (source.conditions?.params || []).map((p) => ({  // keep — parameter template
-          id: newId(), key: p.key || '', value: p.value || '',
-        })),
-      },
-      points: [],
-      overallResult: '',
-      resultsMedia: [],
-      observations: '',
-      observationsMedia: [],
-      decision: '',
-      decisionNotes: '',
-      media: [],
-    }
-  }
-
-  if (source.type === 'lesson') {
-    // Ticket z montażu: zachowujemy kontekst (projekt/etap/kategoria/rysunek),
-    // czyścimy opis błędu, skutek, wnioski i numery części — nowy ticket to inny
-    // problem, zwykle na innych pozycjach.
-    const projectNumber = source.header?.projectNumber || ''
-    const date = todayISO()
-    return {
-      ...base,
-      header: {
-        ...base.header,
-        projectNumber,
-        reportNumber: computeReportNumber('LL', projectNumber, date),
-      },
-      drawingNo: source.drawingNo || '',   // keep — zwykle ten sam rysunek/DTR
-      stage: source.stage || '',           // keep — ten sam etap wykrycia
-      category: source.category || '',     // keep — zwykle ta sama kategoria
-      partNos: [],                         // reset — nowy ticket, inne pozycje
-      severity: '',                        // reset — nowy ticket
-      problem: '',
-      problemMedia: [],
-      points: [],                          // reset — punkty to treść ticketu (v1.21)
-      impact: '',
-      lessons: [],                         // rekordy {id,text,media}
     }
   }
 

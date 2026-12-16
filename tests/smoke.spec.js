@@ -121,115 +121,6 @@ test('osobny PDF vs ZIP + załącznik dużych zdjęć (v0.33)', async ({ page })
   expect(zip.suggestedFilename()).toMatch(/\.zip$/)
 })
 
-test('ticket z montażu: PDF karty + eksport rejestru do XLSX (v0.40, nazwy v1.3)', async ({ page }) => {
-  // Ticket z kompletem wymaganych pól (opis + kategoria + ≥1 wniosek) — bez
-  // modala walidacji. Seed przez localStorage; brak mediów = brak IndexedDB.
-  const report = {
-    id: 'r_lesson_test', type: 'lesson', status: 'draft', schemaVersion: 3,
-    createdAt: '2026-06-19T08:00:00.000Z', updatedAt: '2026-06-19T08:00:00.000Z',
-    header: { reportNumber: 'LL-99-990-2026-06-19', projectNumber: '99-990', projectName: 'Projekt', machineName: 'Podajnik', date: '2026-06-19', author: 'Jan' },
-    partNos: [{ id: 'pn1', no: '25-104-03' }, { id: 'pn2', no: '25-104-07' }],
-    drawingNo: 'RYS-1', stage: 'Uruchomienie', category: 'Dobór komponentu', severity: 'critical',
-    problem: 'Zbyt mały prześwit prowadnicy — detal się blokuje.', problemMedia: [],
-    impact: 'Przestój 2h, przeróbka.',
-    lessons: [{ id: 'l1', text: 'Zwiększyć prześwit o 0,5 mm.', media: [] }],
-  }
-  await page.addInitScript((r) => {
-    try { localStorage.setItem('suresolutions.report.v2:' + r.id, JSON.stringify(r)) } catch {}
-  }, report)
-
-  // --- 1) Karta PDF lekcji: natywny tekst + polskie znaki ---
-  await page.goto('/#/lesson/r_lesson_test')
-  await page.waitForTimeout(400)
-  await page.getByText('Więcej opcji').click()   // v1.22: akcje poza wysyłką są zwinięte
-  const dlPdf = page.waitForEvent('download', { timeout: 120_000 })
-  await page.getByRole('button', { name: /Zapisz PDF/ }).click()
-  const skip = page.getByRole('button', { name: 'Pobierz mimo to' })
-  if (await skip.isVisible().catch(() => false)) await skip.click()
-  const pdf = await dlPdf
-  expect(pdf.suggestedFilename()).toMatch(/LL-99-990.*\.pdf$/)
-
-  const pdfBuf = await fs.readFile(await pdf.path())
-  const parser = new PDFParse({ data: new Uint8Array(pdfBuf) })
-  const pdfData = await parser.getText()
-  await parser.destroy()
-  expect(pdfData.text).toContain('LL-99-990')
-  expect(pdfData.text).toContain('TICKET Z MONTAŻU')   // nowy tytuł (v1.3)
-  expect(pdfData.text).toContain('25-104-03')          // numery części w nagłówku
-  expect(pdfData.text).not.toContain('MASZYNA')        // chudy nagłówek — bez maszyny
-  expect(pdfData.text).toMatch(/[ĄĆĘŁŃÓŚŻŹ]/)        // polskie znaki (BŁĘDU)
-
-  // --- 2) Eksport REJESTRU ticketów do XLSX z zakładki Raporty (v0.42) ---
-  // Od v0.51 narzędzia archiwum (import/backup/rejestr) są w menu ⋯ w nagłówku,
-  // żeby nie zajmowały stałych wierszy nad listą raportów.
-  await page.goto('/#/reports')
-  await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
-  const dlXlsx = page.waitForEvent('download', { timeout: 120_000 })
-  await page.getByRole('menuitem', { name: /Rejestr ticketów/ }).click()
-  const xlsx = await dlXlsx
-  expect(xlsx.suggestedFilename()).toMatch(/rejestr-ticketow.*\.xlsx$/)
-  // XLSX to archiwum ZIP — sygnatura „PK" na starcie pliku.
-  const xlsxBuf = await fs.readFile(await xlsx.path())
-  expect(xlsxBuf.subarray(0, 2).toString('latin1')).toBe('PK')
-})
-
-test('szybki ticket: kilka punktów → PDF z punktami + wiersz rejestru na punkt (v1.21)', async ({ page }) => {
-  // Seed PRZED pierwszym wejściem — zmiana samego hasha nie przeładowuje
-  // dokumentu, więc addInitScript dodany później by nie zadziałał.
-  const report = {
-    id: 'r_lesson_pts', type: 'lesson', status: 'draft', schemaVersion: 3,
-    createdAt: '2026-12-14T08:00:00.000Z', updatedAt: '2026-12-14T08:00:00.000Z',
-    header: { reportNumber: 'LL-77-701-2026-12-14', projectNumber: '77-701', date: '2026-12-14', author: 'Jan' },
-    partNos: [], drawingNo: '', stage: 'Montaż', category: '', impact: '', lessons: [],
-    points: [
-      { id: 'p1', text: 'Otwór pod czujnik 5 mm za nisko.', media: [], severity: 'major' },
-      { id: 'p2', text: 'Brak dostępu do śruby mocującej silnik.', media: [], severity: 'critical' },
-    ],
-  }
-  await page.addInitScript((r) => {
-    try { localStorage.setItem('suresolutions.report.v2:' + r.id, JSON.stringify(r)) } catch {}
-  }, report)
-  // --- 1) Formularz: nowy ticket startuje z jednym punktem, „+ Dodaj kolejny
-  // punkt" dokłada następny; szczegóły (kategoria, wnioski) są zwinięte i nieobowiązkowe.
-  await page.goto('/#/lesson')
-  const pts = page.getByTestId('lesson-point')
-  await expect(pts).toHaveCount(1)
-  await page.getByRole('button', { name: '+ Dodaj kolejny punkt' }).click()
-  await expect(pts).toHaveCount(2)
-  await expect(page.locator('#sec-more')).not.toHaveAttribute('open', '')
-
-  // --- 2) Ticket z dwoma punktami, bez kategorii i wniosków: PDF bez modala
-  // walidacji (wymagany tylko numer projektu i jeden wypełniony punkt).
-  await page.goto('/#/lesson/r_lesson_pts')
-  await page.reload()
-  await page.waitForTimeout(400)
-  await page.getByText('Więcej opcji').click()
-  const dlPdf = page.waitForEvent('download', { timeout: 120_000 })
-  await page.getByRole('button', { name: /Zapisz PDF/ }).click()
-  const pdf = await dlPdf
-  const parser = new PDFParse({ data: new Uint8Array(await fs.readFile(await pdf.path())) })
-  const text = (await parser.getText()).text
-  await parser.destroy()
-  expect(text).toMatch(/Punkty do poprawy \(2\)/i)
-  expect(text).toContain('Otwór pod czujnik')
-  expect(text).toContain('Brak dostępu do śruby')
-  expect(text).not.toMatch(/Brak wniosków|Wnioski \/ rekomendacje/i)   // puste opcjonalne sekcje pominięte
-
-  // --- 3) Rejestr: dwa wiersze „LL-… #1”, „#2” z istotnością punktu ---
-  await page.goto('/#/reports')
-  await page.getByRole('button', { name: 'Narzędzia archiwum' }).click()
-  const dlXlsx = page.waitForEvent('download', { timeout: 120_000 })
-  await page.getByRole('menuitem', { name: /Rejestr ticketów/ }).click()
-  const xlsx = await dlXlsx
-  const mod = await import('xlsx')
-  const XLSX = mod.utils ? mod : mod.default
-  const wb = XLSX.read(await fs.readFile(await xlsx.path()))
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]])
-  const mine = rows.filter((r) => String(r['Numer']).startsWith('LL-77-701'))
-  expect(mine.map((r) => r['Numer'])).toEqual(['LL-77-701-2026-12-14 #1', 'LL-77-701-2026-12-14 #2'])
-  expect(mine.map((r) => r['Istotność'])).toEqual(['Poważny', 'Krytyczny'])
-})
-
 test('eksport analityczny: XLSX z zakładkami + JSONL z wyliczonymi miarami (v0.52)', async ({ page }) => {
   // Serwis SPECJALNIE w starym schemacie (v1, klient w `visit`) — sprawdza przy
   // okazji migrację v3→v4, która przenosi klienta/lokalizację do `header`.
@@ -1218,25 +1109,6 @@ test('P5: adnotacja na zdjęciu 48 MP mieści się w limicie canvasu iOS, nieuda
   expect(Math.abs(again.w - s.w)).toBeLessThan(0.1)
 })
 
-test('Audyt P3 (Z6): reklamacja z częścią zdjęć mówi o brakach w PDF-ie (v1.14)', async ({ page }) => {
-  const jpg = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 30, g: 110, b: 180 } } }).jpeg().toBuffer()
-  const dataUrl = 'data:image/jpeg;base64,' + jpg.toString('base64')
-  await seedReports(page, [{
-    id: 'r_z6', type: 'complaint', status: 'draft', schemaVersion: 4,
-    createdAt: '2026-11-30T08:00:00.000Z', updatedAt: '2026-11-30T08:00:00.000Z',
-    header: { reportNumber: 'REK-r_z6', projectNumber: '99-100', projectName: 'Projekt', date: '2026-11-30', author: 'Jan' },
-    partNo: 'ABC-1', defectCategory: 'Wymiar', supplier: 'Dostawca', description: 'Pęknięcie', blocksAssembly: false,
-    media: [
-      { id: 'm1', kind: 'image', photoId: 'brak_p', originalId: 'brak_o', filename: 'x.jpg', description: '' },
-      { id: 'm2', kind: 'image', photoId: 'p2', dataUrl, filename: 'y.jpg', description: '' },
-    ],
-  }])
-  await page.goto('/#/complaint/r_z6')
-  const text = await pdfText(await savePdf(page))
-  expect(text).toMatch(/Część zdjęć wady \(1 z 2\) jest niedostępna/)
-  expect(text).not.toMatch(/dołącz zdjęcie wady/)
-})
-
 test('W6: przejście apki w tło zapisuje oczekującą zmianę od razu (v1.10)', async ({ page }) => {
   await seedReports(page, [serviceReport('r_w6')])
   await page.goto('/#/service/r_w6')
@@ -1879,46 +1751,63 @@ test('removeItem: nieudany zapis nie kasuje pliku zdjęcia; udany kasuje, wspól
   expect(await idb(page, 'keys', { store: 'originals' })).toContain('o_rm_shared')
 })
 
-// v1.22–v1.23: ticket idzie do konstruktora jednym przyciskiem; adresata wybiera
-// monter (stały adres w Ustawieniach zamrożony, D11).
-const ticketToSend = (id) => ({
-  id, type: 'lesson', status: 'draft', schemaVersion: 3,
-  createdAt: '2026-12-14T08:00:00.000Z', updatedAt: '2026-12-14T08:00:00.000Z',
-  header: { reportNumber: `LL-77-702-2026-12-14`, projectNumber: '77-702', date: '2026-12-14', author: 'Jan' },
-  partNos: [], drawingNo: '', stage: 'Montaż', category: '', impact: '', lessons: [],
-  points: [{ id: 'p1', text: 'Kolizja węża z osłoną.', media: [], severity: 'minor' }],
+// =====================================================================
+// v1.24: moduły testów prototypu, ticketu z montażu i reklamacji usunięte
+// (człowiek 2026-12-16). Stare raporty tych typów zostają w pamięci (backup),
+// ale nie ma ich na listach; import paczki je pomija.
+// =====================================================================
+
+const removedTypeReports = () => [
+  { id: 'r_old_lesson', type: 'lesson', status: 'draft', schemaVersion: 4,
+    createdAt: '2026-12-14T08:00:00.000Z', updatedAt: '2026-12-14T08:00:00.000Z',
+    header: { reportNumber: 'LL-77-703-2026-12-14', projectNumber: '77-703', date: '2026-12-14', author: 'Jan' },
+    points: [{ id: 'p1', text: 'Kolizja węża z osłoną.', media: [], severity: 'minor' }] },
+  { id: 'r_old_complaint', type: 'complaint', status: 'draft', schemaVersion: 4,
+    createdAt: '2026-12-13T08:00:00.000Z', updatedAt: '2026-12-13T08:00:00.000Z',
+    header: { reportNumber: 'REK-77-703-2026-12-13', projectNumber: '77-703', date: '2026-12-13', author: 'Jan' },
+    partNo: 'X-1', media: [] },
+  { id: 'r_old_proto', type: 'prototype', status: 'draft', schemaVersion: 4,
+    createdAt: '2026-12-12T08:00:00.000Z', updatedAt: '2026-12-12T08:00:00.000Z',
+    header: { reportNumber: 'PRT-77-703-2026-12-12', projectNumber: '77-703', date: '2026-12-12', author: 'Jan' },
+    info: { component: 'Chwytak' }, points: [] },
+]
+
+test('v1.24: tylko trzy typy raportów; stare raporty usuniętych typów ukryte, ale nieskasowane', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_v124'), ...removedTypeReports()])
+
+  await page.goto('/#/new')
+  await expect(page.getByRole('button', { name: /Serwis na obiekcie/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /SAT \/ FAT/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Uruchomienie/ })).toBeVisible()
+  await expect(page.getByText(/Ticket z montażu|Reklamacja|prototypu|Wewnętrzne/)).toHaveCount(0)
+
+  await page.goto('/#/reports')
+  await expect(page.getByText('RPT-r_v124')).toBeVisible()
+  await expect(page.getByText(/LL-77-703|REK-77-703|PRT-77-703/)).toHaveCount(0)
+  await expect(page.getByText('1 raport', { exact: true })).toBeVisible()
+
+  // Stary link do ticketu nie wywraca aplikacji — prowadzi na pulpit.
+  await page.goto('/#/lesson/r_old_lesson')
+  await expect(page.getByRole('button', { name: /Nowy raport/ })).toBeVisible()
+
+  // Dane zostają w pamięci urządzenia (i jadą w pełnym backupie).
+  const ids = (await allReports(page)).map((r) => r.id).sort()
+  expect(ids).toEqual(['r_old_complaint', 'r_old_lesson', 'r_old_proto', 'r_v124'])
 })
 
-test('ticket: „Wyślij do konstruktora” z udostępnianiem — PDF do okna udostępniania (v1.23)', async ({ page }) => {
-  await fakeWebShare(page, 'ok')
-  await seedReports(page, [ticketToSend('r_tk_share')])
-  await page.goto('/#/lesson/r_tk_share')
-  // Reszta akcji zwinięta — na wierzchu tylko wysyłka i wyjście.
-  await expect(page.getByRole('button', { name: /Zapisz PDF/ })).toBeHidden()
-  await page.getByRole('button', { name: /Wyślij do konstruktora/ }).click()
-  await expect(page.getByText('Udostępniono')).toBeVisible({ timeout: 120_000 })
-  const calls = await page.evaluate(() => window.__shareCalls)
-  expect(calls).toHaveLength(1)
-  expect(calls[0][0]).toMatch(/^LL-77-702.*\.pdf\|application\/pdf$/)
-})
+test('v1.24: import pomija raporty usuniętych typów z komunikatem; sam ticket daje czytelny błąd', async ({ page }) => {
+  await importFile(page, await makePackage([serviceReport('r_v124_imp'), ...removedTypeReports()]))
+  const note = page.getByTestId('import-removed-types')
+  await expect(note).toBeVisible({ timeout: 30_000 })
+  await expect(note).toContainText('Ticket z montażu ×1')
+  await expect(note).toContainText('Reklamacja ×1')
+  await expect(note).toContainText('Testy prototypu ×1')
+  await page.getByRole('button', { name: 'Importuj' }).click({ timeout: 30_000 })
+  await expect(page.getByText('Import zakończony')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'OK' }).click()
+  expect((await allReports(page)).map((r) => r.id)).toEqual(['r_v124_imp'])
 
-test('ticket: „Wyślij do konstruktora” bez udostępniania — pobranie PDF i mailto z tematem ticketu (v1.23)', async ({ page }) => {
-  await seedReports(page, [ticketToSend('r_tk_mailto')])
-  await page.addInitScript(() => {
-    window.__mailto = null
-    const orig = HTMLAnchorElement.prototype.click
-    HTMLAnchorElement.prototype.click = function () {
-      if (this.href.startsWith('mailto:')) { window.__mailto = this.href; return }
-      return orig.call(this)
-    }
-  })
-  await page.goto('/#/lesson/r_tk_mailto')
-  const dl = page.waitForEvent('download', { timeout: 120_000 })
-  await page.getByRole('button', { name: /Wyślij do konstruktora/ }).click()
-  expect((await dl).suggestedFilename()).toMatch(/^LL-77-702.*\.pdf$/)
-  await page.getByRole('dialog').getByRole('button', { name: 'Otwórz pocztę' }).click()
-  const href = await page.evaluate(() => window.__mailto)
-  expect(href).toMatch(/^mailto:\?subject=/)
-  expect(decodeURIComponent(href)).toContain('Ticket z montażu LL-77-702-2026-12-14')
-  expect(decodeURIComponent(href)).toContain('(punkty: 1)')
+  await importFile(page, await makePackage(removedTypeReports()[0], 'single-report'))
+  await expect(page.getByText(/usunięto z aplikacji/)).toBeVisible({ timeout: 30_000 })
+  expect((await allReports(page)).map((r) => r.id)).toEqual(['r_v124_imp'])
 })

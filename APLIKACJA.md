@@ -11,9 +11,9 @@
 ## 1. Czym jest aplikacja
 
 **Raporty SURE** to aplikacja webowa (PWA) dla firmy **SureSolutions** do tworzenia
-raportów inżynierskich w terenie i w warsztacie: uruchomień maszyn, serwisów,
-testów prototypów, odbiorów SAT/FAT, zgłoszeń wad/reklamacji oraz ticketów
-z montażu do konstrukcji. Działa na telefonie (zainstalowana z ekranu głównego)
+raportów inżynierskich dla klienta: uruchomień maszyn, serwisów i odbiorów
+SAT/FAT. (Moduły testów prototypów, ticketów z montażu i reklamacji usunięto
+w v1.24 — decyzja ostateczna, człowiek 2026-12-16.) Działa na telefonie (zainstalowana z ekranu głównego)
 i na komputerze.
 
 **Kluczowe założenie architektoniczne:** aplikacja jest **w 100% kliencka** —
@@ -57,15 +57,21 @@ SharePointem) tylko po wyraźnej decyzji biznesowej.
   raportów go chowają (drill-down z „← Strona główna"). „?" zniknął z nagłówka
   (Pomoc jest zakładką).
 - **Routing (hash):** `#/` (Start), `#/reports` (lista), `#/new`,
-  `#/commissioning/:id`, `#/service/:id`, `#/prototype/:id`, `#/satfat/:id`,
-  `#/complaint/:id`, `#/lesson/:id`, `#/help`, `#/settings`.
+  `#/commissioning/:id`, `#/service/:id`, `#/satfat/:id`, `#/help`, `#/settings`.
+  Stare linki `#/prototype|complaint|lesson/…` prowadzą na Start (v1.24).
 - **Strefy typów** (`src/utils/reportMeta.js`, v0.42) — jedno źródło prawdy
-  (labels/ikony/kategorie/akcenty): **🏢 Dla klienta** (niebieski `sure-blue`:
-  serwis, SAT/FAT, uruchomienie) i **🔒 Wewnętrzne** (fiolet: prototyp, lekcja
-  projektowa, reklamacja — idzie do zakupowca, klient jej nie widzi). Kolor
-  strefy = język wizualny: akcent kart listy, chipy, segment, strefy w `#/new`.
-- Każda strona raportu korzysta ze wspólnego hooka **`useReportPage`** i (poza
-  reklamacją) ze wspólnego paska **`ReportActionBar`**.
+  (labels/ikony/kategorie/akcenty): od v1.24 jedna strefa **🏢 Dla klienta**
+  (niebieski `sure-blue`: serwis, SAT/FAT, uruchomienie) — akcent kart listy
+  i strefa w `#/new`. Strefa „🔒 Wewnętrzne” i segment stref na liście zniknęły
+  razem z usuniętymi typami. `isActiveType(r)` mówi, czy typ jest obsługiwany;
+  `REMOVED_TYPE_LABELS` trzyma nazwy usuniętych typów do komunikatów.
+- **Raporty usuniętych typów (v1.24):** jeśli leżą w pamięci urządzenia, nie są
+  kasowane — nie ma ich na Starcie ani w zakładce Raporty, ale jadą w pełnym
+  backupie, a ich zdjęć nie rusza sprzątanie mediów. Import paczki pomija je
+  z komunikatem „Pominięte — typy usunięte z aplikacji” (paczka z samymi takimi
+  raportami → czytelny błąd).
+- Każda strona raportu korzysta ze wspólnego hooka **`useReportPage`** i ze
+  wspólnego paska **`ReportActionBar`**.
 
 ---
 
@@ -83,7 +89,7 @@ SharePointem) tylko po wyraźnej decyzji biznesowej.
     `.conclusions` string→lista rekordów;
   - v2→v3: `satfat.conclusions` string→lista rekordów;
   - v3→v4 (v0.52): **klient i lokalizacja → `header`** (przedtem `service.visit`
-    i `satfat.info`; uruchomienie/prototyp/lekcja nie miały ich wcale, więc
+    i `satfat.info`; uruchomienie (i usunięte później typy) nie miało ich wcale, więc
     wypadały z analiz „per klient"). Stare klucze są USUWANE, żeby nie powstały
     dwa źródła prawdy. Resolvery `src/utils/reportFields.js`
     (`reportClient`, `reportLocation`, `reportTimeRange`, `reportMinutes`)
@@ -165,35 +171,32 @@ przepadła po cichu:
   przy zamykaniu karty (`pagehide`) zostaje bez zapisu — wygrywa wersja z dysku.
 
 ### Ustawienia — `localStorage` `suresolutions.settings.v1`
-- `sharepointSubfolder` (domyślnie `08. Notesy`), e-mail zakupowca
-  (`BUYER_EMAIL_KEY`, osobny klucz współdzielony z reklamacją),
+- `sharepointSubfolder` (domyślnie `08. Notesy`),
   **`defaultAuthor` + `defaultRole`** (podpowiadane w nowych raportach na tym
   urządzeniu — każdy z zespołu ustawia raz i nie wpisuje w kółko),
   **`stopReasons`** (konfigurowalna lista powodów zatrzymań w raporcie
-  uruchomienia; „Inne" doklejane zawsze), **`lessonCategories`** (konfigurowalne
-  kategorie błędu w tickecie z montażu). Helpery: `getDefaultAuthor()`,
-  `getDefaultRole()`, `getStopReasons()`, `getLessonCategories()`; stałe
-  `ROLE_OPTIONS`, `DEFAULT_STOP_REASONS`, `DEFAULT_LESSON_CATEGORIES`,
-  `LESSON_SEVERITIES`, `LESSON_STAGES`. Plik: `src/utils/settings.js`, ekran `#/settings`.
+  uruchomienia; „Inne" doklejane zawsze). Helpery: `getDefaultAuthor()`,
+  `getDefaultRole()`, `getStopReasons()`; stałe `ROLE_OPTIONS`,
+  `DEFAULT_STOP_REASONS`. Od v1.24 bez e-maila zakupowca i kategorii ticketu —
+  stare wartości w `localStorage` są ignorowane. Plik: `src/utils/settings.js`, ekran `#/settings`.
 
 ---
 
-## 5. Typy raportów (6)
+## 5. Typy raportów (3)
 
 | Typ | Trasa | Opis |
 |---|---|---|
 | **Uruchomienie / obserwacja maszyny** | `commissioning` | Sesja ze stoperem: start → logowanie zatrzymań na żywo → podsumowanie. |
 | **Serwis na obiekcie** | `service` | Wizyta: dane wizyty, liczba obecnych, wykonane czynności, elementy do wymiany, obserwacje, rekomendacje. |
-| **Testy prototypu / podzespołu** | `prototype` | Informacje o teście, warunki, punkty kontrolne (OK/NOK/warunkowo), decyzja. |
 | **Odbiór SAT / FAT** | `satfat` | Uczestnicy, testy odbiorowe ze statusami, lista usterek (punchlist), wnioski, status końcowy, podpisy stron. |
-| **Reklamacja / zgłoszenie wady** | `complaint` | Duże zdjęcia-dowody wady, identyfikacja części, opis, wysyłka do zakupowca. |
-| **Ticket z montażu (Lesson Learned)** | `lesson` | Zgłoszenie z hali do konstrukcji: chudy nagłówek (nr projektu + numery części), opis błędu, kategoria + istotność, skutek, wnioski. Rejestr z eksportem do Excela. |
 
-### Automatyczna numeracja (wszystkie typy poza reklamacją mają auto-numer)
+Usunięte w v1.24 (decyzja ostateczna): testy prototypu (`prototype`), reklamacja
+(`complaint`), ticket z montażu (`lesson`). Kod do wglądu w historii Gita (do `e08bc60`).
+
+### Automatyczna numeracja
 Użytkownik podaje **numer projektu** (np. `25-104`), a numer raportu tworzy się
 sam wg wzorca `{PREFIX}-{nr projektu}-{data}`: `URU-` (uruchomienie), `RPT-`
-(serwis), `PRT-` (prototyp), `FAT-`/`SAT-` (odbiór — zależnie od typu testu),
-`LL-` (ticket z montażu — klucz i prefiks zostały z czasów „lekcji projektowej"), `REK-` (reklamacja). Logika w `Header.jsx`
+(serwis), `FAT-`/`SAT-` (odbiór — zależnie od typu testu). Logika w `Header.jsx`
 (`autoNumber`) + `computeReportNumber` w komponentach; walidacja żąda „Numeru
 projektu" (nie „Numeru raportu").
 
@@ -202,8 +205,7 @@ Obserwacje, rekomendacje i wnioski to **listy rekordów** `[{id, text, media}]`,
 nie pojedyncze pola tekstowe — dodajesz kolejne wpisy przyciskiem „+ Dodaj",
 każdy z własnym zdjęciem, dyktowaniem i zmianą kolejności. Wspólny komponent
 **`src/components/common/NotesList.jsx`** obsługuje: serwis (obserwacje +
-rekomendacje), uruchomienie (obserwacje + wnioski), SAT/FAT (wnioski), lekcja
-projektowa (wnioski/rekomendacje dla konstrukcji).
+rekomendacje), uruchomienie (obserwacje + wnioski), SAT/FAT (wnioski).
 
 ### Specyfika raportu uruchomienia (commissioning)
 - Fazy: `setup` (nagłówek + START) → `running`/`stopped` (timer na żywo, log
@@ -315,77 +317,25 @@ tego samego klienta się nie zmienia.
 ### Klient i lokalizacja — pola przekrojowe (v0.52)
 `header.client` i `header.location` są **wspólne dla wszystkich typów**
 (migracja v3→v4, patrz §4). Miejsce edycji zostało tam, gdzie było w UI:
-serwis i SAT/FAT mają je w swojej sekcji A, a uruchomienie, prototyp i lekcja
-dostały opcjonalne pole **„Klient"** we wspólnym nagłówku (`Header` + prop
+serwis i SAT/FAT mają je w swojej sekcji A, a uruchomienie
+dostało opcjonalne pole **„Klient"** we wspólnym nagłówku (`Header` + prop
 `showClient`). Podpowiedzi klienta i lokalizacji (`suggestClients`,
 `suggestLocations`) zbierają się teraz z **wszystkich** typów, nie tylko z
-serwisu. Klient trafił też do PDF uruchomienia, prototypu i lekcji oraz do
-rejestru lekcji XLSX.
+serwisu. Klient trafił też do PDF uruchomienia.
 
 ### Godziny odbioru i testu (v0.52)
-SAT/FAT (`info.startTime`/`endTime`) i prototyp (to samo w `info`) mają godziny
-„od–do" z przyciskiem „⏱ Teraz" i wyliczonym czasem trwania pod spodem — bez nich
-nie dało się zmierzyć, ile trwa odbiór ani ile czasu zjada iteracja prototypu.
+SAT/FAT (`info.startTime`/`endTime`) ma godziny „od–do" z przyciskiem „⏱ Teraz"
+i wyliczonym czasem trwania pod spodem — bez nich nie dało się zmierzyć, ile trwa odbiór.
 Arytmetyka czasu (`minutesBetween`, `durationLabel`) mieszka w
 **`src/utils/time.js`** — jedno źródło dla formularzy, PDF-ów, pulpitu i eksportu
 analitycznego (przedtem trzy kopie tej samej funkcji).
-
-### Specyfika reklamacji (complaint)
-- **Dostawca** (`supplier`, v0.52) — pole w Identyfikacji, wiersz w PDF (zawsze
-  widoczny, pusty pokazuje „—") i w treści maila do zakupowca. Bez niego nie dało
-  się zestawić reklamacji per dostawca.
-
-### Specyfika ticketu z montażu (lesson, v0.40; nazwa i chudy nagłówek v1.3)
-- **Nazwa:** „**Ticket z montażu (Lesson Learned)**". Zmiana jest **wyłącznie
-  warstwą etykiet** — klucz typu w danych pozostaje `lesson`, prefiks numeru `LL-`,
-  nazwy plików źródłowych też. Przepisywanie klucza wymagałoby migracji wszystkich
-  raportów i paczek `.suresync` bez żadnego zysku.
-- **Cel:** zamknięcie pętli hala → konstrukcja. Błąd projektowy wykryty przy
-  montażu/uruchomieniu/serwisie trafia jako trwały wpis do konstrukcji.
-- **Chudy nagłówek (v1.3):** tylko **numer projektu** (z niego auto-numer `LL-`),
-  **opcjonalne numery części** (`partNos` — lista rekordów `{id, no}`), data i autor
-  zgłoszenia. Bez nazwy projektu, maszyny i klienta — ticket wypełnia się w biegu na
-  hali, a każde dodatkowe pole to kolejna wymówka, żeby tego nie zrobić; te dane i
-  tak wynikają z numeru projektu. Technicznie: `Header` dostał przełączniki
-  `showProject`/`showMachine` i slot `extra`, a `validateReport` nie wymaga dla
-  ticketu nazwy projektu ani maszyny.
-- **Numery części:** lista, bo jedno zgłoszenie potrafi obejmować kilka pozycji.
-  Rekordy z `id` (nie same stringi) — przy usuwaniu ze środka listy klucz po
-  indeksie przenosiłby wartości między polami. Podpowiedzi z historii:
-  `suggestPartCatalogNos` zbiera numery z części serwisowych, reklamacji **i**
-  ticketów. Wyszukiwarka na liście raportów indeksuje je, więc ticket znajdziesz po
-  numerze części. `partNosLabel()` w `reportFields.js` to jedno źródło formatu
-  („25-104-03, 25-104-07") dla PDF, rejestru i eksportu analitycznego.
-- **Punkty (v1.21):** treść ticketu to `points: [{id, text, media, severity}]` —
-  jedno zgłoszenie z hali obejmuje zwykle kilka rzeczy. Format sprzed v1.21
-  (`problem`, `problemMedia`, `severity`) czyta `lessonPoints()` jako jeden punkt;
-  formularz przepisuje go na punkt dopiero przy pierwszej edycji punktów (otwarcie
-  ukończonego ticketu niczego nie zmienia). Istotność ticketu w filtrach i eksporcie
-  analitycznym = najwyższa z punktów (`lessonTopSeverity()`).
-- **Wysyłka do konstruktora (v1.22–v1.23):** pasek akcji ticketu ma jeden główny
-  przycisk „📨 Wyślij do konstruktora” i „Zapisz i wyjdź”; reszta (podgląd, PDF, ZIP,
-  mail, przeniesienie, ukończenie) jest pod „Więcej opcji”. Przebieg jak „Wyślij
-  mailem” (`sendTicket` → `mailPdf`): z udostępnianiem plików PDF idzie do okna
-  udostępniania, bez niego — pobranie PDF + `mailto:` z tematem „Ticket z montażu <nr>”.
-  Adresata wybiera monter. Stały adres konstrukcji w Ustawieniach (v1.22) zamrożony
-  w v1.23 — kod w historii Gita (`daec1df`).
-- **Pozostałe pola (opcjonalne od v1.21, zwinięte):** kontekst (etap wykrycia `stage`,
-  domyślnie „Montaż”, nr rysunku `drawingNo`), klasyfikacja (`category` — konfigurowalna lista +
-  „Inne"; `severity` — krytyczny/poważny/drobny), skutek (`impact`), wnioski
-  (`lessons` — rekordy `NotesList`).
-- **„Baza" bez SharePointa:** PDF to karta pojedynczego ticketu; kategoryzowalny
-  rejestr powstaje z ustrukturyzowanych danych — filtrowanie w zakładce Raporty +
-  **eksport wszystkich ticketów do XLSX** (patrz §7). Świadoma decyzja: PDF ≠ baza.
-- **Stare wpisy:** tickety sprzed v1.3 mają nazwę projektu, maszynę i klienta w
-  danych — PDF i rejestr nadal je pokazują, nowe wpisy zostawiają te kolumny puste
-  („puste = nie dotyczy", jak w całym eksporcie).
 
 ---
 
 ## 6. Generowanie PDF
 
-Rdzeń: **`src/utils/pdf/core.js`** + 6 modułów per typ
-(`service/commissioning/prototype/satfat/complaint/lesson.js`) + barrel
+Rdzeń: **`src/utils/pdf/core.js`** + 3 moduły per typ
+(`service/commissioning/satfat.js`) + barrel
 `src/utils/pdfGenerator.js`.
 
 - **Natywny, kopiowalny tekst** (nie obraz): jsPDF + autotable + osadzony font
@@ -395,13 +345,11 @@ Rdzeń: **`src/utils/pdf/core.js`** + 6 modułów per typ
 - **Prymitywy** w core.js: `drawReportHeader` (logo), `drawMetaTable`,
   `drawSectionHeader` (keep-with-next), `drawStatCards`, `drawTable` (autotable
   z miniaturkami/badge w komórkach), `drawTextBlock`, `drawThumbsRow`,
-  `drawEvidencePhotos`, `drawSignatures`, `drawBadge`, `drawVideosTable`,
-  `drawBlockerBanner`, `drawPhotoAppendix`, `drawEmpty`.
+  `drawSignatures`, `drawBadge`, `drawVideosTable`, `drawPhotoAppendix`, `drawEmpty`.
 - **Załącznik fotograficzny** (`drawPhotoAppendix`) — na końcu PDF WSZYSTKIE
   zdjęcia raportu DUŻE (~pół strony A4, proporcje zachowane), z podpisem
   (kontekst + opis). Dzięki temu PDF jest samowystarczalny. Dodany do
-  service/commissioning/prototype/satfat; **pominięty w reklamacji** (tam
-  zdjęcia-dowody są już duże w treści).
+  service/commissioning/satfat.
 - **Bez hiperłączy na zdjęciach** (v0.37) — miniaturki i duże zdjęcia w PDF nie
   są już klikalnymi linkami (mylące dla odbiorcy, bo prowadziły do plików w ZIP).
   Link zostaje wyłącznie przy **nazwie pliku wideo** (wideo nie da się osadzić w PDF)
@@ -414,7 +362,7 @@ Rdzeń: **`src/utils/pdf/core.js`** + 6 modułów per typ
 - **Fabryka generatorów** (`makeReportGenerators`, v0.36) — każdy moduł deklaruje
   tylko `collectMedia`, funkcję rysującą `buildPdf` i `baseName`; fabryka tworzy
   `buildXPdf` i `buildXPackage` zwracające `{ blob, filename }` (bez pobierania).
-  Usuwa powtarzalny boilerplate z 5 modułów.
+  Usuwa powtarzalny boilerplate z modułów.
 
 ### Podgląd PDF w aplikacji (`src/components/common/PdfPreview.jsx`, v0.35)
 - Renderuje **ten sam, wygenerowany PDF** na `<canvas>` przez pdf.js —
@@ -427,8 +375,7 @@ Rdzeń: **`src/utils/pdf/core.js`** + 6 modułów per typ
 
 ## 7. Eksport, udostępnianie i wysyłka
 
-Wspólny pasek **`ReportActionBar`** (poza reklamacją, która ma własny),
-w trzech rzędach:
+Wspólny pasek **`ReportActionBar`**, w trzech rzędach:
 
 - **Rząd 1 (zawsze):** „👁 Podgląd" (podgląd PDF w aplikacji, patrz wyżej) +
   „💾 Zapisz PDF na urządzenie" (zapis lekkiego PDF na dysk komputera / do Plików
@@ -447,9 +394,6 @@ w trzech rzędach:
 
 **🔄 Przenieś na inne urządzenie** — patrz niżej: od v1.4 **PDF z zaszytymi
 danymi**, nie osobna paczka.
-
-Reklamacja (własny pasek): dodatkowo **📤 Wyślij do zakupowca** (telefon → Web
-Share ZIP do Outlooka; komputer → pobranie ZIP + `mailto` z tematem/treścią).
 
 Wybór share vs pobranie steruje `canShareFiles()` (`syncPackage.js`) — telefon
 udostępnia, desktop pobiera i podpowiada mail. **Typ pliku w `navigator.share`
@@ -537,27 +481,11 @@ pętlę: import w **czystym kontekście przeglądarki** musi odtworzyć zdjęcie
 w IndexedDB. Downsample wylądował w `utils/imageScale.js` — `syncPackage.js` nie
 może importować `pdf/core.js` (ściągnąłby jsPDF z fontami do bundla importu).
 
-### Rejestr ticketów z montażu → XLSX (v0.40)
-Osobna ścieżka eksportu (nie PDF): w menu ⋯ zakładki Raporty **„📊 Rejestr
-ticketów → Excel"** (widoczny gdy istnieje ≥1 ticket) zbiera WSZYSTKIE tickety w
-jeden arkusz — wiersz = punkt ticketu (od v1.21; „LL-… #1”, „#2”), kolumny = pola (numer, data, nr projektu, numery
-części, projekt, maszyna, nr
-rysunku, etap, kategoria, istotność, opis, skutek, wnioski, liczba zdjęć, autor,
-status), z autofiltrem. To filtrowalna „baza" bez backendu (sort/filtr/tabela
-przestawna w Excelu lub Power BI). Silnik: `utils/registerExport.js` + SheetJS
-(`xlsx`, leniwie). Telefon → udostępnij, desktop → pobierz (`canShareFiles`).
-- **Przeglądanie rejestru w apce (v0.41):** po włączeniu filtra „🎓 Ticket" na
-  Home pojawia się kontekstowy wiersz podfiltrów — chipy **kategorii** (brane z
-  danych) + **istotności**; rejestr filtrujesz też bez Excela. Podfiltry czyszczą
-  się po wyłączeniu filtra „Ticket".
-- **Eksport z zaznaczonych (v0.41):** w trybie multi-select przycisk „📊 Rejestr"
-  eksportuje XLSX tylko z zaznaczonych ticketów (`handleExportRegister(subset)`).
-
 ### Eksport ANALITYCZNY — cała baza w płaskich tabelach (v0.52)
 Silnik: **`src/utils/analyticsExport.js`**. Wejście z menu ⋯ na zakładce Raporty
 (sekcja „Analiza"): **„📈 Eksport analityczny → Excel"** i **„🧾 … → JSONL"**.
-Zawsze obejmuje WSZYSTKIE raporty (nie zaznaczony podzbiór — sens analizy jest w
-pełnej historii).
+Zawsze obejmuje WSZYSTKIE raporty z listy (nie zaznaczony podzbiór — sens analizy
+jest w pełnej historii); od v1.24 bez raportów usuniętych typów.
 
 **Dlaczego osobna warstwa:** PDF jest dokumentem, a raport w localStorage
 zagnieżdżonym JSON-em — żadne z tego nie wchodzi do tabeli przestawnej. Moduł
@@ -572,12 +500,9 @@ nagłówek do XLSX i `id` = ASCII snake_case do JSONL):
   bloki per typ: serwis (czynności, części, części pilne, sztuki, rola, osoby
   obecne, **dojazd [km]**, status wizyty), uruchomienie (zatrzymania, czas zatrzymań, najdłuższe,
   **dostępność %**, **MTBF**, **MTTR**), SAT/FAT (testy pass/fail/cond/na,
-  **FPY %**, usterki, usterki krytyczne, wynik odbioru, uczestnicy), prototyp
-  (podzespół, iteracja, metoda próbki, punkty OK/NOK/warunkowo, ocena, decyzja),
-  ticket z montażu (numery części, etap, kategoria, istotność, nr rysunku), reklamacja (część, dostawca,
-  kategoria wady, blokuje montaż).
+  **FPY %**, usterki, usterki krytyczne, wynik odbioru, uczestnicy).
 - **tabele-dzieci** (pomijane, gdy puste): `Zatrzymania`, `Czynności`, `Części`,
-  `Testy`, `Usterki`, `Punkty prototypu`, `Parametry`, `Notatki` (obserwacje +
+  `Testy`, `Usterki`, `Notatki` (obserwacje +
   rekomendacje + wnioski z kolumną „Źródło"). Każdy wiersz dziecka wiezie
   `report_id` + numer + datę + nr projektu + maszynę + klienta — **redundancja
   celowa**, żeby każdy arkusz pivotował się samodzielnie, bez relacji.
@@ -586,8 +511,8 @@ nagłówek do XLSX i `id` = ASCII snake_case do JSONL):
 
 Konwencje danych (celowe, żeby arkusz dał się analizować też za dwa lata):
 surowe wartości zamiast sformatowanych (**czas w minutach jako liczba**, nie
-„3 h 20 min"), **klucz + etykieta w osobnych kolumnach** (`istotnosc_key=critical`
-obok `Istotność=Krytyczny`), daty `YYYY-MM-DD` i znaczniki ISO 8601, **pusta
+„3 h 20 min"), **klucz + etykieta w osobnych kolumnach** (`wynik_odbioru_key=accepted`
+obok `Wynik odbioru=Zaakceptowano`), daty `YYYY-MM-DD` i znaczniki ISO 8601, **pusta
 komórka = „nie dotyczy", NIE zero** (inaczej średnie kłamią), autofiltr na każdym
 arkuszu, nazwa pliku z datą i godziną (`analiza-raportow_2026-07-24_1432.xlsx`) —
 eksporty się nie nadpisują, więc folder w OneDrive staje się szeregiem czasowym
@@ -631,8 +556,7 @@ dwóch typów.
   pasek postępu + „Brakuje N · X/Y" lub „✓ Kompletny"; tapnięcie skacze do
   pierwszego braku. Liczony z tego samego `validateReport` (jedno źródło —
   `buildChecks` zwraca `total`/`filled`), więc wskaźnik i bramka pobierania nigdy
-  się nie rozjadą. Serwis/prototyp/SAT-FAT/lekcja (uruchomienie jest fazowe,
-  reklamacja to lean-form — bez paska).
+  się nie rozjadą. Serwis i SAT-FAT (uruchomienie jest fazowe — bez paska).
 - **Blokada ukończonych** — status `completed` → `<fieldset disabled>` +
   `LockBanner` z „Odblokuj edycję"; pobieranie działa mimo blokady.
 
@@ -680,7 +604,7 @@ wartości osiadał w bazie na stałe. Lista zapełniała się szkicami-widmami.
   komunikat i zostawia edytor otwarty z adnotacjami.
 - **Dyktowanie głosem** (`VoiceMic`) — w polach wielolinijkowych (`MicTextarea`)
   oraz, od v0.49, w opisowych polach jednoliniowych (`MicInput`): kryterium
-  akceptacji SAT/FAT, komentarz punktu prototypu, komentarz części serwisu.
+  akceptacji SAT/FAT, komentarz części serwisu.
   Bez wsparcia Web Speech (Firefox) pola działają normalnie (graceful fallback).
 - **Chipy autouzupełniania** (`SuggestInput`) — pola powtarzalne (klient,
   lokalizacja, numer/nazwa projektu, maszyna, autor, komponent, części) po
@@ -708,23 +632,21 @@ wartości osiadał w bazie na stałe. Lista zapełniała się szkicami-widmami.
   (informacja, nie akcja — wcześniej trzy karty nad głównym przyciskiem).
 - **Raporty** (`#/reports`, uporządkowane w v0.51) — **lista jest widoczna od
   razu**, nad nią tylko trzy wiersze: nagłówek (`+ Nowy` + menu ⋯), wyszukiwarka
-  (debounced, przeszukuje też rekordy `NotesList`) oraz segment
-  `Wszystkie | 🏢 Dla klienta | 🔒 Wewnętrzne` z przyciskiem **„Filtry (N)"**.
-  - **Filtry zwinięte** — chipy typów, statusu i podfiltry rejestru lekcji
+  (debounced, przeszukuje też rekordy `NotesList`) z przyciskiem **„Filtry (N)"**
+  (segment stref usunięty w v1.24 — została jedna strefa).
+  - **Filtry zwinięte** — chipy typów i statusu
     rozwijają się na żądanie; licznik `(N)` na przycisku zostaje po zwinięciu,
     więc nic nie filtruje „w ukryciu". Obok licznik wyników i „Wyczyść".
   - **Narzędzia archiwum w menu ⋯** (rzeczy używane raz w miesiącu, wcześniej
     zajmowały stałe wiersze nad listą): „☑ Zaznacz wiele", „📥 Importuj raport
-    z paczki", „💾 Backup wszystkich raportów" oraz — gdy istnieją tickety —
-    „📊 Rejestr ticketów → Excel" (patrz §7).
+    z paczki", „💾 Backup wszystkich raportów" i eksport analityczny (patrz §7).
   - Lista ma stałą kolejność (wg `createdAt`), akcent strefy na lewej krawędzi
     karty, „Otwórz" + „📄 PDF" widoczne, a Duplikuj/Usuń w menu ⋯ karty.
     Multi-select ma pasek akcji zbiorczych nad TabBarem.
 - **Onboarding** (jednorazowy tour) + **stała strona Pomocy** (`#/help`, z sekcją
   „Wysyłka do Teams — znane problemy").
 - **Ustawienia globalne** (`#/settings`) — domyślny autor + rola, konfigurowalne
-  powody zatrzymań, **kategorie błędu (ticket z montażu)**, podfolder SharePoint,
-  e-mail zakupowca, wskaźnik pamięci.
+  powody zatrzymań, podfolder SharePoint, wskaźnik pamięci.
 
 ---
 
@@ -760,7 +682,7 @@ pages/
   Help.jsx                  # pomoc
   Settings.jsx              # ustawienia globalne
 components/
-  reports/                  # 6 komponentów: Commissioning/Service/Prototype/SatFat/Complaint/Lesson
+  reports/                  # 3 komponenty: Commissioning/Service/SatFat
   common/                   # Header, MediaUploader, PhotoAnnotator, VoiceMic, AutoSaveIndicator,
                             # ReportActionBar (+LockBanner), LoadingOverlay, PdfPreview, ErrorBoundary,
                             # Toast, SWManager, ThemeContext, InstallPrompt, UpdatePrompt, TabBar,
@@ -779,9 +701,8 @@ utils/
   pdfGenerator.js           # barrel API generowania
   pdf/
     core.js                 # silnik PDF + prymitywy + buildReportPdf + makeReportGenerators
-    service.js commissioning.js prototype.js satfat.js complaint.js lesson.js
+    service.js commissioning.js satfat.js
     fonts/roboto-regular.js roboto-bold.js   # font base64 (lazy)
-  registerExport.js         # eksport rejestru lekcji → XLSX (SheetJS, lazy)
   analyticsExport.js        # eksport analityczny: gwiazda → XLSX wielozakładkowy + JSONL
   reportMeta.js             # typy + strefy + słowniki klucz→etykieta (labels/ikony/akcenty)
   reportFields.js           # pola przekrojowe: reportClient/Location/TimeRange/Minutes
@@ -802,7 +723,7 @@ assets/logo.png
   **Testy E2E:** `npm run test:e2e` (Playwright).
 - **Smoke testy** (`tests/smoke.spec.js`, 12 testów): ładowanie Home; serwisowy
   PDF z natywnym tekstem + polskie znaki; osobny PDF vs ZIP + załącznik dużych
-  zdjęć; **ticket z montażu: karta PDF (chudy nagłówek + numery części) + eksport rejestru XLSX**; **eksport
+  zdjęć; **eksport
   analityczny: zakładki XLSX + JSONL z wyliczonymi miarami** (dostępność, MTBF,
   MTTR, sumy sztuk, kilometry jako liczba, migracja klienta v3→v4, „puste ≠ 0");
   **uruchomienie: wznowienie maszyny po powrocie do raportu + tryb ręczny**;
@@ -830,7 +751,15 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.21.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.24.** Skrót ostatnich zmian:
+- **v1.24** — **usunięte moduły: testy prototypu, ticket z montażu, reklamacja**
+  (człowiek 2026-12-16: „to decyzja ostateczna”). Zostały trzy typy dla klienta
+  (serwis, SAT/FAT, uruchomienie); znikają strefa „Wewnętrzne”, segment stref na
+  liście, rejestr ticketów XLSX, kolumny/arkusze tych typów w eksporcie
+  analitycznym, kategorie ticketu i e-mail zakupowca w Ustawieniach. Stare raporty
+  tych typów zostają w pamięci urządzenia i w pełnym backupie, ale nie na listach;
+  import paczki pomija je z komunikatem. Testy: 2 nowe (ukrycie + import).
+- **v1.22–v1.23** — ticket: „📨 Wyślij do konstruktora” (usunięte w v1.24).
 - **v1.21** — **szybki ticket z montażu z punktami**: ticket to lista punktów
   (zdjęcie + opis głosem + istotność), „+ Dodaj kolejny punkt”; etap domyślnie
   „Montaż”, ostatnie numery projektów jako przyciski, kategoria jako przyciski;
@@ -1138,16 +1067,12 @@ eksport analityczny stempluje nim pliki.
 - **Voice-to-text** wysyła audio do serwera przeglądarki (Google/Apple/MS);
   Firefox nie wspiera Web Speech API (graceful fallback).
 - **Jakość analityki zależy od słowników, nie od formatu eksportu.** Klient,
-  maszyna, nazwa części i parametry prototypu to nadal **wolny tekst** z
+  maszyna i nazwa części to nadal **wolny tekst** z
   podpowiedziami z historii — „BSH", „BSH Rzeszów" i „bsh" policzą się jako trzy
   różne wartości. Eksport przycina spacje, ale nie scala wariantów. Wnioski:
   (1) korzystaj z podpowiedzi zamiast wpisywać od nowa, (2) na wskaźnikach
-  słownikowych (powody zatrzymań, kategorie lekcji, kategorie wad) można polegać,
+  słownikowych (powody zatrzymań) można polegać,
   bo pochodzą z list w Ustawieniach, (3) na polach opisowych — nie.
-- **Reklamacja nie ma klienta** (ma dostawcę) — w analizie „per klient" wypada;
-  spina się z projektem przez `Nr projektu`.
-- **Korelacja parametr↔NOK w prototypie** wymaga spójnych nazw parametrów;
-  `params[].key` jest wolnym tekstem, więc „prędkość" i „predkosc" nie połączą się.
 
 ---
 
@@ -1162,16 +1087,14 @@ eksport analityczny stempluje nim pliki.
   **odłożone decyzją użytkownika (2026-07-29: „na razie kończymy z opcją
   analizy")**. Nie są porzucone — czekają na sygnał z realnego użycia eksportu:
   - **Faza C — pulpit „Analiza" w apce**: 4–5 kafli liczonych lokalnie
-    (dostępność uruchomień, Pareto zatrzymań, godziny per klient, macierz lekcji
-    kategoria × etap). Uzasadnienie: eksport do Excela to friction — w terenie
+    (dostępność uruchomień, Pareto zatrzymań, godziny per klient). Uzasadnienie: eksport do Excela to friction — w terenie
     nikt go nie zrobi. Dane są już policzone w `analyticsExport.js`, więc pulpit
     to głównie warstwa prezentacji.
   - **Faza D — Power BI nad folderem w OneDrive/SharePoint**: kolejne pliki
     `analiza-raportow_*.xlsx`/`.jsonl` układają się w szereg czasowy (nazwa z
     datą i godziną, nic się nie nadpisuje); Power BI ma konektor „Folder". To
     plik w chmurze, nie backend, więc nie łamie architektury klient-only.
-  - **Słowniki zamiast wolnego tekstu** dla klienta, maszyny i parametrów
-    prototypu (patrz §13) — warunek, żeby liczby z pól opisowych były
+  - **Słowniki zamiast wolnego tekstu** dla klienta i maszyny (patrz §13) — warunek, żeby liczby z pól opisowych były
     wiarygodne. Najtańszy krok, gdyby pierwszy eksport pokazał rozjechane
     warianty nazw.
   Naturalny moment powrotu: po pierwszym eksporcie na realnych danych — wtedy

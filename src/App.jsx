@@ -6,10 +6,7 @@ import Help from './pages/Help.jsx'
 import Settings from './pages/Settings.jsx'
 import CommissioningReport from './components/reports/CommissioningReport.jsx'
 import ServiceReport from './components/reports/ServiceReport.jsx'
-import PrototypeReport from './components/reports/PrototypeReport.jsx'
 import SatFatReport from './components/reports/SatFatReport.jsx'
-import ComplaintReport from './components/reports/ComplaintReport.jsx'
-import LessonReport from './components/reports/LessonReport.jsx'
 import InstallPrompt from './components/common/InstallPrompt.jsx'
 import TabBar, { TAB_ROUTES } from './components/common/TabBar.jsx'
 import UpdatePrompt from './components/common/UpdatePrompt.jsx'
@@ -161,10 +158,7 @@ function AppShell() {
   else if (route.name === 'new') page = <NewReport navigate={navigate} />
   else if (route.name === 'commissioning') page = <CommissioningReport navigate={navigate} reportId={route.id} />
   else if (route.name === 'service') page = <ServiceReport navigate={navigate} reportId={route.id} />
-  else if (route.name === 'prototype') page = <PrototypeReport navigate={navigate} reportId={route.id} />
   else if (route.name === 'satfat') page = <SatFatReport navigate={navigate} reportId={route.id} />
-  else if (route.name === 'complaint') page = <ComplaintReport navigate={navigate} reportId={route.id} />
-  else if (route.name === 'lesson') page = <LessonReport navigate={navigate} reportId={route.id} />
   else if (route.name === 'help') page = <Help navigate={navigate} />
   else if (route.name === 'settings') page = <Settings navigate={navigate} />
   else page = <Start navigate={navigate} />

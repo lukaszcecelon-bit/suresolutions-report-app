@@ -3,7 +3,7 @@
 Zestaw gotowych do publikacji screenshotów i screencastów aplikacji.
 Wszystko wygenerowane automatycznie przez Playwright na żywej wersji
 aplikacji (`https://lukaszcecelon-bit.github.io/suresolutions-report-app/`)
-po wstrzyknięciu zestawu demo-raportów (3 raporty + 6 zdjęć w stylu industrialnym).
+po wstrzyknięciu zestawu demo-raportów (2 raporty + 5 zdjęć w stylu industrialnym; raport prototypu usunięty w v1.24).
 
 ## Wybór do LinkedIn — szybka ściągawka
 
@@ -37,8 +37,6 @@ po wstrzyknięciu zestawu demo-raportów (3 raporty + 6 zdjęć w stylu industri
 | 04 | `mobile/04-commissioning-stops-log.png` | Tabela log zatrzymań |
 | 05 | `mobile/05-commissioning-photos.png` | Siatka zdjęć z badge "Zdj. NN" |
 | 06 | `mobile/06-service-top.png` | Top raportu serwisowego (dane wizyty) |
-| 07 | `mobile/07-prototype-top.png` | Top raportu prototypu — nagłówek + Test #3 + metoda |
-| 08 | `mobile/08-prototype-results.png` | Sekcja C — wyniki testu (statystyki OK/NOK/Warunkowo) |
 
 ## Wideo (MP4 + WebM)
 

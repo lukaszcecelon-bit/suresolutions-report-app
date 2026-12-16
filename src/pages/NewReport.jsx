@@ -1,30 +1,20 @@
 import { CATEGORIES, TYPE_LABELS, TYPE_ICONS } from '../utils/reportMeta.js'
 
-// Wybór typu raportu (v0.42) — typy pogrupowane w DWIE STREFY zamiast
-// płaskiej listy sześciu kafli:
-//  🏢 Dla klienta (niebieska)  — serwis, SAT/FAT, uruchomienie,
-//  🔒 Wewnętrzne  (fioletowa)  — prototyp, ticket z montażu, reklamacja.
-// Kolor strefy powtarza się na liście raportów (akcent karty) i w segmencie
-// zakładki Raporty — jeden język wizualny w całej aplikacji.
+// Wybór typu raportu (v0.42). Od v1.24 jedna strefa — 🏢 Dla klienta:
+// serwis, SAT/FAT, uruchomienie (prototyp, ticket z montażu i reklamacja
+// usunięte). Kolor strefy powtarza się na liście raportów (akcent karty).
 
 const TYPE_DESCS = {
   commissioning: 'Logowanie zatrzymań maszyny na żywo z timerem.',
   service: 'Wizyta serwisowa: czynności, wymiana części, rekomendacje.',
-  prototype: 'Iteracyjne testy podzespołów — każda iteracja jako osobny PDF.',
   satfat: 'Lista testów odbiorowych z punchlistą — live na placu / w fabryce.',
-  complaint: 'Szybkie zgłoszenie wadliwej części — zdjęcie + dane, PDF do zakupowca.',
-  lesson: 'Zgłoszenie z hali do konstrukcji — co było źle w projekcie.',
 }
 
-// Style stref: kontener + nagłówek (spójne z segmentem w zakładce Raporty).
+// Style strefy: kontener + nagłówek.
 const ZONE_STYLES = {
   client: {
     box: 'border-sure-blue/30 bg-sure-blue/5 dark:bg-sure-blue/10',
     head: 'text-sure-blue',
-  },
-  internal: {
-    box: 'border-violet-400/40 bg-violet-500/5 dark:bg-violet-500/10',
-    head: 'text-violet-600 dark:text-violet-400',
   },
 }
 
@@ -35,7 +25,7 @@ export default function NewReport({ navigate }) {
       <h2 className="text-2xl font-bold text-sure-dark dark:text-gray-100">Wybierz typ raportu</h2>
 
       {CATEGORIES.map((cat) => {
-        const z = ZONE_STYLES[cat.key] || ZONE_STYLES.internal
+        const z = ZONE_STYLES[cat.key] || ZONE_STYLES.client
         return (
           <section key={cat.key} className={'rounded-2xl border p-3 sm:p-4 ' + z.box}>
             <div className={'flex items-center gap-2 mb-1 font-semibold text-sm uppercase tracking-wider ' + z.head}>

@@ -1,8 +1,8 @@
 // Pola przekrojowe raportu, czytane w JEDNYM miejscu.
 //
 // Od v0.52 klient i lokalizacja mieszkają w `header` — wcześniej siedziały w
-// polach per-typ (`service.visit`, `satfat.info`), więc uruchomienia, prototypy
-// i lekcje w ogóle nie miały klienta i wypadały z analiz „per klient".
+// polach per-typ (`service.visit`, `satfat.info`), więc uruchomienia
+// w ogóle nie miały klienta i wypadały z analiz „per klient".
 // Migracja v3→v4 (storage.migrateReport) przenosi stare wartości do header;
 // fallback poniżej zostaje dla paczek .suresync zaimportowanych ze starszej
 // wersji apki, zanim migracja przy odczycie je dotknie.
@@ -17,48 +17,14 @@ export function reportLocation(r) {
 }
 
 // Godziny „od–do" wpisywane ręcznie: serwis = przyjazd/odjazd obiektu,
-// SAT/FAT i prototyp = start/koniec testu (dodane w v0.52).
+// SAT/FAT = start/koniec testu (dodane w v0.52).
 export function reportTimeRange(r) {
   if (!r) return { from: '', to: '' }
   if (r.type === 'service') return { from: r.visit?.arrival || '', to: r.visit?.departure || '' }
-  if (r.type === 'satfat' || r.type === 'prototype') {
+  if (r.type === 'satfat') {
     return { from: r.info?.startTime || '', to: r.info?.endTime || '' }
   }
   return { from: '', to: '' }
-}
-
-// Numery części z ticketu montażowego jako jeden tekst („25-104-03, 25-104-07").
-// Jedno źródło dla PDF, rejestru XLSX i eksportu analitycznego. Znosi też same
-// stringi w liście, żeby ręcznie poprawiona paczka .suresync nie wywracała widoku.
-export function partNosLabel(r) {
-  return (Array.isArray(r?.partNos) ? r.partNos : [])
-    .map((p) => (typeof p === 'string' ? p : p?.no))
-    .map((v) => (v || '').trim())
-    .filter(Boolean)
-    .join(', ')
-}
-
-// Punkty ticketu z montażu (v1.21) — jeden ticket = kilka rzeczy do poprawy,
-// każda z własnym opisem, zdjęciami i istotnością ({id, text, media, severity}).
-// Tickety sprzed v1.21 mają jeden opis (`problem`, `problemMedia`, `severity`) —
-// zwracamy go jako jeden punkt, żeby PDF, rejestr i wyszukiwarka nie znały dwóch
-// formatów. Formularz przepisuje stary opis na punkt przy otwarciu.
-export function lessonPoints(r) {
-  if (Array.isArray(r?.points) && r.points.length) return r.points
-  const media = Array.isArray(r?.problemMedia) ? r.problemMedia : []
-  if (!(r?.problem || '').trim() && media.length === 0) return []
-  return [{ id: 'legacy', text: r.problem || '', media, severity: r.severity || '' }]
-}
-
-// Najwyższa istotność spośród punktów ('' gdy żadnej) — dla kolumn i filtrów,
-// które mają jedną wartość na ticket.
-const SEVERITY_RANK = { critical: 3, major: 2, minor: 1 }
-export function lessonTopSeverity(r) {
-  let top = ''
-  for (const p of lessonPoints(r)) {
-    if ((SEVERITY_RANK[p.severity] || 0) > (SEVERITY_RANK[top] || 0)) top = p.severity
-  }
-  return top
 }
 
 // Pola wypełniane AUTOMATYCZNIE (data = dziś, autor i rola z Ustawień, domyślne
@@ -70,7 +36,6 @@ const AUTO_FILLED_KEYS = new Set([
   'role', 'visitStatus',            // serwis
   'phase',                          // uruchomienie
   'testType', 'finalStatus',        // SAT/FAT
-  'iteration', 'sampleMethod',      // prototyp
 ])
 
 // Czy raport nie ma JESZCZE żadnej treści od użytkownika. Liczy się każdy
@@ -132,7 +97,7 @@ export function travelKmLabel(r) {
 
 // Czas trwania raportu w minutach, albo null gdy nie da się go ustalić.
 // Uruchomienie liczy się ze znaczników sesji (przycisk start/stop), pozostałe
-// typy z godzin wpisanych ręcznie. Reklamacja i lekcja nie mają czasu trwania.
+// typy z godzin wpisanych ręcznie.
 export function reportMinutes(r) {
   if (!r) return null
   if (r.type === 'commissioning') {

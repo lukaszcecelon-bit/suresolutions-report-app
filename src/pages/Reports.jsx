@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadAll, remove, upsert, cloneReport } from '../utils/storage.js'
-import { buildCommissioningPdf, buildServicePdf, buildPrototypePdf, buildSatFatPdf, buildComplaintPdf, buildLessonPdf } from '../utils/pdfGenerator.js'
-import { buildLessonRegisterXlsx } from '../utils/registerExport.js'
+import { buildCommissioningPdf, buildServicePdf, buildSatFatPdf } from '../utils/pdfGenerator.js'
 import { buildAnalyticsXlsx, buildAnalyticsJsonl } from '../utils/analyticsExport.js'
-import { LESSON_SEVERITIES } from '../utils/settings.js'
-import { TYPE_LABELS, TYPE_ICONS, typeCategory, CATEGORY_ACCENT } from '../utils/reportMeta.js'
-import { reportClient, reportLocation, isBlankReport, lessonPoints } from '../utils/reportFields.js'
+import { TYPE_LABELS, TYPE_ICONS, typeCategory, CATEGORY_ACCENT, isActiveType } from '../utils/reportMeta.js'
+import { reportClient, reportLocation, isBlankReport } from '../utils/reportFields.js'
 import { exportAllReportsPackage, shareOrDownload, shareFileOrDownload, downloadBlob, canShareFiles, backupAllReports } from '../utils/syncPackage.js'
 import { useToast, useConfirm } from '../components/common/Toast.jsx'
 import PackageImportDialog from '../components/common/PackageImportDialog.jsx'
@@ -15,29 +13,20 @@ import { ensureValidOrConfirm } from '../utils/validateReport.js'
 
 // Zakładka 🗂 RAPORTY (v0.42) — pełna lista przeniesiona ze strony głównej
 // (Start został lekkim pulpitem). Tu mieszka wszystko „archiwalne":
-// wyszukiwarka, segment stref (Wszystkie | Dla klienta | Wewnętrzne),
-// filtry typu/statusu, podfiltry rejestru lekcji, multi-select z akcjami
-// zbiorczymi, import paczek .suresync, backup i eksport rejestru do XLSX.
+// wyszukiwarka, filtry typu/statusu, multi-select z akcjami zbiorczymi,
+// import paczek .suresync, backup i eksport analityczny.
+// v1.24: bez segmentu stref i rejestru ticketów — zostały tylko typy „dla
+// klienta”. Raporty usuniętych typów nie trafiają na listę (isActiveType).
 
 const TYPE_FILTER_ITEMS = [
   { key: 'commissioning', label: '▶ Uruchomienie' },
   { key: 'service',       label: '🔧 Serwis' },
   { key: 'satfat',        label: '📋 SAT/FAT' },
-  { key: 'prototype',     label: '🧪 Prototyp' },
-  { key: 'lesson',        label: '🎓 Ticket' },
-  { key: 'complaint',     label: '🚩 Reklamacja' },
 ]
 
 const STATUS_FILTER_ITEMS = [
   { key: 'draft',     label: 'Robocze' },
   { key: 'completed', label: 'Ukończone' },
-]
-
-// Segment stref — nadrzędny podział listy (kolory jak w wyborze typu).
-const SEGMENTS = [
-  { key: 'all',      label: 'Wszystkie' },
-  { key: 'client',   label: '🏢 Dla klienta' },
-  { key: 'internal', label: '🔒 Wewnętrzne' },
 ]
 
 // Polish-aware case-insensitive substring match (strips diacritics on both sides).
@@ -69,13 +58,6 @@ function getSearchableText(r) {
     pushList(r.observations)      // nowy model (lista rekordów)
     pushList(r.recommendations)   // nowy model (lista rekordów)
     if (typeof r.observations === 'string') push(r.observations) // wsteczna zgodność
-  } else if (r.type === 'complaint') {
-    push(r.partNo); push(r.supplier); push(r.defectCategory); push(r.description)
-  } else if (r.type === 'prototype') {
-    push(r.info?.component); push(r.info?.goal)
-    push(r.observations); push(r.decisionNotes); push(r.conditions?.setup)
-    for (const p of (r.conditions?.params || [])) { push(p.key); push(p.value) }
-    for (const p of (r.points || [])) { push(p.description); push(p.comment) }
   } else if (r.type === 'commissioning') {
     pushList(r.observations); pushList(r.conclusions)   // nowy model (listy rekordów)
     for (const s of (r.stops || [])) { push(s.comment); push(s.customReason); push(s.reason) }
@@ -86,11 +68,6 @@ function getSearchableText(r) {
     for (const p of (r.punchlist || [])) { push(p.description); push(p.notes) }
     for (const pp of (r.participants?.client || [])) { push(pp.name); push(pp.role) }
     for (const pp of (r.participants?.vendor || [])) { push(pp.name); push(pp.role) }
-  } else if (r.type === 'lesson') {
-    push(r.stage); push(r.category); push(r.drawingNo); push(r.impact)
-    for (const pt of lessonPoints(r)) push(pt.text)   // punkty (v1.21) albo stary opis
-    for (const p of (r.partNos || [])) push(p.no)   // ticket po numerze części (v1.3)
-    pushList(r.lessons)       // wnioski (lista rekordów)
   }
   return normalize(parts.join(' '))
 }
@@ -102,16 +79,10 @@ export default function Reports({ navigate }) {
   // `query` = wartość użyta do filtrowania (debounced 150ms)
   const [queryInput, setQueryInput] = useState('')
   const [query, setQuery] = useState('')
-  const [segment, setSegment] = useState('all')
   const [typeFilter, setTypeFilter] = useState(new Set())
   const [statusFilter, setStatusFilter] = useState(new Set())
-  // Podfiltry rejestru lekcji (kategoria + istotność) — widoczne tylko gdy
-  // aktywny filtr typu „Lekcja"; pozwalają przeglądać rejestr wprost w apce.
-  const [categoryFilter, setCategoryFilter] = useState(new Set())
-  const [severityFilter, setSeverityFilter] = useState(new Set())
   const [importFile, setImportFile] = useState(null)        // wybrany .suresync do importu (modal)
   const [backupBusy, setBackupBusy] = useState(false)
-  const [xlsxBusy, setXlsxBusy] = useState(false)           // eksport rejestru lekcji do XLSX
   const [analyticsBusy, setAnalyticsBusy] = useState(null)  // 'xlsx' | 'jsonl' — eksport analityczny
   // Tryb zaznaczania (multi-select): checkboxy na kartach + pasek akcji
   // zbiorczych (eksport zaznaczonych / usuń zaznaczone) na dole.
@@ -127,8 +98,11 @@ export default function Reports({ navigate }) {
   const toast = useToast()
   const confirm = useConfirm()
 
+  // Raporty usuniętych typów (v1.24) zostają w pamięci i w backupie, ale nie na liście.
+  const loadVisible = () => loadAll().filter(isActiveType)
+
   useEffect(() => {
-    setReports(loadAll())
+    setReports(loadVisible())
   }, [])
 
   // Debounce search input → query (150ms idle).
@@ -137,7 +111,7 @@ export default function Reports({ navigate }) {
     return () => clearTimeout(t)
   }, [queryInput])
 
-  const refresh = () => setReports(loadAll())
+  const refresh = () => setReports(loadVisible())
 
   // Sync — import paczki przez file picker.
   const handleImportClick = () => importInput.current?.click()
@@ -172,23 +146,6 @@ export default function Reports({ navigate }) {
       toast.error('Błąd backupu: ' + (e.message || e))
     } finally {
       setBackupBusy(false)
-    }
-  }
-
-  // Eksport REJESTRU lekcji projektowych do XLSX (jeden wiersz = jedna lekcja).
-  // `subset` (opcjonalny) — eksport tylko z zaznaczonych raportów (multi-select);
-  // brak = wszystkie raporty. buildLessonRegisterXlsx i tak bierze same lekcje.
-  const handleExportRegister = async (subset) => {
-    setXlsxBusy(true)
-    try {
-      const { blob, filename, count } = await buildLessonRegisterXlsx(subset || reports)
-      await shareOrDownload(blob, filename, `Rejestr ticketów z montażu (${count})`)
-      toast.success(`Rejestr gotowy — ${count} ${count === 1 ? 'ticket' : count < 5 ? 'tickety' : 'ticketów'}`)
-    } catch (e) {
-      if (e.code === 'EMPTY') toast.info(subset ? 'Wśród zaznaczonych nie ma ticketów' : 'Brak ticketów do eksportu')
-      else toast.error('Błąd eksportu: ' + (e.message || e))
-    } finally {
-      setXlsxBusy(false)
     }
   }
 
@@ -249,10 +206,7 @@ export default function Reports({ navigate }) {
   const PDF_BUILDERS = {
     commissioning: buildCommissioningPdf,
     service: buildServicePdf,
-    prototype: buildPrototypePdf,
     satfat: buildSatFatPdf,
-    complaint: buildComplaintPdf,
-    lesson: buildLessonPdf,
   }
 
   const handlePdf = async (r) => {
@@ -351,61 +305,18 @@ export default function Reports({ navigate }) {
     return a.id < b.id ? 1 : a.id > b.id ? -1 : 0
   }), [reports])
 
-  // Liczniki segmentów (do etykiet w przełączniku).
-  const segCounts = useMemo(() => {
-    let client = 0
-    let internal = 0
-    for (const r of reports) (typeCategory(r.type) === 'client' ? client++ : internal++)
-    return { all: reports.length, client, internal }
-  }, [reports])
-
-  // Zmiana segmentu odfiltrowuje chipy typów spoza strefy — usuń też ich
-  // zaznaczenia, żeby nie zostały „ukryte" aktywne filtry.
-  useEffect(() => {
-    if (segment === 'all') return
-    setTypeFilter((prev) => {
-      const next = new Set([...prev].filter((k) => typeCategory(k) === segment))
-      return next.size === prev.size ? prev : next
-    })
-  }, [segment])
-
-  // Kategorie faktycznie występujące w lekcjach (do chipów rejestru).
-  const lessonFilterActive = typeFilter.has('lesson')
-  const presentCategories = useMemo(() => {
-    const set = new Set()
-    for (const r of reports) if (r.type === 'lesson' && r.category) set.add(r.category)
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pl'))
-  }, [reports])
-
-  // Gdy wyłączysz filtr „Lekcja", wyczyść podfiltry rejestru.
-  useEffect(() => {
-    if (!lessonFilterActive) {
-      setCategoryFilter((s) => (s.size ? new Set() : s))
-      setSeverityFilter((s) => (s.size ? new Set() : s))
-    }
-  }, [lessonFilterActive])
-
-  // Chipy typów zawężone do aktywnej strefy.
-  const visibleTypeItems = useMemo(() => (
-    segment === 'all' ? TYPE_FILTER_ITEMS : TYPE_FILTER_ITEMS.filter((t) => typeCategory(t.key) === segment)
-  ), [segment])
-
-  // Apply segment + search + filters
+  // Apply search + filters
   const filtered = useMemo(() => {
     const q = normalize(query.trim())
     return sorted.filter((r) => {
-      if (segment !== 'all' && typeCategory(r.type) !== segment) return false
       if (typeFilter.size > 0 && !typeFilter.has(r.type)) return false
       const isCompleted = r.status === 'completed'
       const statusKey = isCompleted ? 'completed' : 'draft'
       if (statusFilter.size > 0 && !statusFilter.has(statusKey)) return false
-      // Podfiltry rejestru — zawężają WYŁĄCZNIE do pasujących lekcji.
-      if (categoryFilter.size > 0 && !(r.type === 'lesson' && categoryFilter.has(r.category))) return false
-      if (severityFilter.size > 0 && !(r.type === 'lesson' && lessonPoints(r).some((pt) => severityFilter.has(pt.severity)))) return false
       if (q && !getSearchableText(r).includes(q)) return false
       return true
     })
-  }, [sorted, segment, query, typeFilter, statusFilter, categoryFilter, severityFilter])
+  }, [sorted, query, typeFilter, statusFilter])
 
   // Zmiana filtra/wyszukiwania zdejmuje zaznaczenie z raportów, które zniknęły
   // z listy (v1.9, W2) — licznik „N zazn." mówi wtedy prawdę o tym, co widać
@@ -427,12 +338,10 @@ export default function Reports({ navigate }) {
     setter(next)
   }
 
-  // Reset wszystkich filtrów (segment + wyszukiwarka + typ + status + rejestr).
+  // Reset wszystkich filtrów (wyszukiwarka + typ + status).
   const clearAllFilters = () => {
-    setSegment('all')
     setQueryInput(''); setQuery('')
     setTypeFilter(new Set()); setStatusFilter(new Set())
-    setCategoryFilter(new Set()); setSeverityFilter(new Set())
   }
 
   const fmtUpdated = (iso) => {
@@ -444,10 +353,10 @@ export default function Reports({ navigate }) {
     return localDateOf(d)
   }
 
-  const hasFiltersActive = query.trim() || segment !== 'all' || typeFilter.size > 0 || statusFilter.size > 0 || categoryFilter.size > 0 || severityFilter.size > 0
+  const hasFiltersActive = query.trim() || typeFilter.size > 0 || statusFilter.size > 0
   // Licznik na przycisku „Filtry (N)" — liczy tylko to, co jest SCHOWANE w
-  // panelu (szukajka i segment są widoczne na stałe, więc się nie liczą).
-  const activeFilterCount = typeFilter.size + statusFilter.size + categoryFilter.size + severityFilter.size
+  // panelu (szukajka jest widoczna na stałe, więc się nie liczy).
+  const activeFilterCount = typeFilter.size + statusFilter.size
 
   return (
     <div className="space-y-4">
@@ -500,16 +409,6 @@ export default function Reports({ navigate }) {
                   >
                     {backupBusy ? '⏳ Pakowanie…' : '💾 Backup wszystkich raportów'}
                   </button>
-                  {reports.some((r) => r.type === 'lesson') && (
-                    <button
-                      role="menuitem"
-                      disabled={xlsxBusy}
-                      className="w-full text-left px-3 py-2.5 text-sm text-sure-dark dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"
-                      onClick={() => { setToolsOpen(false); handleExportRegister() }}
-                    >
-                      {xlsxBusy ? '⏳ Tworzenie arkusza…' : '📊 Rejestr ticketów → Excel'}
-                    </button>
-                  )}
                   {reports.length > 0 && (
                     <>
                       <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
@@ -565,32 +464,6 @@ export default function Reports({ navigate }) {
       </div>
 
       <section>
-        {/* Segment stref — nadrzędny podział listy */}
-        {sorted.length > 0 && (
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 mb-3">
-            {SEGMENTS.map((s) => {
-              const active = segment === s.key
-              const activeCls = s.key === 'client'
-                ? 'bg-sure-blue text-white shadow-sm'
-                : s.key === 'internal'
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'bg-white dark:bg-gray-600 text-sure-dark dark:text-gray-100 shadow-sm'
-              return (
-                <button
-                  key={s.key}
-                  onClick={() => setSegment(s.key)}
-                  className={
-                    'py-2 px-1 rounded-lg text-xs sm:text-sm font-medium transition ' +
-                    (active ? activeCls : 'text-gray-600 dark:text-gray-300 hover:text-sure-dark dark:hover:text-gray-100')
-                  }
-                >
-                  {s.label} <span className="opacity-70 tabular-nums">· {segCounts[s.key]}</span>
-                </button>
-              )
-            })}
-          </div>
-        )}
-
         {/* Search + filters — only show if there's anything to filter */}
         {sorted.length > 0 && (
           <div className="space-y-2 mb-4">
@@ -647,12 +520,9 @@ export default function Reports({ navigate }) {
 
             {filtersOpen && (<>
             <div className="flex flex-wrap gap-1.5">
-              {visibleTypeItems.map((t) => {
+              {TYPE_FILTER_ITEMS.map((t) => {
                 const active = typeFilter.has(t.key)
-                const cat = typeCategory(t.key)
-                const activeCls = cat === 'client'
-                  ? 'bg-sure-blue text-white border-transparent'
-                  : 'bg-violet-600 text-white border-transparent'
+                const activeCls = 'bg-sure-blue text-white border-transparent'
                 return (
                   <button
                     key={t.key}
@@ -689,55 +559,6 @@ export default function Reports({ navigate }) {
                 )
               })}
             </div>
-
-            {/* Podfiltry rejestru lekcji — widoczne tylko przy aktywnym filtrze
-                „Lekcja". Zamieniają listę w przeglądarkę rejestru: kategoria +
-                istotność. Kategorie brane z danych (te faktycznie użyte). */}
-            {lessonFilterActive && (
-              <div className="flex flex-wrap gap-1.5 items-center pl-1 border-l-2 border-sure-blue/30">
-                <span className="text-xs text-gray-500 dark:text-gray-400 pl-1.5">🎓 Rejestr:</span>
-                {presentCategories.map((cat) => {
-                  const active = categoryFilter.has(cat)
-                  return (
-                    <button
-                      key={cat}
-                      onClick={() => toggleFilter(categoryFilter, setCategoryFilter, cat)}
-                      className={
-                        'text-xs px-3 py-1.5 rounded-full font-medium transition border ' +
-                        (active
-                          ? 'bg-sure-blue text-white border-transparent'
-                          : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:border-gray-500')
-                      }
-                    >
-                      {cat}
-                    </button>
-                  )
-                })}
-                {presentCategories.length > 0 && <span className="w-px self-stretch bg-gray-200 dark:bg-gray-700 mx-1" />}
-                {LESSON_SEVERITIES.map((s) => {
-                  const active = severityFilter.has(s.key)
-                  const activeCls = s.key === 'critical'
-                    ? 'bg-red-600 text-white border-transparent'
-                    : s.key === 'major'
-                      ? 'bg-amber-500 text-white border-transparent'
-                      : 'bg-gray-500 text-white border-transparent'
-                  return (
-                    <button
-                      key={s.key}
-                      onClick={() => toggleFilter(severityFilter, setSeverityFilter, s.key)}
-                      className={
-                        'text-xs px-3 py-1.5 rounded-full font-medium transition border ' +
-                        (active
-                          ? activeCls
-                          : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:border-gray-500')
-                      }
-                    >
-                      {s.label}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
 
             </>)}
           </div>
@@ -881,14 +702,6 @@ export default function Reports({ navigate }) {
                   title="Eksportuj zaznaczone raporty do jednej paczki"
                 >
                   {backupBusy ? '⏳ Pakowanie…' : '📦 Eksportuj'}
-                </button>
-                <button
-                  onClick={() => handleExportRegister(filtered.filter((r) => selectedIds.has(r.id)))}
-                  disabled={selectedIds.size === 0 || xlsxBusy}
-                  className="btn-sm bg-white text-sure-dark border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600 disabled:opacity-40"
-                  title="Eksportuj rejestr XLSX tylko z zaznaczonych ticketów"
-                >
-                  {xlsxBusy ? '⏳ Arkusz…' : '📊 Rejestr'}
                 </button>
                 <button
                   onClick={() => handleBulkDelete(filtered)}

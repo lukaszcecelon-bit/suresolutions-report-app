@@ -43,7 +43,7 @@ export function suggestMachineNames(currentProject) {
 
 // ---- Klient / lokalizacja (od v0.52 wspólne dla WSZYSTKICH typów) ----
 // Wcześniej liczone tylko z raportów serwisowych — teraz klient jest w header,
-// więc podpowiedzi zbierają się też z uruchomień, odbiorów, prototypów i lekcji.
+// więc podpowiedzi zbierają się też z uruchomień i odbiorów.
 export const suggestClients = () => distinctRecent((r) => reportClient(r))
 
 // Locations narrowed by client
@@ -88,9 +88,8 @@ export function suggestPartNames() {
   return Array.from(out.entries()).sort((a, b) => b[1] - a[1]).map(([v]) => v)
 }
 
-// Numery części ze WSZYSTKICH miejsc, gdzie się pojawiają: części serwisowe,
-// reklamacje i numery z ticketów montażowych (v1.3). Wcześniej tylko serwis, więc
-// nowe pole „Numery części" w tickecie startowałoby bez żadnych podpowiedzi.
+// Numery katalogowe części serwisowych (v1.24: bez reklamacji i ticketów —
+// moduły usunięte).
 export function suggestPartCatalogNos() {
   const out = new Map()
   for (const r of loadAll()) {
@@ -101,15 +100,6 @@ export function suggestPartCatalogNos() {
       if (!out.has(t) || out.get(t) < ts) out.set(t, ts)
     }
     if (r.type === 'service') for (const p of (r.parts || [])) add(p.catalogNo)
-    if (r.type === 'complaint') add(r.partNo)
-    if (r.type === 'lesson') for (const p of (r.partNos || [])) add(p.no)
   }
   return Array.from(out.entries()).sort((a, b) => b[1] - a[1]).map(([v]) => v)
 }
-
-// ---- Prototype-specific ----
-export const suggestComponents = () => distinctRecent((r) => r.info?.component, (r) => r.type === 'prototype')
-
-// ---- Reklamacja ----
-// Dostawca (v0.52) — bez niego nie dało się policzyć reklamacji per dostawca.
-export const suggestSuppliers = () => distinctRecent((r) => r.supplier, (r) => r.type === 'complaint')

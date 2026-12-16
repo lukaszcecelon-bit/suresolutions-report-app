@@ -9,7 +9,7 @@
 //
 // Zasady (świadome, żeby dane dały się analizować też za dwa lata):
 //  • surowe wartości, nie sformatowane: czas w MINUTACH jako liczba, nie „3 h 20 min",
-//  • klucz + etykieta w osobnych kolumnach (istotnosc_key=critical / Istotność=Krytyczny),
+//  • klucz + etykieta w osobnych kolumnach (wynik_odbioru_key=accepted / Wynik odbioru=Zaakceptowano),
 //    bo etykiety z czasem się zmieniają, a klucze w danych nie,
 //  • PUSTA komórka = „nie dotyczy", NIE zero — inaczej średnie w Excelu kłamią,
 //  • każdy wiersz-dziecko wiezie report_id + datę + projekt + maszynę + klienta,
@@ -20,18 +20,13 @@
 // tabel przestawnych) oraz JSONL (klucze ASCII snake_case — dla Power BI /
 // Pythona). Każda kolumna zna oba nazewnictwa: `key` (PL) i `id` (snake).
 import { collectMediaIds, SCHEMA_VERSION } from './storage.js'
-import { reportClient, reportLocation, reportTimeRange, reportMinutes, travelKm, partNosLabel, lessonTopSeverity } from './reportFields.js'
+import { reportClient, reportLocation, reportTimeRange, reportMinutes, travelKm } from './reportFields.js'
 import { APP_VERSION } from './version.js'
-import { LESSON_SEVERITIES } from './settings.js'
 import { localDateOf } from './time.js'
 import {
   TYPE_SHORT, STATUS_LABELS, VISIT_STATUS_LABELS, PART_PRIORITY_LABELS,
   TEST_STATUS_LABELS, PUNCH_PRIORITY_LABELS, SATFAT_FINAL_LABELS,
-  POINT_RESULT_LABELS, PROTO_OVERALL_LABELS, PROTO_DECISION_LABELS,
-  SAMPLE_METHOD_LABELS,
 } from './reportMeta.js'
-
-const SEV_LABEL = Object.fromEntries(LESSON_SEVERITIES.map((s) => [s.key, s.label]))
 
 // ---------- Drobne narzędzia ----------
 const list = (v) => (Array.isArray(v) ? v : [])
@@ -108,18 +103,6 @@ function measures(r) {
     m.notes = list(r.conclusions).length
   }
 
-  if (r.type === 'prototype') {
-    const points = list(r.points)
-    m.points = points.length
-    m.pointsOk = points.filter((p) => p.result === 'ok').length
-    m.pointsNok = points.filter((p) => p.result === 'nok').length
-    m.pointsCond = points.filter((p) => p.result === 'cond').length
-    m.params = list(r.conditions?.params).length
-    m.notes = txt(r.observations) ? 1 : 0
-  }
-
-  if (r.type === 'lesson') m.notes = list(r.lessons).length
-
   return m
 }
 
@@ -189,34 +172,6 @@ const FACT_COLUMNS = [
   { key: 'wynik_key',      id: 'wynik_odbioru_key', width: 12, get: (r) => (r.type === 'satfat' ? txt(r.finalStatus) : '') },
   { key: 'Uczestnicy',     id: 'uczestnicy',       width: 11, get: (r, m) => m.participants ?? '' },
   { key: 'Dokument ref.',  id: 'dokument_ref',     width: 22, get: (r) => (r.type === 'satfat' ? txt(r.info?.referenceDoc) : '') },
-  // — prototyp —
-  { key: 'Podzespół',      id: 'podzespol',        width: 20, get: (r) => (r.type === 'prototype' ? txt(r.info?.component) : '') },
-  { key: 'Iteracja',       id: 'iteracja',         width: 9,  get: (r) => (r.type === 'prototype' ? (Number(r.info?.iteration) || 1) : '') },
-  { key: 'Metoda próbki',  id: 'metoda_probki',    width: 14, get: (r) => {
-    if (r.type !== 'prototype') return ''
-    return r.info?.sampleMethod === 'other'
-      ? (txt(r.info?.sampleMethodOther) || 'Inne')
-      : label(SAMPLE_METHOD_LABELS, r.info?.sampleMethod)
-  } },
-  { key: 'Punkty',         id: 'punkty',           width: 8,  get: (r, m) => m.points ?? '' },
-  { key: 'Punkty OK',      id: 'punkty_ok',        width: 10, get: (r, m) => m.pointsOk ?? '' },
-  { key: 'Punkty NOK',     id: 'punkty_nok',       width: 11, get: (r, m) => m.pointsNok ?? '' },
-  { key: 'Punkty warunkowo', id: 'punkty_cond',    width: 16, get: (r, m) => m.pointsCond ?? '' },
-  { key: 'Ocena ogólna',   id: 'ocena_ogolna',     width: 20, get: (r) => (r.type === 'prototype' ? label(PROTO_OVERALL_LABELS, r.overallResult) : '') },
-  { key: 'Decyzja',        id: 'decyzja',          width: 24, get: (r) => (r.type === 'prototype' ? label(PROTO_DECISION_LABELS, r.decision) : '') },
-  { key: 'decyzja_key',    id: 'decyzja_key',      width: 12, get: (r) => (r.type === 'prototype' ? txt(r.decision) : '') },
-  // — ticket z montażu (Lesson Learned) —
-  { key: 'Numery części',  id: 'numery_czesci',    width: 22, get: (r) => (r.type === 'lesson' ? partNosLabel(r) : '') },
-  { key: 'Etap wykrycia',  id: 'etap_wykrycia',    width: 14, get: (r) => (r.type === 'lesson' ? txt(r.stage) : '') },
-  { key: 'Kategoria błędu', id: 'kategoria_bledu', width: 20, get: (r) => (r.type === 'lesson' ? txt(r.category) : '') },
-  { key: 'Istotność',      id: 'istotnosc',        width: 12, get: (r) => (r.type === 'lesson' ? label(SEV_LABEL, lessonTopSeverity(r)) : '') },
-  { key: 'istotnosc_key',  id: 'istotnosc_key',    width: 13, get: (r) => (r.type === 'lesson' ? txt(lessonTopSeverity(r)) : '') },
-  { key: 'Nr rysunku',     id: 'nr_rysunku',       width: 14, get: (r) => (r.type === 'lesson' ? txt(r.drawingNo) : '') },
-  // — reklamacja —
-  { key: 'Część',          id: 'czesc',            width: 20, get: (r) => (r.type === 'complaint' ? txt(r.partNo) : '') },
-  { key: 'Dostawca',       id: 'dostawca',         width: 20, get: (r) => (r.type === 'complaint' ? txt(r.supplier) : '') },
-  { key: 'Kategoria wady', id: 'kategoria_wady',   width: 20, get: (r) => (r.type === 'complaint' ? txt(r.defectCategory) : '') },
-  { key: 'Blokuje montaż', id: 'blokuje_montaz',   width: 14, get: (r) => (r.type === 'complaint' ? (r.blocksAssembly ? 'TAK' : 'nie') : '') },
   // — meta —
   { key: 'Utworzono',      id: 'utworzono',        width: 21, get: (r) => txt(r.createdAt) },
   { key: 'Zaktualizowano', id: 'zaktualizowano',   width: 21, get: (r) => txt(r.updatedAt) },
@@ -313,35 +268,6 @@ const CHILD_TABLES = [
     rows: (r) => list(r.punchlist),
   },
   {
-    sheet: 'Punkty prototypu',
-    id: 'punkty_prototypu',
-    types: ['prototype'],
-    columns: [
-      { key: 'Nr',         id: 'nr',         width: 6,  get: (p, i) => i + 1 },
-      { key: 'Opis',       id: 'opis',       width: 50, get: (p) => txt(p.description) },
-      { key: 'Wynik',      id: 'wynik',      width: 12, get: (p) => label(POINT_RESULT_LABELS, p.result) },
-      { key: 'wynik_key',  id: 'wynik_key',  width: 11, get: (p) => txt(p.result) },
-      { key: 'Komentarz',  id: 'komentarz',  width: 40, get: (p) => txt(p.comment) },
-      { key: 'Zdjęcia',    id: 'zdjecia',    width: 8,  get: (p) => countImages(p.media) },
-    ],
-    rows: (r) => list(r.points),
-  },
-  {
-    // Parametry testu prototypu — pary klucz/wartość. To najbliżej realnych
-    // danych eksperymentalnych: zestawione z wynikami punktów pokazują, który
-    // parametr chodzi w parze z NOK.
-    sheet: 'Parametry',
-    id: 'parametry',
-    types: ['prototype'],
-    columns: [
-      { key: 'Podzespół', id: 'podzespol', width: 20, get: (p, i, r) => txt(r.info?.component) },
-      { key: 'Iteracja',  id: 'iteracja',  width: 9,  get: (p, i, r) => Number(r.info?.iteration) || 1 },
-      { key: 'Parametr',  id: 'parametr',  width: 26, get: (p) => txt(p.key) },
-      { key: 'Wartość',   id: 'wartosc',   width: 20, get: (p) => txt(p.value) },
-    ],
-    rows: (r) => list(r.conditions?.params),
-  },
-  {
     // Wszystkie wpisy opisowe w jednym miejscu — jedna kolumna „Źródło"
     // zastępuje osobne arkusze na obserwacje, rekomendacje i wnioski.
     sheet: 'Notatki',
@@ -369,11 +295,6 @@ const CHILD_TABLES = [
         push(r.conclusions, 'Wniosek')
       } else if (r.type === 'satfat') {
         push(r.conclusions, 'Wniosek')
-      } else if (r.type === 'lesson') {
-        push(r.lessons, 'Wniosek z ticketu')
-      } else if (r.type === 'prototype' && txt(r.observations)) {
-        // Prototyp trzyma obserwacje jako jeden blok tekstu, nie listę rekordów.
-        out.push({ source: 'Obserwacja', index: 1, text: r.observations, media: r.observationsMedia })
       }
       return out
     },
