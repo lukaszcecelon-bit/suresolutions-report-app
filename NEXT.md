@@ -3,7 +3,7 @@ Następna partia: v1.42 — P2: numerowane znaczniki z legendą (D27) | model: O
 Postęp: zakres D27 12/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7; v1.38: C4; v1.39: audyt-D9, P6; v1.40: P14; v1.41: P13)
 
 ## Stan (2026-12-17, partia 14)
-- v1.41 zacommitowana na `fix/partia-2-pdf-data`, NIE na produkcji (produkcja = v1.40, `main` = efee19a). Deploy (push do `main`) — za zgodą człowieka.
+- v1.41 na produkcji (`main` = 9925a16, CI z E2E i deploy OK, strona serwuje v1.41). Deploy (push do `main`) — za zgodą człowieka.
 - P13 (D32): „Udostępnij”/„Pobierz” w oknie podglądu wysyłają zapamiętany plik podglądu (`sharePreview`/`downloadPreview` w `useReportPage`), z bramką braków; raport zmieniony od podglądu (`previewStale`) → baner „podgląd nieaktualny”, przycisk „↻ Odśwież podgląd” buduje go od nowa, nic nie wychodzi.
 - Testy: 2 nowe E2E P13 (na v1.40 padają: ponowne generowanie daje inny skrót pliku; brak banera). Pełny zestaw 116/116, build OK. Baner obejrzany w podglądzie 375 px (tryb ciemny).
 - Otwarte: na iPhonie v1.31–v1.41 niesprawdzone (w tym udostępnianie z podglądu bez ponownego generowania) (VoiceOver, pasek edytora). Pozostałe okna (PdfPreview, LoadingOverlay, Reports, CommissioningReport — w tym okno zatrzymania) bez `useModalFocus` — poza Z34.
