@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useToast, useConfirm } from './Toast.jsx'
 import { releaseCanvas, releaseImage } from '../../utils/imageScale.js'
+import { useModalFocus } from '../../utils/useModalFocus.js'
 
+// `label` — nazwa dla czytnika ekranu (E10 / audyt-D9, v1.39: było „red”).
 const COLORS = [
-  { key: 'red',    value: '#EF4444' },
-  { key: 'yellow', value: '#F59E0B' },
-  { key: 'green',  value: '#10B981' },
-  { key: 'blue',   value: '#3D70B2' },
-  { key: 'black',  value: '#111827' },
-  { key: 'white',  value: '#FFFFFF' },
+  { key: 'red',    value: '#EF4444', label: 'czerwony' },
+  { key: 'yellow', value: '#F59E0B', label: 'żółty' },
+  { key: 'green',  value: '#10B981', label: 'zielony' },
+  { key: 'blue',   value: '#3D70B2', label: 'niebieski' },
+  { key: 'black',  value: '#111827', label: 'czarny' },
+  { key: 'white',  value: '#FFFFFF', label: 'biały' },
 ]
 
 // Preset thickness in *screen CSS pixels at fit-zoom*. On draw we convert to
@@ -1210,18 +1212,47 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
   const cancel = () => { if (!savingRef.current) onCancel() }
 
+  // Z34 / audyt-D9 (v1.39): edytor jest oknem dialogowym — fokus w nim, strona
+  // pod spodem zasłonięta przed czytnikiem. Escape cofa krok bez utraty pracy
+  // (kadr → rysowanie, zaznaczenie → brak); edytora nie zamyka — „Anuluj”
+  // porzuca adnotacje bez pytania, więc nie może go wywołać przypadkowy klawisz.
+  const dialogRef = useRef(null)
+  useModalFocus(dialogRef, {
+    onEscape: () => {
+      if (savingRef.current) return
+      if (mode === 'crop') cancelCrop()
+      else if (selectedId) setSelectedId(null)
+    },
+  })
+
   const zoomPct = baseSize.w ? Math.round((view.scale / (fitScale() || 1)) * 100) : 100
   const textScreen = textEditor ? toScreen(textEditor.ix, textEditor.iy) : null
 
+  // P6 (audyt v1.29, v1.39): każdy cel dotykowy ≥ 44 × 44 px (HIG, jak .btn-icon),
+  // paski omijają wcięcia ekranu (safe-area: wycięcie, pasek gestów iPhone'a).
+  const btn = 'min-h-[44px] rounded transition '
+  const sideInsets = { paddingLeft: 'max(0.5rem, env(safe-area-inset-left))', paddingRight: 'max(0.5rem, env(safe-area-inset-right))' }
+  const bottomBarStyle = { ...sideInsets, paddingBottom: 'calc(0.375rem + env(safe-area-inset-bottom))' }
+
   return (
-    <div className="fixed inset-0 bg-black z-[60] flex flex-col select-none">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Edytor zdjęcia"
+      data-testid="photo-annotator"
+      className="fixed inset-0 bg-black z-[60] flex flex-col select-none focus:outline-none"
+    >
       {/* Top bar */}
-      <div className="flex items-center justify-between px-3 py-2 bg-gray-900 text-white">
-        <button onClick={cancel} disabled={saving} className="text-sm px-3 py-1.5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-40">Anuluj</button>
-        <div className="text-sm font-medium">
+      <div
+        className="flex items-center justify-between gap-2 py-1 bg-gray-900 text-white"
+        style={{ ...sideInsets, paddingTop: 'max(0.25rem, env(safe-area-inset-top))' }}
+      >
+        <button onClick={cancel} disabled={saving} className={btn + 'text-sm px-4 bg-white/10 hover:bg-white/20 disabled:opacity-40'}>Anuluj</button>
+        <div className="text-sm font-medium truncate">
           {mode === 'crop' ? 'Kadrowanie' : selectedShape ? 'Edycja zaznaczonego' : 'Adnotacje'}
         </div>
-        <button onClick={save} disabled={saving || !ready} className="text-sm px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 font-medium disabled:opacity-40">Zapisz</button>
+        <button onClick={save} disabled={saving || !ready} className={btn + 'text-sm px-5 bg-emerald-600 hover:bg-emerald-700 font-medium disabled:opacity-40'}>Zapisz</button>
       </div>
 
       {/* A2: blokada całego edytora na czas zapisu — z widocznym wskaźnikiem. */}
@@ -1236,7 +1267,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
         <div className="absolute inset-0 z-30 bg-black/80 flex flex-col items-center justify-center gap-4 px-6 text-center text-white" role="alert" data-testid="annotator-load-error">
           <div className="text-base font-medium">Nie udało się otworzyć zdjęcia do edycji.</div>
           <div className="text-sm text-white/80">Plik może być uszkodzony albo w formacie, którego ta przeglądarka nie wyświetla. Zdjęcie w raporcie zostaje bez zmian.</div>
-          <button onClick={onCancel} className="text-sm px-4 py-2 rounded bg-white/15 hover:bg-white/25 font-medium">Zamknij</button>
+          <button onClick={onCancel} className={btn + 'text-sm px-5 bg-white/15 hover:bg-white/25 font-medium'}>Zamknij</button>
         </div>
       )}
 
@@ -1251,15 +1282,17 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
           onWheel={onWheel}
           className="absolute inset-0 w-full h-full"
           style={{ touchAction: 'none', cursor: tool === 'pan' ? 'grab' : selectedShape ? 'move' : 'crosshair' }}
+          role="img"
+          aria-label="Zdjęcie z adnotacjami"
         />
 
         {/* Floating zoom controls (hidden in crop mode) */}
         {mode === 'draw' && (
-          <div className="absolute top-2 right-2 flex flex-col gap-1 bg-gray-900/80 backdrop-blur rounded-lg p-1 text-white">
-            <button onClick={() => zoomButton(1.3)} className="w-9 h-9 rounded hover:bg-white/15 text-lg leading-none" aria-label="Powiększ">＋</button>
+          <div className="absolute top-2 right-2 flex flex-col gap-0.5 bg-gray-900/80 backdrop-blur rounded-lg p-0.5 text-white">
+            <button onClick={() => zoomButton(1.3)} className="w-11 h-11 rounded hover:bg-white/15 text-lg leading-none" aria-label="Powiększ">＋</button>
             <div className="text-[10px] text-center tabular-nums text-white/70">{zoomPct}%</div>
-            <button onClick={() => zoomButton(1 / 1.3)} className="w-9 h-9 rounded hover:bg-white/15 text-lg leading-none" aria-label="Pomniejsz">－</button>
-            <button onClick={fitView} className="w-9 h-9 rounded hover:bg-white/15 text-sm leading-none" title="Dopasuj" aria-label="Dopasuj do ekranu">⤢</button>
+            <button onClick={() => zoomButton(1 / 1.3)} className="w-11 h-11 rounded hover:bg-white/15 text-lg leading-none" aria-label="Pomniejsz">－</button>
+            <button onClick={fitView} className="w-11 h-11 rounded hover:bg-white/15 text-sm leading-none" title="Dopasuj" aria-label="Dopasuj do ekranu">⤢</button>
           </div>
         )}
 
@@ -1281,12 +1314,13 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
                 if (e.key === 'Escape') { e.preventDefault(); cancelText() }
               }}
               placeholder="Wpisz tekst…"
+              aria-label="Tekst adnotacji"
               rows={2}
               className="w-52 text-sm rounded-lg border-2 border-sure-blue bg-white text-gray-900 px-2 py-1.5 shadow-xl resize-none focus:outline-none"
             />
             <div className="flex gap-1 mt-1">
-              <button onMouseDown={(e) => e.preventDefault()} onClick={commitText} className="flex-1 text-xs px-2 py-1.5 rounded bg-emerald-600 text-white hover:bg-emerald-700 font-medium">Gotowe</button>
-              <button onMouseDown={(e) => e.preventDefault()} onClick={cancelText} className="text-xs px-3 py-1.5 rounded bg-white/90 text-gray-700 hover:bg-white border border-gray-300">Anuluj</button>
+              <button onMouseDown={(e) => e.preventDefault()} onClick={commitText} className={btn + 'flex-1 text-sm px-2 bg-emerald-600 text-white hover:bg-emerald-700 font-medium'}>Gotowe</button>
+              <button onMouseDown={(e) => e.preventDefault()} onClick={cancelText} className={btn + 'text-sm px-3 bg-white/90 text-gray-700 hover:bg-white border border-gray-300'}>Anuluj</button>
             </div>
           </div>
         )}
@@ -1294,70 +1328,81 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
       {/* Bottom toolbar */}
       {mode === 'crop' ? (
-        <div className="bg-gray-900 text-white px-3 py-3 flex items-center gap-2">
+        <div className="bg-gray-900 text-white pt-2 flex items-center gap-2" style={bottomBarStyle} data-testid="annotator-toolbar">
           <div className="text-xs text-white/70 flex-1">Przeciągnij ramkę i narożniki, aby przyciąć.</div>
-          <button onClick={cancelCrop} className="px-3 py-2 rounded text-sm bg-white/10 hover:bg-white/20">Anuluj kadr</button>
+          <button onClick={cancelCrop} className={btn + 'px-3 text-sm bg-white/10 hover:bg-white/20'}>Anuluj kadr</button>
           {/* Nie `onClick={applyCrop}`: zdarzenie trafiałoby jako lista kształtów
               (v1.30–v1.33: kadr stosowany do połowy, potem drugi raz przy „Zapisz"). */}
-          <button onClick={() => applyCrop()} className="px-4 py-2 rounded text-sm bg-sure-blue hover:bg-blue-700 font-medium">Zastosuj kadr</button>
+          <button onClick={() => applyCrop()} className={btn + 'px-4 text-sm bg-sure-blue hover:bg-blue-700 font-medium'}>Zastosuj kadr</button>
         </div>
       ) : (
-        <div className="bg-gray-900 text-white px-2 py-2 space-y-2">
+        // Te same rzędy co do v1.38, ale ciaśniejsze odstępy — wyższe przyciski
+        // zabierają zdjęciu jak najmniej miejsca. Ikony są aria-hidden: czytnik
+        // czyta podpis („Strzałka”), nie nazwę znaku.
+        <div className="bg-gray-900 text-white pt-1.5 space-y-1" style={bottomBarStyle} data-testid="annotator-toolbar">
           {/* Tools */}
-          <div className="flex gap-1 overflow-x-auto">
+          <div className="flex gap-1" role="group" aria-label="Narzędzie">
             {TOOLS.map((t) => (
               <button
                 key={t.key}
                 onClick={() => { setTool(t.key); if (t.key !== 'text' && textEditor) commitText() }}
-                className={'flex-1 min-w-[58px] px-2 py-2 rounded text-xs flex flex-col items-center gap-0.5 transition ' +
+                className={btn + 'flex-1 min-w-0 px-0.5 py-1 text-[11px] leading-tight flex flex-col items-center justify-center gap-0.5 ' +
                   (tool === t.key ? 'bg-sure-blue text-white' : 'bg-white/10 hover:bg-white/20')}
                 aria-pressed={tool === t.key}
               >
-                <span className="text-base leading-none">{t.icon}</span>
+                <span className="text-base leading-none" aria-hidden="true">{t.icon}</span>
                 <span>{t.label}</span>
               </button>
             ))}
           </div>
 
-          {/* Colors */}
-          <div className="flex gap-1 items-center">
-            <div className="text-[10px] uppercase tracking-wider text-white/60 mr-1">Kolor</div>
+          {/* Colors — cel 44 px, kółko w środku jak dawniej */}
+          <div className="flex gap-1 items-center" role="group" aria-label="Kolor">
+            <div className="text-[10px] uppercase tracking-wider text-white/60 mr-1" aria-hidden="true">Kolor</div>
             {COLORS.map((c) => (
               <button
                 key={c.key}
                 onClick={() => handleColor(c.value)}
-                className={'w-8 h-8 rounded-full border-2 transition ' + (color === c.value ? 'border-white scale-110' : 'border-white/30')}
-                style={{ background: c.value }}
-                aria-label={c.key}
-              />
+                className="w-11 h-11 shrink-0 flex items-center justify-center rounded-full"
+                aria-label={`Kolor ${c.label}`}
+                aria-pressed={color === c.value}
+              >
+                <span
+                  className={'w-8 h-8 rounded-full border-2 transition ' + (color === c.value ? 'border-white scale-110' : 'border-white/30')}
+                  style={{ background: c.value }}
+                  aria-hidden="true"
+                />
+              </button>
             ))}
           </div>
 
           {/* Widths + undo/redo */}
           <div className="flex gap-1 items-center">
-            <div className="text-[10px] uppercase tracking-wider text-white/60 mr-1">Grubość</div>
-            {WIDTHS.map((w) => (
-              <button
-                key={w.key}
-                onClick={() => handleWidth(w.px)}
-                className={'flex-1 px-2 py-1.5 rounded text-xs transition ' + (width === w.px ? 'bg-sure-blue text-white' : 'bg-white/10 hover:bg-white/20')}
-                aria-pressed={width === w.px}
-              >
-                {w.label}
-              </button>
-            ))}
-            <button onClick={undo} disabled={!canUndo} className="px-3 py-1.5 rounded text-xs bg-white/10 hover:bg-white/20 disabled:opacity-30" title="Cofnij">↶</button>
-            <button onClick={redo} disabled={!canRedo} className="px-3 py-1.5 rounded text-xs bg-white/10 hover:bg-white/20 disabled:opacity-30" title="Ponów">↷</button>
+            <div className="flex gap-1 items-center flex-1 min-w-0" role="group" aria-label="Grubość">
+              <div className="text-[10px] uppercase tracking-wider text-white/60 mr-1" aria-hidden="true">Grubość</div>
+              {WIDTHS.map((w) => (
+                <button
+                  key={w.key}
+                  onClick={() => handleWidth(w.px)}
+                  className={btn + 'flex-1 min-w-0 px-1 text-xs ' + (width === w.px ? 'bg-sure-blue text-white' : 'bg-white/10 hover:bg-white/20')}
+                  aria-pressed={width === w.px}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </div>
+            <button onClick={undo} disabled={!canUndo} className={btn + 'w-11 shrink-0 text-lg leading-none bg-white/10 hover:bg-white/20 disabled:opacity-30'} title="Cofnij" aria-label="Cofnij">↶</button>
+            <button onClick={redo} disabled={!canRedo} className={btn + 'w-11 shrink-0 text-lg leading-none bg-white/10 hover:bg-white/20 disabled:opacity-30'} title="Ponów" aria-label="Ponów">↷</button>
           </div>
 
           {/* P7: obwódka strzałek, figur i linii (osobno od grubości) */}
           <div className="flex gap-1 items-center" role="group" aria-label="Obwódka">
-            <div className="text-[10px] uppercase tracking-wider text-white/60 mr-1">Obwódka</div>
+            <div className="text-[10px] uppercase tracking-wider text-white/60 mr-1" aria-hidden="true">Obwódka</div>
             {OUTLINES.map((o) => (
               <button
                 key={o.key}
                 onClick={() => handleOutline(o.px)}
-                className={'flex-1 px-2 py-1.5 rounded text-xs transition ' + (outline === o.px ? 'bg-sure-blue text-white' : 'bg-white/10 hover:bg-white/20')}
+                className={btn + 'flex-1 min-w-0 px-1 text-xs ' + (outline === o.px ? 'bg-sure-blue text-white' : 'bg-white/10 hover:bg-white/20')}
                 aria-pressed={outline === o.px}
                 aria-label={`Obwódka ${o.label.toLowerCase()}`}
               >
@@ -1368,9 +1413,9 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
           {/* Transforms */}
           <div className="flex gap-1 items-center">
-            <button onClick={enterCrop} className="flex-1 px-2 py-1.5 rounded text-xs bg-white/10 hover:bg-white/20">✂ Kadruj</button>
-            <button onClick={rotateCW} className="flex-1 px-2 py-1.5 rounded text-xs bg-white/10 hover:bg-white/20">⟳ Obróć</button>
-            <button onClick={clearAll} disabled={!shapes.length} className="flex-1 px-2 py-1.5 rounded text-xs bg-red-700/60 hover:bg-red-700 disabled:opacity-30">Wyczyść</button>
+            <button onClick={enterCrop} className={btn + 'flex-1 px-2 text-xs bg-white/10 hover:bg-white/20'}><span aria-hidden="true">✂ </span>Kadruj</button>
+            <button onClick={rotateCW} className={btn + 'flex-1 px-2 text-xs bg-white/10 hover:bg-white/20'}><span aria-hidden="true">⟳ </span>Obróć</button>
+            <button onClick={clearAll} disabled={!shapes.length} className={btn + 'flex-1 px-2 text-xs bg-red-700/60 hover:bg-red-700 disabled:opacity-30'}>Wyczyść</button>
           </div>
 
           {/* Selection row */}
@@ -1378,10 +1423,10 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
             <div className="flex gap-1 items-center pt-1 border-t border-white/10">
               <div className="text-[10px] uppercase tracking-wider text-sky-300 mr-1">Zaznaczone</div>
               {selectedShape.type === 'text' && (
-                <button onClick={() => openTextEditor(selectedShape.id)} className="px-3 py-1.5 rounded text-xs bg-sky-700 hover:bg-sky-600">✎ Edytuj tekst</button>
+                <button onClick={() => openTextEditor(selectedShape.id)} className={btn + 'px-3 text-xs bg-sky-700 hover:bg-sky-600'}><span aria-hidden="true">✎ </span>Edytuj tekst</button>
               )}
-              <button onClick={() => setSelectedId(null)} className="px-3 py-1.5 rounded text-xs bg-white/10 hover:bg-white/20">Odznacz</button>
-              <button onClick={deleteSelected} className="ml-auto px-3 py-1.5 rounded text-xs bg-red-600 hover:bg-red-700 font-medium">🗑 Usuń zaznaczony</button>
+              <button onClick={() => setSelectedId(null)} className={btn + 'px-3 text-xs bg-white/10 hover:bg-white/20'}>Odznacz</button>
+              <button onClick={deleteSelected} className={btn + 'ml-auto px-3 text-xs bg-red-600 hover:bg-red-700 font-medium'}><span aria-hidden="true">🗑 </span>Usuń zaznaczony</button>
             </div>
           )}
         </div>

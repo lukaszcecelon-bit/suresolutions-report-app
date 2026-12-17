@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { readPackage, importPackage } from '../../utils/syncPackage.js'
+import { useModalFocus } from '../../utils/useModalFocus.js'
 import { useToast } from './Toast.jsx'
 import ToggleGroup from './ToggleGroup.jsx'
 import { TYPE_LABELS, TYPE_ICONS } from '../../utils/reportMeta.js'
@@ -12,10 +13,22 @@ const typeLabel = (t) => `${TYPE_ICONS[t] || '📄'} ${TYPE_LABELS[t] || t}`
 // Wrap` żył wewnątrz komponentu → przy każdym renderze był nowym typem, więc
 // React remontował całą treść (reset scrolla listy konfliktów i utrata focusu
 // przy każdym tapnięciu w toggle rozwiązania konfliktu).
-function Wrap({ children }) {
+// Z34 / audyt-D9 (v1.39): okno dialogowe dla czytnika ekranu, fokus uwięziony
+// w oknie, Escape = „Zamknij” (w trakcie wczytywania i importu — nic).
+// Wrap zostaje tym samym elementem przez wszystkie stany, więc fokus nie skacze.
+const TITLE_ID = 'package-import-title'
+function Wrap({ children, onEscape }) {
+  const ref = useRef(null)
+  useModalFocus(ref, { onEscape })
   return (
     <div className="fixed inset-0 bg-black/60 z-[110] flex items-end sm:items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-xl w-full max-w-lg p-5 space-y-4 max-h-[calc(100vh-2rem)] overflow-y-auto fade-in">
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={TITLE_ID}
+        className="bg-white dark:bg-gray-800 rounded-xl w-full max-w-lg p-5 space-y-4 max-h-[calc(100vh-2rem)] overflow-y-auto fade-in focus:outline-none"
+      >
         {children}
       </div>
     </div>
@@ -117,7 +130,7 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
       <Wrap>
         <div className="flex items-center gap-3 py-4">
           <div className="w-8 h-8 border-4 border-sure-blue/20 border-t-sure-blue rounded-full animate-spin shrink-0" />
-          <div className="text-sm text-gray-700 dark:text-gray-200">
+          <div id={TITLE_ID} className="text-sm text-gray-700 dark:text-gray-200">
             {state === 'reading' ? 'Wczytywanie paczki…' : 'Importowanie raportów…'}
           </div>
         </div>
@@ -127,8 +140,8 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
 
   if (state === 'error') {
     return (
-      <Wrap>
-        <h3 className="text-lg font-bold text-red-600 dark:text-red-400">Błąd importu</h3>
+      <Wrap onEscape={onClose}>
+        <h3 id={TITLE_ID} className="text-lg font-bold text-red-600 dark:text-red-400">Błąd importu</h3>
         <p className="text-sm text-gray-700 dark:text-gray-300">{error}</p>
         <div className="flex justify-end">
           <button onClick={onClose} className="btn-secondary">Zamknij</button>
@@ -139,8 +152,8 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
 
   if (state === 'done') {
     return (
-      <Wrap>
-        <h3 className="text-lg font-bold text-sure-dark dark:text-gray-100">✓ Import zakończony</h3>
+      <Wrap onEscape={handleClose}>
+        <h3 id={TITLE_ID} className="text-lg font-bold text-sure-dark dark:text-gray-100">✓ Import zakończony</h3>
         <div className="text-sm text-gray-700 dark:text-gray-300 space-y-1">
           <div>Zaimportowano: <strong>{result.imported.length}</strong> raport(ów)</div>
           {result.skipped.length > 0 && (
@@ -163,9 +176,9 @@ export default function PackageImportDialog({ file, onClose, onImported }) {
   const removedEntries = Object.entries(payload?.removed || {})
 
   return (
-    <Wrap>
+    <Wrap onEscape={onClose}>
       <div>
-        <h3 className="text-lg font-bold text-sure-dark dark:text-gray-100">
+        <h3 id={TITLE_ID} className="text-lg font-bold text-sure-dark dark:text-gray-100">
           {isSingle ? 'Importowanie raportu' : 'Importowanie kopii zapasowej'}
         </h3>
         <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">

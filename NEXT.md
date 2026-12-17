@@ -1,12 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: v1.39 — audyt-D9 (dostępność edytora, „Dalej” w samouczku, miniatura otwiera edycję) + P6 przyciski 44 px (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D27 8/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7; v1.38: C4)
+Następna partia: v1.40 — P14: chwila wznowienia oddzielona od opisu zatrzymania (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D27 10/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7; v1.38: C4; v1.39: audyt-D9, P6)
 
-## Stan (2026-12-16, partia 11)
-- v1.38 gotowe: C4 — załącznik zdjęć PDF zawsze 2 na stronę (D29). `drawPhotoAppendix` (`src/utils/pdf/core.js`): każde zdjęcie ma pół strony (na stronie z nagłówkiem — pół miejsca pod nim), sprawdzenie miejsca liczy dokładnie to, co rysuje (dawniej +2,5 mm → zdjęcie 4:3 z opisem samo na stronie). Opis do 2 linii: rozmiar bez zmian (118 mm); dłuższy zmniejsza zdjęcie (min. 60 mm). Nagłówek trzyma miejsce na pierwsze dostępne zdjęcie.
-- Testy: nowy E2E C4 (pada na v1.37 i na wersji pośredniej bez strony z nagłówkiem); pełny zestaw 108/108, build OK. Porównanie 20 PDF-ów przed/po: 18 identycznych, C2 3→2 strony, P1 4→3 — tekst ten sam, inny tylko podział stron; render stron obejrzany.
-- Otwarte (świadomie): notki „niedostępne” na stronie z nagłówkiem zabierają miejsce — przy brakach drugie zdjęcie może przejść na następną stronę.
-- v1.38 na produkcji: `main` = e12d2ae, deploy OK (strona serwuje v1.38). Deploy (push do `main`) — za zgodą człowieka. Na iPhonie v1.31–v1.38 niesprawdzone; na telefonie niesprawdzony też rząd „Obwódka” w edytorze (~32 px, pasek przebuduje P6 w v1.39).
+## Stan (2026-12-17, partia 12)
+- v1.39 gotowe (lokalnie, NIE na produkcji): audyt-D9 + P6. Wspólny hook `src/utils/useModalFocus.js` (fokus do okna, Tab w oknie, Escape, powrót fokusu, stos okien — klawisze ma tylko górne) w potwierdzeniach (Toast), edytorze zdjęcia, imporcie paczki i przewodniku; okna mają `role="dialog"` + `aria-modal`. Edytor: kolory po polsku, ikony `aria-hidden`, Cofnij/Ponów z nazwą, Escape wg D30. Przewodnik: „Wstecz” trzyma miejsce (niewidoczny w kroku 1), „Dalej” nie skacze. Dotknięcie miniatury otwiera edytor (`media-thumb`). P6: każdy przycisk edytora ≥ 44 × 44 px, paski z `env(safe-area-inset-*)`, te same rzędy z ciaśniejszymi odstępami.
+- Testy: 4 nowe E2E (padają na v1.38); 8 odwołań `✂ Kadruj`/`⟳ Obróć` → `Kadruj`/`Obróć`. Pełny zestaw 112/112, build OK. Wygląd paska nie oglądany na oko (rozmiary i brak przepełnienia przy 375 × 667 sprawdza test).
+- Otwarte: deploy v1.39 (push do `main`) — czeka na zgodę człowieka; `main` = e12d2ae (v1.38). Na iPhonie v1.31–v1.39 niesprawdzone (VoiceOver, pasek edytora). Pozostałe okna (PdfPreview, LoadingOverlay, Reports, CommissioningReport) bez `useModalFocus` — poza Z34.
+- Otwarte (świadomie): notki „niedostępne” na stronie z nagłówkiem załącznika PDF zabierają miejsce — przy brakach drugie zdjęcie może przejść na następną stronę.
 - Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu — przy konflikcie kart edycja nadal ginie tą drogą.
 - Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P13/P14`).
 - Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = obwódka kształtów (zrobione). Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
@@ -31,6 +31,7 @@ Postęp: zakres D27 8/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C
 | D27 | Zakres po D25 = cała reszta audytu, kolejność błędy → drobne → średnie: v1.36 C2, audyt-D6, -D7, -D8; v1.37 C5, reszta E6, P7; v1.38 C4; v1.39 audyt-D9 + P6; potem P14, P13, P2 — każda osobno | człowiek 2026-12-16: zaznaczył wszystkie 4 grupy; podział na partie i kolejność — domyślne wykonawcy |
 | D23 | Zdjęcia > 16 MP: zostaje pomniejszenie do ~16 MP przy edycji, nie trzymamy oryginału 48 MP (A19 nie robimy) | człowiek 2026-12-16: „4. A” |
 | D29 | Załącznik zdjęć PDF: zawsze 2 na stronę, bez ustawienia „1 albo 2” | człowiek 2026-12-16: „Zawsze 2” (wariant z opcją w Ustawieniach odrzucony) |
+| D30 | Escape w edytorze zdjęcia nie zamyka edytora: kadr → rysowanie, zaznaczenie → brak; zamyka tylko „Anuluj”/„Zapisz”. Inne okna: Escape = zamknij (import — nie w trakcie wczytywania/importu) | „Anuluj” porzuca adnotacje bez pytania; domyślne wykonawcy v1.39 |
 | D28 | Obwódka P7 tylko dla kształtów z polem `o` (px obrazu); kształty sprzed v1.37 bez obwódki; nowe domyślnie „Cienka”; kolor obwódki = biały albo ciemny, ten z większym kontrastem do koloru kształtu; tekst zostaje z własnym obrysem | ponowny zapis starego zdjęcia nie może zmienić jego wyglądu; szczegóły — domyślne wykonawcy |
 
 ## Cel i środowisko
@@ -40,6 +41,5 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- v1.40 — P14: chwila wznowienia oddzielona od opisu zatrzymania | model: Opus high
 - v1.41 — P13: udostępnianie dokładnie tej wersji PDF, która była w podglądzie | model: Opus high
 - v1.42 — P2: numerowane znaczniki z legendą | model: Opus high

@@ -659,6 +659,17 @@ wartości osiadał w bazie na stałe. Lista zapełniała się szkicami-widmami.
   napisu zależy tylko od kształtu (nie od ekranu), uchwyt uwzględnia liczbę
   wierszy; drugi palec albo `pointercancel` cofa przesunięcie w toku; grot
   krótkiej strzałki najwyżej połowa jej długości.
+  **v1.39 (audyt-D9, P6):** edytor otwiera też dotknięcie samego zdjęcia (nie
+  tylko ✎). Każdy przycisk edytora ma co najmniej 44 × 44 px (kolory: kółko
+  w polu 44 px), paski omijają wcięcia ekranu (`env(safe-area-inset-*)`).
+  Edytor jest oknem dialogowym (`role="dialog"`, `aria-modal`): fokus zostaje
+  w nim, Escape cofa krok (kadr → rysowanie, zaznaczenie → brak), ale edytora
+  nie zamyka — „Anuluj” porzuca adnotacje bez pytania.
+- **Okna dialogowe** (`useModalFocus`, v1.39) — potwierdzenia, edytor zdjęcia,
+  import paczki i przewodnik: fokus wchodzi do okna, Tab krąży po jego
+  kontrolkach, Escape zamyka (import — nie w trakcie wczytywania), fokus wraca
+  po zamknięciu. Okna nałożone (edytor → „Wyczyść?”) — klawisze obsługuje tylko
+  górne.
 - **Dyktowanie głosem** (`VoiceMic`) — w polach wielolinijkowych (`MicTextarea`)
   oraz, od v0.49, w opisowych polach jednoliniowych (`MicInput`): kryterium
   akceptacji SAT/FAT, komentarz części serwisu.
@@ -814,7 +825,14 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.38.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.39.** Skrót ostatnich zmian:
+- **v1.39** — audyt v1.29, zakres D27: audyt-D9 i P6. Edytor zdjęcia i import
+  paczki są oknami dialogowymi dla czytnika ekranu (fokus uwięziony, Escape,
+  powrót fokusu — wspólny `useModalFocus`, też dla potwierdzeń i przewodnika);
+  kolory w edytorze mają polskie nazwy, ikony nie wchodzą do nazw przycisków.
+  Przewodnik: „Dalej” nie zmienia miejsca między krokami. Dotknięcie miniatury
+  otwiera edytor, jak mówi Pomoc. P6: wszystkie przyciski edytora ≥ 44 × 44 px,
+  paski z `safe-area`; te same rzędy, ciaśniejsze odstępy.
 - **v1.38** — audyt v1.29, zakres D27: C4. Załącznik zdjęć w PDF-ie mieści
   zawsze 2 zdjęcia na stronę. Dawniej sprawdzenie miejsca zawyżało potrzebę
   o 2,5 mm i zdjęcie 4:3 z opisem (118 mm) zajmowało całą stronę. Teraz każde

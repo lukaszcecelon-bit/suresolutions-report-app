@@ -2088,7 +2088,7 @@ test('A1: kadr zaczynający się poza (0,0) zachowuje adnotacje leżące w kadrz
   let at = await imgToScreen(page, 1000, 800)
   await dragMouse(page, at(650, 300), at(800, 450))
 
-  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  await page.getByRole('button', { name: 'Kadruj' }).click()
   at = await imgToScreen(page, 1000, 800)
   // Ramka startuje z marginesem 6 % — lewy górny róg z (60, 48) do (550, 50).
   await dragMouse(page, at(60, 48), at(550, 50))
@@ -2145,7 +2145,7 @@ test('A5: górne „Zapisz" zatwierdza wpisywany tekst i rozpoczęty kadr (v1.30
 
   // Kadr ustawiony, ale nie zastosowany → „Zapisz" i tak go stosuje.
   await openAnnotator(page)
-  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  await page.getByRole('button', { name: 'Kadruj' }).click()
   at = await imgToScreen(page, 1000, 800)
   await dragMouse(page, at(940, 752), at(700, 600))
   await saveAnnotator(page)
@@ -2967,7 +2967,7 @@ test('A15: błąd w połowie zapisu adnotacji nie rusza zdjęcia i zostawia edyt
   await openAnnotator(page)
   at = await imgToScreen(page, 1000, 800)
   await dragMouse(page, at(400, 600), at(600, 700))
-  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  await page.getByRole('button', { name: 'Kadruj' }).click()
   at = await imgToScreen(page, 1000, 800)
   await dragMouse(page, at(60, 48), at(200, 150))
   await page.getByRole('button', { name: 'Zastosuj kadr' }).click()
@@ -3043,9 +3043,9 @@ test('A17: edytor zwalnia płótna po kadrze, obrocie, zapisie i zamknięciu; za
   let at = await imgToScreen(page, 2000, 1600)
   await dragMouse(page, at(600, 600), at(1200, 1000))
   // Kadr (domyślna ramka, margines 6 %) i obrót — każdy tworzy nową bazę.
-  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  await page.getByRole('button', { name: 'Kadruj' }).click()
   await page.getByRole('button', { name: 'Zastosuj kadr' }).click()
-  await page.getByRole('button', { name: '⟳ Obróć' }).click()
+  await page.getByRole('button', { name: 'Obróć' }).click()
   // Dopóki edytor jest otwarty, żyje tylko bieżąca baza (v1.33: także baza sprzed kadru).
   expect(await page.evaluate(() => window.__cvBig())).toBe(1)
   await saveAnnotator(page)
@@ -3060,7 +3060,7 @@ test('A17: edytor zwalnia płótna po kadrze, obrocie, zapisie i zamknięciu; za
 
   // „Anuluj” po obrocie też zwalnia obróconą bazę.
   await openAnnotator(page)
-  await page.getByRole('button', { name: '⟳ Obróć' }).click()
+  await page.getByRole('button', { name: 'Obróć' }).click()
   await page.locator('div.fixed.inset-0.bg-black').getByRole('button', { name: 'Anuluj', exact: true }).click()
   await expect(annotatorSave(page)).toHaveCount(0)
   await expect.poll(() => liveCanvases(page)).toEqual([])
@@ -3074,12 +3074,12 @@ test('kadr: „Zastosuj kadr” kończy kadrowanie i przycina raz — „Zapisz�
     .composite([{ input: stripe, left: 0, top: 0 }]).jpeg({ quality: 95 }).toBuffer()
   await addPhoto(page, 'r_crop1', photo)
   await openAnnotator(page)
-  await page.getByRole('button', { name: '✂ Kadruj' }).click()
+  await page.getByRole('button', { name: 'Kadruj' }).click()
   await expect(page.getByText('Kadrowanie', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Zastosuj kadr' }).click()
   // v1.33: przycisk rzucał wyjątek, edytor zostawał w trybie kadru.
   await expect(page.getByText('Adnotacje', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '⟳ Obróć' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Obróć' })).toBeVisible()
   await saveAnnotator(page)
   await expect.poll(async () => firstImage(await readReport(page, 'r_crop1'))?.editBaseId || null).not.toBeNull()
   const key = firstImage(await readReport(page, 'r_crop1')).editBaseId
@@ -3448,4 +3448,142 @@ test('C4: załącznik PDF — zawsze 2 zdjęcia z opisem na stronę, długi opis
   expect(at[1]).toBe(at[0])
   expect(at[3]).toBe(at[2])
   expect(new Set(at).size).toBe(3)
+})
+
+// =====================================================================
+// v1.39 (D27): audyt-D9 (dostępność edytora, przewodnik, miniatura) + P6
+// =====================================================================
+
+// Fokus jest w oknie (nie na samym oknie i nie na stronie pod nim).
+const focusInside = (dlg) => dlg.evaluate((d) => d.contains(document.activeElement) && document.activeElement !== d)
+
+test('audyt-D9: edytor zdjęcia — okno dialogowe, polskie nazwy, Tab w oknie, Escape zamyka tylko górne okno (v1.39)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_d9')])
+  await addPhoto(page, 'r_d9', await bluePhoto(800, 600))
+  const pen = page.getByRole('button', { name: 'Edytuj zdjęcie (adnotacje)' })
+  await pen.focus()
+  await page.keyboard.press('Enter')
+  await expect(annotatorSave(page)).toBeEnabled({ timeout: 60_000 })
+
+  const dlg = page.getByRole('dialog', { name: 'Edytor zdjęcia' })
+  await expect(dlg).toHaveAttribute('aria-modal', 'true')
+  // E10: kolory po polsku (było „red”), ikony poza nazwą, cofnij/ponów z nazwą.
+  await expect(dlg.getByRole('button', { name: 'Kolor czerwony' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dlg.getByRole('button', { name: 'Kolor biały' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(dlg.getByRole('button', { name: 'Strzałka', exact: true })).toBeVisible()
+  await expect(dlg.getByRole('button', { name: 'Kadruj', exact: true })).toBeVisible()
+  await expect(dlg.getByRole('button', { name: 'Cofnij', exact: true })).toBeDisabled()
+
+  // Z34: Tab i Shift+Tab nie wychodzą z edytora (ok. 25 kontrolek → 40 razy = pełne okrążenie).
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab')
+    expect(await focusInside(dlg)).toBe(true)
+  }
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Shift+Tab')
+    expect(await focusInside(dlg)).toBe(true)
+  }
+
+  // Potwierdzenie nad edytorem: Escape zamyka samo potwierdzenie, kształt zostaje.
+  const at = await imgToScreen(page, 800, 600)
+  await dragMouse(page, at(200, 200), at(500, 400))
+  await expect(page.getByText('Edycja zaznaczonego')).toBeVisible()
+  const clear = dlg.getByRole('button', { name: 'Wyczyść' })
+  await clear.click()
+  const ask = page.getByRole('dialog', { name: 'Wyczyść' })
+  await expect(ask).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(ask).toHaveCount(0)
+  await expect(clear).toBeEnabled()
+  await expect(clear).toBeFocused()
+  await expect(page.getByText('Edycja zaznaczonego')).toBeVisible()
+  // Escape w edytorze cofa zaznaczenie, ale edytora nie zamyka (Anuluj porzuca pracę bez pytania).
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Adnotacje', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(annotatorSave(page)).toBeVisible()
+
+  // Po zamknięciu fokus wraca na ✎, z którego otwarto edytor.
+  await dlg.getByRole('button', { name: 'Anuluj', exact: true }).click()
+  await expect(annotatorSave(page)).toHaveCount(0)
+  await expect(pen).toBeFocused()
+})
+
+test('P6 + Z35: dotknięcie miniatury otwiera edytor; każdy przycisk edytora ≥ 44 px na iPhonie SE, paski z safe-area (v1.39)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await seedReports(page, [serviceReport('r_p6')])
+  await addPhoto(page, 'r_p6', await bluePhoto(800, 600))
+  // Z35: Pomoc mówi „tap w miniaturę otwiera edytor” — obraz, nie tylko ✎.
+  await page.getByTestId('media-thumb').click()
+  await expect(annotatorSave(page)).toBeEnabled({ timeout: 60_000 })
+
+  const ed = page.getByTestId('photo-annotator')
+  const bar = page.getByTestId('annotator-toolbar')
+  const tooSmall = () => ed.evaluate((d) => [...d.querySelectorAll('button')]
+    .filter((b) => b.getClientRects().length)
+    .map((b) => { const r = b.getBoundingClientRect(); return { n: b.getAttribute('aria-label') || b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) } })
+    .filter((s) => s.w < 44 || s.h < 44))
+  // Nic nie wystaje w bok (przewijany rząd narzędzi albo ucięty podpis).
+  const overflow = () => bar.evaluate((t) => [...t.querySelectorAll('div, button')]
+    .filter((e) => e.scrollWidth > e.clientWidth + 1)
+    .map((e) => e.getAttribute('aria-label') || e.textContent.trim().slice(0, 30)))
+
+  // Z zaznaczonym kształtem — widoczny także rząd „Zaznaczone”.
+  const at = await imgToScreen(page, 800, 600)
+  await dragMouse(page, at(200, 200), at(500, 400))
+  await expect(page.getByText('Edycja zaznaczonego')).toBeVisible()
+  expect(await tooSmall()).toEqual([])
+  expect(await overflow()).toEqual([])
+  await expect(bar).toHaveAttribute('style', /safe-area-inset-bottom/)
+  // Zdjęcie dostaje nadal większość ekranu (pasek nie zjada płótna).
+  const canvas = await ed.locator('canvas').boundingBox()
+  expect(canvas.height).toBeGreaterThanOrEqual(260)
+
+  // Pole tekstu: „Gotowe” i „Anuluj”.
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  await tool(page, 'Tekst').click()
+  const at2 = await imgToScreen(page, 800, 600)
+  await page.mouse.click(at2(150, 120).x, at2(150, 120).y)
+  await expect(page.getByRole('button', { name: 'Gotowe' })).toBeVisible()
+  expect(await tooSmall()).toEqual([])
+  await page.getByRole('button', { name: 'Anuluj', exact: true }).last().click()
+
+  // Kadrowanie: osobny pasek.
+  await page.getByRole('button', { name: 'Kadruj', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Zastosuj kadr' })).toBeVisible()
+  expect(await tooSmall()).toEqual([])
+  await expect(bar).toHaveAttribute('style', /safe-area-inset-bottom/)
+})
+
+test('audyt-D9: przewodnik — okno dialogowe, „Dalej” w tym samym miejscu w krokach 1 i 2, Escape = Pomiń (v1.39)', async ({ page }) => {
+  // beforeEach chowa przewodnik — tu ma się pokazać.
+  await page.addInitScript(() => { try { localStorage.removeItem('suresolutions.onboarding.v2.dismissed') } catch {} })
+  await page.goto('/')
+  await expect(page.getByRole('dialog', { name: 'Witaj w Raporty SURE' })).toHaveAttribute('aria-modal', 'true')
+  const next = page.getByRole('button', { name: 'Dalej →' })
+  await expect(next).toBeFocused()
+  await page.waitForTimeout(300) // koniec animacji wejścia
+  const b1 = await next.boundingBox()
+  await next.click()
+  await expect(page.getByRole('dialog', { name: 'Trzy typy raportów' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '← Wstecz' })).toBeVisible()
+  // E12: v1.38 — „Dalej” zwężał się do połowy i przesuwał w prawo, gdy pojawiał się „Wstecz”.
+  expect(await next.boundingBox()).toEqual(b1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('suresolutions.onboarding.v2.dismissed'))).toBe('1')
+})
+
+test('Z34: okno importu — dialog z nazwą, fokus w oknie, Escape zamyka (v1.39)', async ({ page }) => {
+  await page.goto('/#/reports')
+  await page.locator('input[type="file"]').first().setInputFiles({ name: 'zly.suresync', mimeType: 'application/octet-stream', buffer: Buffer.from('to nie jest paczka') })
+  const dlg = page.getByRole('dialog', { name: 'Błąd importu' })
+  await expect(dlg).toBeVisible({ timeout: 30_000 })
+  await expect(dlg).toHaveAttribute('aria-modal', 'true')
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Tab')
+    expect(await focusInside(dlg)).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dlg).toHaveCount(0)
 })

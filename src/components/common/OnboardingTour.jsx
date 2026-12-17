@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useModalFocus } from '../../utils/useModalFocus.js'
 
 // Multi-step intro modal pokazywany przy pierwszym uruchomieniu.
 // Klucz v2 (osobny od starej v1 inline-card na Home), żeby istniejący
@@ -76,6 +77,10 @@ export default function OnboardingTour() {
     touchStart.current = null
   }
 
+  // audyt-D9 (v1.39): okno dialogowe (fokus w oknie, Escape = „Pomiń”).
+  const dialogRef = useRef(null)
+  useModalFocus(dialogRef, { active: show, onEscape: dismiss, initialFocus: 'last' })
+
   if (!show) return null
 
   const s = STEPS[step]
@@ -84,7 +89,11 @@ export default function OnboardingTour() {
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[130] flex items-center justify-center p-4">
       <div
-        className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl max-w-sm w-full p-6 fade-in"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-title"
+        className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl max-w-sm w-full p-6 fade-in focus:outline-none"
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
@@ -101,8 +110,8 @@ export default function OnboardingTour() {
         </div>
 
         <div className="text-center py-2">
-          <div className="text-6xl mb-3 leading-none">{s.icon}</div>
-          <h2 className="text-xl font-bold text-sure-dark dark:text-gray-100 mb-2">{s.title}</h2>
+          <div className="text-6xl mb-3 leading-none" aria-hidden="true">{s.icon}</div>
+          <h2 id="onboarding-title" className="text-xl font-bold text-sure-dark dark:text-gray-100 mb-2">{s.title}</h2>
           <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">{s.body}</p>
         </div>
 
@@ -121,12 +130,18 @@ export default function OnboardingTour() {
           ))}
         </div>
 
+        {/* E12 / audyt-D9 (v1.39): „Wstecz” zajmuje miejsce także w kroku 1
+            (niewidoczny i nieaktywny) — „Dalej” nie skacze między krokami,
+            więc szybkie stukanie nie trafia w „Wstecz”. */}
         <div className="flex gap-2">
-          {step > 0 && (
-            <button onClick={prev} className="btn-secondary flex-1">
-              ← Wstecz
-            </button>
-          )}
+          <button
+            onClick={prev}
+            disabled={step === 0}
+            aria-hidden={step === 0 || undefined}
+            className={'btn-secondary flex-1' + (step === 0 ? ' invisible' : '')}
+          >
+            ← Wstecz
+          </button>
           <button onClick={next} className="btn-primary flex-1">
             {isLast ? 'Zaczynamy!' : 'Dalej →'}
           </button>

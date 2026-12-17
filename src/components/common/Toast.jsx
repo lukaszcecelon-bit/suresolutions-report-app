@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { useModalFocus } from '../../utils/useModalFocus.js'
 
 const ToastContext = createContext({
   toast: { success: () => {}, error: () => {}, info: () => {} },
@@ -52,31 +53,10 @@ export function ToastProvider({ children }) {
 
   // A11y dla modala potwierdzenia: focus na przycisku po otwarciu, Escape =
   // anuluj, Tab uwięziony między przyciskami, powrót fokusu po zamknięciu.
+  // Wspólny hook (v1.39) — potwierdzenie nad edytorem zdjęcia obsługuje
+  // klawisze samo, edytor pod nim czeka.
   const dialogRef = useRef(null)
-  const prevFocusRef = useRef(null)
-  useEffect(() => {
-    if (!confirmState) return
-    prevFocusRef.current = document.activeElement
-    const focusables = () => (dialogRef.current ? [...dialogRef.current.querySelectorAll('button')] : [])
-    const btns = focusables()
-    ;(btns[btns.length - 1] || dialogRef.current)?.focus()
-    const onKey = (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); closeConfirm(false) }
-      else if (e.key === 'Tab') {
-        const f = focusables()
-        if (f.length < 2) return
-        const first = f[0], last = f[f.length - 1]
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      try { prevFocusRef.current?.focus?.() } catch {}
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmState])
+  useModalFocus(dialogRef, { active: !!confirmState, onEscape: () => closeConfirm(false), initialFocus: 'last' })
 
   return (
     <ToastContext.Provider value={{ toast, confirm }}>

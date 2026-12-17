@@ -454,7 +454,18 @@ export default function MediaUploader({ media = [], onChange, photoOnly = false 
                     ✕
                   </button>
                 </div>
-                {url ? (
+                {/* Z35 / audyt-D9 (v1.39): dotknięcie zdjęcia otwiera edytor, tak
+                    jak mówią Pomoc i przewodnik. Klawiatura i czytnik ekranu mają
+                    przycisk ✎ — obraz nie jest drugim przystankiem Tab. */}
+                {url && m.photoId ? (
+                  <img
+                    src={url}
+                    alt={m.filename}
+                    onClick={() => openAnnotator(m)}
+                    data-testid="media-thumb"
+                    className="w-full h-32 object-cover cursor-pointer"
+                  />
+                ) : url ? (
                   <img src={url} alt={m.filename} className="w-full h-32 object-cover" />
                 ) : (
                   <div className="w-full h-32 skeleton" aria-label="Ładowanie miniatury" />
