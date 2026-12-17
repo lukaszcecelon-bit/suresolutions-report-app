@@ -3,7 +3,7 @@ Następna partia: v1.41 — P13: udostępnianie dokładnie tej wersji PDF, któr
 Postęp: zakres D27 11/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7; v1.38: C4; v1.39: audyt-D9, P6; v1.40: P14)
 
 ## Stan (2026-12-17, partia 13)
-- v1.40 (P14) zacommitowane na `fix/partia-2-pdf-data`, **nie wdrożone** — produkcja nadal v1.39 (`main` = 97a2c4d). Deploy (push do `main`) — za zgodą człowieka.
+- v1.40 na produkcji (`main` = efee19a, CI z E2E i deploy OK, strona serwuje v1.40). Deploy (push do `main`) — za zgodą człowieka.
 - P14 (D31): w oknie zatrzymania przycisk „Maszyna ruszyła” od razu zapisuje `activeStop.endAt`; licznik staje, okno pokazuje „Przestój zakończony o … — trwał …”, zapis to „Zapisz zatrzymanie” (bierze zapamiętany koniec), „Cofnij — maszyna nadal stoi” usuwa `endAt`. Paski sesji i `liveSessionPhase` (znacznik karty „Sesja trwa”) liczą się wg `endAt`.
 - Testy: 2 nowe E2E P14 (na v1.39 nie ma przycisku — padają). Pełny zestaw 114/114, build OK. Okno obejrzane w podglądzie 375 px (tryb ciemny) przed i po „Maszyna ruszyła”.
 - Otwarte: na iPhonie v1.31–v1.40 niesprawdzone (VoiceOver, pasek edytora). Pozostałe okna (PdfPreview, LoadingOverlay, Reports, CommissioningReport — w tym okno zatrzymania) bez `useModalFocus` — poza Z34.
