@@ -3596,3 +3596,76 @@ test('Z34: okno importu — dialog z nazwą, fokus w oknie, Escape zamyka (v1.39
   await page.keyboard.press('Escape')
   await expect(dlg).toHaveCount(0)
 })
+
+test('P14: „Maszyna ruszyła” zapisuje koniec przestoju od razu — opis po nim nie wydłuża przestoju (v1.40)', async ({ page }) => {
+  const startAt = new Date(Date.now() - 5 * 60_000).toISOString()
+  await seedReports(page, [commissioningReport('r_p14a', {
+    phase: 'stopped',
+    activeStop: { id: 'st_p14a', startAt, reason: '', customReason: '', comment: '', media: [] },
+  })])
+  await page.goto('/#/commissioning/r_p14a')
+  await expect(page.getByRole('button', { name: 'Zapisz i wznów maszynę' })).toBeVisible()
+
+  // v1.39: brak przycisku — koniec przestoju brał się dopiero z zapisu opisu.
+  await page.getByRole('button', { name: 'Maszyna ruszyła' }).click()
+  const status = page.getByRole('status').filter({ hasText: 'Przestój zakończony' })
+  await expect(status).toContainText('Pomiar zatrzymany')
+  await expect(page.locator('#sec-session')).toContainText('Czas pracy maszyny')
+  await expect(page.locator('#sec-session')).not.toContainText('MASZYNA ZATRZYMANA')
+  await expect.poll(async () => (await readReport(page, 'r_p14a')).activeStop?.endAt ?? null).not.toBeNull()
+  const endAt = (await readReport(page, 'r_p14a')).activeStop.endAt
+  const shown = await status.textContent()
+
+  // Opis trwa — licznik przestoju stoi w miejscu.
+  await page.getByPlaceholder('Krótki opis sytuacji…').fill('Zacięcie detalu na podajniku')
+  await page.waitForTimeout(2100)
+  await expect(status).toHaveText(shown)
+
+  // Powód nadal wymagany — komunikat mówi o zapisie, nie o wznowieniu.
+  await page.getByRole('button', { name: 'Zapisz zatrzymanie' }).click()
+  await expect(page.getByText('Wybierz powód — bez niego nie można zapisać zatrzymania.')).toBeVisible()
+  await page.locator('#stop-reason').selectOption({ index: 1 })
+  await page.getByRole('button', { name: 'Zapisz zatrzymanie' }).click()
+  await expect(page.getByText(/Log zatrzymań \(1\)/)).toBeVisible()
+
+  await expect.poll(async () => (await readReport(page, 'r_p14a')).stops.length).toBe(1)
+  const r = await readReport(page, 'r_p14a')
+  expect(r.phase).toBe('running')
+  expect(r.activeStop).toBeNull()
+  expect(r.stops[0].id).toBe('st_p14a')
+  expect(r.stops[0].endAt).toBe(endAt)
+  expect(r.stops[0].durationMs).toBe(new Date(endAt) - new Date(startAt))
+  expect(r.stops[0].comment).toBe('Zacięcie detalu na podajniku')
+})
+
+test('P14: zakończony pomiar przestoju wraca po przeładowaniu, karta pokazuje „Sesja trwa”, „Cofnij” wznawia pomiar (v1.40)', async ({ page }) => {
+  // Nie seedReports: jego skrypt startowy nadpisałby raport przy przeładowaniu.
+  const report = commissioningReport('r_p14b', {
+    phase: 'stopped',
+    activeStop: { id: 'st_p14b', startAt: new Date(Date.now() - 3 * 60_000).toISOString(), reason: '', customReason: '', comment: '', media: [] },
+  })
+  await page.addInitScript((r) => {
+    const k = 'suresolutions.report.v2:' + r.id
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify(r))
+  }, report)
+  await page.goto('/#/commissioning/r_p14b')
+  await page.getByRole('button', { name: 'Maszyna ruszyła' }).click()
+  await expect.poll(async () => (await readReport(page, 'r_p14b')).activeStop?.endAt ?? null).not.toBeNull()
+  const endAt = (await readReport(page, 'r_p14b')).activeStop.endAt
+
+  await page.reload()
+  await expect(page.getByRole('status').filter({ hasText: 'Przestój zakończony' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Zapisz zatrzymanie' })).toBeVisible()
+  expect((await readReport(page, 'r_p14b')).activeStop.endAt).toBe(endAt)
+
+  await page.goto('/#/reports')
+  await expect(page.locator('.card', { hasText: 'URU-r_p14b' }).locator('[data-status]')).toHaveText('Sesja trwa')
+
+  // Dotknięcie przez pomyłkę: „Cofnij” — przestój znów trwa.
+  await page.goto('/#/commissioning/r_p14b')
+  await page.getByRole('button', { name: 'Cofnij — maszyna nadal stoi' }).click()
+  await expect(page.getByRole('button', { name: 'Maszyna ruszyła' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Zapisz i wznów maszynę' })).toBeVisible()
+  await expect(page.locator('#sec-session')).toContainText('MASZYNA ZATRZYMANA')
+  await expect.poll(async () => (await readReport(page, 'r_p14b')).activeStop).not.toHaveProperty('endAt')
+})

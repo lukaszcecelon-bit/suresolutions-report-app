@@ -1,11 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: v1.40 — P14: chwila wznowienia oddzielona od opisu zatrzymania (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D27 10/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7; v1.38: C4; v1.39: audyt-D9, P6)
+Następna partia: v1.41 — P13: udostępnianie dokładnie tej wersji PDF, która była w podglądzie (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
+Postęp: zakres D27 11/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7; v1.38: C4; v1.39: audyt-D9, P6; v1.40: P14)
 
-## Stan (2026-12-17, partia 12)
-- v1.39 na produkcji (`main` = 97a2c4d, deploy OK, strona serwuje v1.39): audyt-D9 + P6. Pierwszy deploy padł w CI (Linux: tekst kroku 2 przewodnika o linię dłuższy → „Dalej” zjeżdżał w pionie); poprawka: kroki w jednej komórce siatki, okno ma stałą wysokość, test sprawdza kroki 1–5 przy 360 px. Deploy (push do `main`) — za zgodą człowieka. Wspólny hook `src/utils/useModalFocus.js` (fokus do okna, Tab w oknie, Escape, powrót fokusu, stos okien — klawisze ma tylko górne) w potwierdzeniach (Toast), edytorze zdjęcia, imporcie paczki i przewodniku; okna mają `role="dialog"` + `aria-modal`. Edytor: kolory po polsku, ikony `aria-hidden`, Cofnij/Ponów z nazwą, Escape wg D30. Przewodnik: „Wstecz” trzyma miejsce (niewidoczny w kroku 1), „Dalej” nie skacze. Dotknięcie miniatury otwiera edytor (`media-thumb`). P6: każdy przycisk edytora ≥ 44 × 44 px, paski z `env(safe-area-inset-*)`, te same rzędy z ciaśniejszymi odstępami.
-- Testy: 4 nowe E2E (padają na v1.38); 8 odwołań `✂ Kadruj`/`⟳ Obróć` → `Kadruj`/`Obróć`. Pełny zestaw 112/112, build OK. Wygląd paska nie oglądany na oko (rozmiary i brak przepełnienia przy 375 × 667 sprawdza test).
-- Otwarte: na iPhonie v1.31–v1.39 niesprawdzone (VoiceOver, pasek edytora). Pozostałe okna (PdfPreview, LoadingOverlay, Reports, CommissioningReport) bez `useModalFocus` — poza Z34.
+## Stan (2026-12-17, partia 13)
+- v1.40 (P14) zacommitowane na `fix/partia-2-pdf-data`, **nie wdrożone** — produkcja nadal v1.39 (`main` = 97a2c4d). Deploy (push do `main`) — za zgodą człowieka.
+- P14 (D31): w oknie zatrzymania przycisk „Maszyna ruszyła” od razu zapisuje `activeStop.endAt`; licznik staje, okno pokazuje „Przestój zakończony o … — trwał …”, zapis to „Zapisz zatrzymanie” (bierze zapamiętany koniec), „Cofnij — maszyna nadal stoi” usuwa `endAt`. Paski sesji i `liveSessionPhase` (znacznik karty „Sesja trwa”) liczą się wg `endAt`.
+- Testy: 2 nowe E2E P14 (na v1.39 nie ma przycisku — padają). Pełny zestaw 114/114, build OK. Okno obejrzane w podglądzie 375 px (tryb ciemny) przed i po „Maszyna ruszyła”.
+- Otwarte: na iPhonie v1.31–v1.40 niesprawdzone (VoiceOver, pasek edytora). Pozostałe okna (PdfPreview, LoadingOverlay, Reports, CommissioningReport — w tym okno zatrzymania) bez `useModalFocus` — poza Z34.
 - Otwarte (świadomie): notki „niedostępne” na stronie z nagłówkiem załącznika PDF zabierają miejsce — przy brakach drugie zdjęcie może przejść na następną stronę.
 - Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu — przy konflikcie kart edycja nadal ginie tą drogą.
 - Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P13/P14`).
@@ -32,6 +33,7 @@ Postęp: zakres D27 10/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: 
 | D23 | Zdjęcia > 16 MP: zostaje pomniejszenie do ~16 MP przy edycji, nie trzymamy oryginału 48 MP (A19 nie robimy) | człowiek 2026-12-16: „4. A” |
 | D29 | Załącznik zdjęć PDF: zawsze 2 na stronę, bez ustawienia „1 albo 2” | człowiek 2026-12-16: „Zawsze 2” (wariant z opcją w Ustawieniach odrzucony) |
 | D30 | Escape w edytorze zdjęcia nie zamyka edytora: kadr → rysowanie, zaznaczenie → brak; zamyka tylko „Anuluj”/„Zapisz”. Inne okna: Escape = zamknij (import — nie w trakcie wczytywania/importu) | „Anuluj” porzuca adnotacje bez pytania; domyślne wykonawcy v1.39 |
+| D31 | Zatrzymanie na żywo: „Maszyna ruszyła” nie wymaga powodu; powód nadal wymagany przy zapisie; „Zapisz i wznów” bez wcześniejszego „Maszyna ruszyła” = koniec w chwili zapisu (jak dawniej); faza `stopped` z `activeStop.endAt` = maszyna pracuje, czeka opis | koniec przestoju ma być chwilą ruszenia, nie zapisu; domyślne wykonawcy v1.40 |
 | D28 | Obwódka P7 tylko dla kształtów z polem `o` (px obrazu); kształty sprzed v1.37 bez obwódki; nowe domyślnie „Cienka”; kolor obwódki = biały albo ciemny, ten z większym kontrastem do koloru kształtu; tekst zostaje z własnym obrysem | ponowny zapis starego zdjęcia nie może zmienić jego wyglądu; szczegóły — domyślne wykonawcy |
 
 ## Cel i środowisko
@@ -41,5 +43,4 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- v1.41 — P13: udostępnianie dokładnie tej wersji PDF, która była w podglądzie | model: Opus high
 - v1.42 — P2: numerowane znaczniki z legendą | model: Opus high

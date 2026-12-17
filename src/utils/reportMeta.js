@@ -29,9 +29,12 @@ export function isActiveType(r) {
 // Trwająca sesja uruchomienia (E6, audyt v1.29, v1.37): 'running' (maszyna
 // pracuje), 'stopped' (trwa zatrzymanie) albo null. Karty Startu i listy
 // pokazują ją osobnym znacznikiem, a Start przypina ją na górze „Wróć do pracy".
+// P14 (v1.40): zatrzymanie z zapisanym „Maszyna ruszyła" (`activeStop.endAt`)
+// czeka już tylko na opis — maszyna pracuje, więc 'running', nie „Postój trwa".
 export function liveSessionPhase(r) {
   if (r?.type !== 'commissioning') return null
-  return r.phase === 'running' || r.phase === 'stopped' ? r.phase : null
+  if (r.phase === 'stopped') return r.activeStop?.endAt ? 'running' : 'stopped'
+  return r.phase === 'running' ? 'running' : null
 }
 
 // Krótkie etykiety do ciasnych miejsc (skróty „nowy raport" na pulpicie,

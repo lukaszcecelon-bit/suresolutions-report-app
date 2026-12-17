@@ -67,7 +67,9 @@ function defaultReport() {
     // komponentu. Przedtem powód/komentarz/media siedziały w useState modala,
     // więc powrót do raportu (przeładowanie PWA, wejście z listy) gubił modal i
     // maszyny NIE DAŁO SIĘ wznowić — jedyny przycisk „Zapisz i wznów" był w tym
-    // modalu. { startAt, reason, customReason, comment, media }
+    // modalu. { id, startAt, endAt?, reason, customReason, comment, media }
+    // `endAt` = chwila „Maszyna ruszyła" (P14, v1.40) — przestój już zmierzony,
+    // trwa tylko opis.
     activeStop: null,
     stops: [], // { id, startAt, endAt, durationMs, reason, customReason, comment, media: [] }
     observations: [], // lista rekordów {id, text, media} (jak obserwacje w serwisie)
@@ -255,6 +257,21 @@ export default function CommissioningReport({ navigate, reportId }) {
     setReport((r) => ({ ...r, phase: 'running', activeStop: null }))
   }
 
+  // P14 (audyt v1.29, D27, v1.40): koniec przestoju to chwila, w której maszyna
+  // ruszyła, nie chwila zapisu opisu. Przedtem `endAt` brał się z „Zapisz
+  // i wznów", więc czas robienia zdjęć i pisania komentarza wchodził do przestoju
+  // (i zaniżał dostępność). „Maszyna ruszyła" zapisuje koniec od razu i niczego
+  // nie wymaga; powód, komentarz i zdjęcia uzupełnia się potem, a zapis bierze
+  // zapamiętany koniec. „Cofnij" — na wypadek dotknięcia przez pomyłkę.
+  const markResumed = () => setReport((r) => (r.activeStop && !r.activeStop.endAt
+    ? { ...r, activeStop: { ...r.activeStop, endAt: nowISO() } }
+    : r))
+  const undoResumed = () => setReport((r) => {
+    if (!r.activeStop?.endAt) return r
+    const { endAt: _drop, ...rest } = r.activeStop
+    return { ...r, activeStop: rest }
+  })
+
   const saveStopAndResume = () => {
     const as = report.activeStop || {}
     // Zatrzymania rozpoczęte przed v1.0 miały w `activeStop` samą godzinę —
@@ -262,17 +279,20 @@ export default function CommissioningReport({ navigate, reportId }) {
     const reason = as.reason || ''
     if (!reason) {
       setReasonMissing(true)
-      toast.error('Wybierz powód zatrzymania, zanim wznowisz maszynę')
+      toast.error(as.endAt
+        ? 'Wybierz powód zatrzymania, zanim je zapiszesz'
+        : 'Wybierz powód zatrzymania, zanim wznowisz maszynę')
       document.getElementById('stop-reason')?.focus()
       return
     }
     setReasonMissing(false)
-    const endAt = nowISO()
+    const now = nowISO()
     const fallbackId = newId()
     // Wpis z NAJNOWSZEGO szkicu (A16): zdjęcia dodane tuż przed kliknięciem
     // nie mogą przepaść przez szkic z chwili renderu.
     setReport((r) => {
       const cur = r.activeStop || as
+      const endAt = cur.endAt || now
       const startAt = cur.startAt || endAt
       const stop = {
         id: cur.id || fallbackId,
@@ -458,8 +478,12 @@ export default function CommissioningReport({ navigate, reportId }) {
     ? (new Date(report.sessionEndAt || Date.now()) - new Date(report.sessionStartAt))
     : 0
 
+  // Po „Maszyna ruszyła" (P14) przestój stoi w miejscu, a paski sesji wracają
+  // do „Czas pracy" — maszyna pracuje, otwarty jest tylko opis zatrzymania.
+  const resumedAt = report.activeStop?.endAt || null
+  const machineDown = report.phase === 'stopped' && !resumedAt
   const activeStopMs = report.activeStop
-    ? (Date.now() - new Date(report.activeStop.startAt))
+    ? (new Date(resumedAt || Date.now()) - new Date(report.activeStop.startAt))
     : 0
 
   // ============ RENDER ============
@@ -469,7 +493,7 @@ export default function CommissioningReport({ navigate, reportId }) {
         <div className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
           {report.phase === 'setup' && 'Faza 1: Start sesji'}
           {report.phase === 'running' && 'Faza 2: Logowanie na żywo'}
-          {report.phase === 'stopped' && 'Faza 2: Zatrzymanie maszyny'}
+          {report.phase === 'stopped' && (resumedAt ? 'Faza 2: Opis zatrzymania' : 'Faza 2: Zatrzymanie maszyny')}
           {report.phase === 'finished' && 'Faza 3: Podsumowanie'}
         </div>
       </ReportTopBar>
@@ -532,17 +556,19 @@ export default function CommissioningReport({ navigate, reportId }) {
           <div ref={liveTopRef} className="space-y-4">
             <div id="sec-session" className={
               'rounded-xl shadow-lg p-6 text-center ' +
-              (report.phase === 'stopped' ? 'bg-red-600 text-white' : 'bg-sure-dark text-white')
+              (machineDown ? 'bg-red-600 text-white' : 'bg-sure-dark text-white')
             }>
               <div className="text-xs uppercase tracking-wider opacity-80">
-                {report.phase === 'stopped' ? 'MASZYNA ZATRZYMANA' : 'Czas pracy maszyny'}
+                {machineDown ? 'MASZYNA ZATRZYMANA' : 'Czas pracy maszyny'}
               </div>
               <div className="font-mono text-5xl sm:text-6xl font-bold mt-1 tabular-nums">
                 {formatDuration(liveMs)}
               </div>
               {report.phase === 'stopped' && (
                 <div className="mt-2 text-sm opacity-90">
-                  Bieżące zatrzymanie: {formatDurationShort(activeStopMs)}
+                  {machineDown
+                    ? <>Bieżące zatrzymanie: {formatDurationShort(activeStopMs)}</>
+                    : <>Przestój zakończony ({formatDurationShort(activeStopMs)}) — dokończ opis zatrzymania</>}
                 </div>
               )}
             </div>
@@ -567,12 +593,12 @@ export default function CommissioningReport({ navigate, reportId }) {
                   aria-label="Pasek sesji"
                   className={
                     'rounded-xl pl-4 pr-2 py-1.5 flex items-center justify-between gap-3 text-white dark:ring-1 dark:ring-white/10 ' +
-                    (report.phase === 'stopped' ? 'bg-red-600' : 'bg-sure-dark')
+                    (machineDown ? 'bg-red-600' : 'bg-sure-dark')
                   }
                 >
                   <div className="min-w-0">
                     <div className="text-[10px] uppercase tracking-wider opacity-80 leading-tight">
-                      {report.phase === 'stopped' ? 'Maszyna zatrzymana' : 'Czas pracy'}
+                      {machineDown ? 'Maszyna zatrzymana' : 'Czas pracy'}
                     </div>
                     <div className="font-mono text-2xl font-bold tabular-nums leading-tight">
                       {formatDuration(liveMs)}
@@ -626,11 +652,41 @@ export default function CommissioningReport({ navigate, reportId }) {
               <div className="bg-white dark:bg-gray-800 rounded-xl w-full max-w-md p-5 space-y-4 my-4 max-h-[calc(100vh-2rem)] overflow-y-auto">
                 <div>
                   <h3 className="text-lg font-bold dark:text-gray-100">Zatrzymanie maszyny</h3>
-                  <p className="text-sm text-gray-600 dark:text-gray-300">
-                    Godzina: <span className="font-mono">{timeHHMM(activeStop.startAt)}</span>
-                    {' · Trwa: '}
-                    <span className="font-mono">{formatDurationShort(activeStopMs)}</span>
-                  </p>
+                  {/* P14: pomiar przestoju kończy „Maszyna ruszyła", nie zapis opisu. */}
+                  {resumedAt ? (
+                    <div role="status" className="mt-2 rounded-lg border border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-900/30 p-3 text-sm text-emerald-900 dark:text-emerald-100">
+                      <p>
+                        <strong>Przestój zakończony</strong> o <span className="font-mono">{timeHHMM(resumedAt)}</span>
+                        {' — trwał '}<span className="font-mono">{formatDurationShort(activeStopMs)}</span>.
+                      </p>
+                      <p className="mt-0.5">Pomiar zatrzymany. Dokończ opis i zapisz zatrzymanie.</p>
+                      <button
+                        type="button"
+                        onClick={undoResumed}
+                        className="mt-1 min-h-[44px] text-sm font-medium underline underline-offset-2"
+                      >
+                        Cofnij — maszyna nadal stoi
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-sm text-gray-600 dark:text-gray-300">
+                        Godzina: <span className="font-mono">{timeHHMM(activeStop.startAt)}</span>
+                        {' · Trwa: '}
+                        <span className="font-mono">{formatDurationShort(activeStopMs)}</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={markResumed}
+                        className="mt-3 w-full min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-lg py-3 rounded-lg shadow active:scale-[0.98] transition"
+                      >
+                        <span aria-hidden="true">▶ </span>Maszyna ruszyła
+                      </button>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Kończy pomiar przestoju w tej chwili — powód, komentarz i zdjęcia uzupełnisz potem.
+                      </p>
+                    </>
+                  )}
                 </div>
                 <div>
                   <label className="field-label" htmlFor="stop-reason">Powód zatrzymania *</label>
@@ -645,7 +701,11 @@ export default function CommissioningReport({ navigate, reportId }) {
                     {STOP_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
                   </select>
                   {reasonMissing && !activeStop.reason && (
-                    <p className="text-sm text-red-600 mt-1" role="alert">Wybierz powód — bez niego nie można wznowić maszyny.</p>
+                    <p className="text-sm text-red-600 mt-1" role="alert">
+                      {resumedAt
+                        ? 'Wybierz powód — bez niego nie można zapisać zatrzymania.'
+                        : 'Wybierz powód — bez niego nie można wznowić maszyny.'}
+                    </p>
                   )}
                 </div>
                 {activeStop.reason === 'Inne' && (
@@ -679,7 +739,7 @@ export default function CommissioningReport({ navigate, reportId }) {
                     Anuluj zatrzymanie
                   </button>
                   <button onClick={saveStopAndResume} className="btn-success flex-1">
-                    Zapisz i wznów maszynę
+                    {resumedAt ? 'Zapisz zatrzymanie' : 'Zapisz i wznów maszynę'}
                   </button>
                 </div>
               </div>

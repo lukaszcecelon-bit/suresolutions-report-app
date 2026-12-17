@@ -246,6 +246,16 @@ rekomendacje), uruchomienie (obserwacje + wnioski), SAT/FAT (wnioski).
   wyboru pokazuje błąd i nie wznawia maszyny. Tak samo ręcznie dodane zatrzymanie:
   modal edycji nie zamknie się bez powodu (można je usunąć). Zatrzymanie bez
   powodu (np. okno zamknięte przeładowaniem) daje ostrzeżenie przed PDF.
+- **„Maszyna ruszyła” osobno od opisu** (v1.40, P14): okno zatrzymania ma na
+  górze przycisk, który od razu zapisuje koniec przestoju (`activeStop.endAt`) i
+  niczego nie wymaga. Licznik staje, okno pokazuje „Przestój zakończony o … —
+  trwał …”, a przycisk zapisu zmienia się na „Zapisz zatrzymanie” (powód nadal
+  wymagany). Zapis bierze zapamiętany koniec, więc czas robienia zdjęć i pisania
+  komentarza nie wchodzi do przestoju ani nie zaniża dostępności. „Cofnij —
+  maszyna nadal stoi” usuwa koniec (dotknięcie przez pomyłkę). „Zapisz i wznów
+  maszynę” bez wcześniejszego „Maszyna ruszyła” działa jak dawniej (koniec =
+  chwila zapisu). Paski sesji i znacznik na kartach pokazują wtedy pracę maszyny
+  („Sesja trwa”), nie postój.
 - **„Anuluj zatrzymanie"** (v1.30) pyta o potwierdzenie, gdy szkic ma komentarz
   albo zdjęcia; pliki idą do kolejki kasowania (`queueMediaDelete`), jak przy
   usunięciu zapisanego zatrzymania — nigdy kasowane od razu (D9).
@@ -825,7 +835,12 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.39.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.40.** Skrót ostatnich zmian:
+- **v1.40** — audyt v1.29, zakres D27: P14. Okno zatrzymania ma przycisk
+  „Maszyna ruszyła”: koniec przestoju zapisuje się w tej chwili, a powód,
+  komentarz i zdjęcia można uzupełnić potem bez wydłużania przestoju („Zapisz
+  zatrzymanie”). „Cofnij — maszyna nadal stoi” przywraca pomiar. Stan wraca po
+  przeładowaniu; karta trwającej sesji pokazuje wtedy „Sesja trwa”.
 - **v1.39** — audyt v1.29, zakres D27: audyt-D9 i P6. Edytor zdjęcia i import
   paczki są oknami dialogowymi dla czytnika ekranu (fokus uwięziony, Escape,
   powrót fokusu — wspólny `useModalFocus`, też dla potwierdzeń i przewodnika);
