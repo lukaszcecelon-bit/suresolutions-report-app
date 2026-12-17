@@ -423,6 +423,10 @@ Rdzeń: **`src/utils/pdf/core.js`** + 3 moduły per typ
   zwykły build 6.x wymaga API, których Safari na iPhonach jeszcze nie ma,
   strony renderowane **na żądanie** (IntersectionObserver) — bezpieczne dla
   pamięci telefonu przy długich raportach.
+- **„Udostępnij” / „Pobierz” w podglądzie wysyłają obejrzany plik** (v1.41, P13)
+  — bez ponownego generowania; bramka braków krytycznych zostaje. Podgląd pamięta
+  wersję raportu, z której powstał; gdy raport się zmienił (np. zapis z innej
+  karty), okno pokazuje „podgląd nieaktualny”, a przycisk tylko odświeża podgląd.
 
 ---
 
@@ -835,7 +839,11 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.40.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.41.** Skrót ostatnich zmian:
+- **v1.41** — audyt v1.29, zakres D27: P13. „Udostępnij”/„Pobierz” w oknie
+  podglądu PDF wysyłają dokładnie obejrzany plik, bez ponownego generowania.
+  Raport zmieniony od otwarcia podglądu (np. w innej karcie) → podgląd
+  oznaczony jako nieaktualny, przycisk go odświeża, nic nie wychodzi.
 - **v1.40** — audyt v1.29, zakres D27: P14. Okno zatrzymania ma przycisk
   „Maszyna ruszyła”: koniec przestoju zapisuje się w tej chwili, a powód,
   komentarz i zdjęcia można uzupełnić potem bez wydłużania przestoju („Zapisz

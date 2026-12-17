@@ -3669,3 +3669,78 @@ test('P14: zakończony pomiar przestoju wraca po przeładowaniu, karta pokazuje 
   await expect(page.locator('#sec-session')).toContainText('MASZYNA ZATRZYMANA')
   await expect.poll(async () => (await readReport(page, 'r_p14b')).activeStop).not.toHaveProperty('endAt')
 })
+
+// P13: podgląd zapamiętuje skróty przeczytanych PDF-ów (to, co pdf.js dostał do
+// renderu), a atrapa Web Share — skrót udostępnionego pliku. Odczyt przez
+// Response omija łatkę Blob.arrayBuffer, więc nie dopisuje się do podglądów.
+const trackPreviewAndShare = (page) => page.addInitScript(() => {
+  const hex = async (buf) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))]
+    .map((b) => b.toString(16).padStart(2, '0')).join('')
+  window.__pdfReads = []
+  window.__shared = null
+  const orig = Blob.prototype.arrayBuffer
+  Blob.prototype.arrayBuffer = async function () {
+    const buf = await orig.call(this)
+    if (this.type === 'application/pdf') window.__pdfReads.push(await hex(buf.slice(0)))
+    return buf
+  }
+  Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+  Object.defineProperty(navigator, 'share', {
+    value: async (data) => {
+      const f = data.files[0]
+      window.__shared = { name: f.name, type: f.type, hash: await hex(await new Response(f).arrayBuffer()) }
+    },
+    configurable: true,
+  })
+})
+
+test('P13: „Udostępnij” w podglądzie wysyła dokładnie obejrzany PDF, bez ponownego generowania (v1.41)', async ({ page }) => {
+  await trackPreviewAndShare(page)
+  await seedReports(page, [serviceReport('r_p13a')])
+  await page.goto('/#/service/r_p13a')
+  await page.getByRole('button', { name: /Podgląd/ }).click()
+  const head = page.locator('header', { hasText: 'Podgląd raportu' })
+  await expect(head.getByText(/\d+\s*stron/)).toBeVisible({ timeout: 60_000 })
+  const reads = await page.evaluate(() => window.__pdfReads.slice())
+  expect(reads).toHaveLength(1)
+
+  // Ponowna budowa dałaby inny plik (data utworzenia co do sekundy, losowy ID).
+  await page.waitForTimeout(1100)
+  await head.getByRole('button', { name: /Udostępnij/ }).click()
+  await expect.poll(() => page.evaluate(() => window.__shared?.hash ?? null), { timeout: 30_000 }).toBe(reads[0])
+  const shared = await page.evaluate(() => window.__shared)
+  expect(shared.type).toBe('application/pdf')
+  expect(shared.name).toMatch(/\.pdf$/)
+  await expect(page.getByText('Udostępniono')).toBeVisible()
+})
+
+test('P13: raport zmieniony w innej karcie przy otwartym podglądzie — podgląd nieaktualny, przycisk odświeża, nic nie wychodzi (v1.41)', async ({ page }) => {
+  await trackPreviewAndShare(page)
+  await seedReports(page, [serviceReport('r_p13b')])
+  await page.goto('/#/service/r_p13b')
+  await expect(page.locator('input.field-input').first()).toHaveValue('99-100')
+  await page.getByRole('button', { name: /Podgląd/ }).click()
+  const head = page.locator('header', { hasText: 'Podgląd raportu' })
+  await expect(head.getByText(/\d+\s*stron/)).toBeVisible({ timeout: 60_000 })
+  const stale = page.getByRole('status').filter({ hasText: 'ten podgląd jest nieaktualny' })
+  await expect(stale).toHaveCount(0)
+
+  const page2 = await page.context().newPage()
+  await page2.addInitScript(() => { try { localStorage.setItem('suresolutions.onboarding.v2.dismissed', '1') } catch {} })
+  await page2.goto('/#/service/r_p13b')
+  await page2.locator('input.field-input').first().fill('11-111')
+  await expect.poll(async () => (await readReport(page, 'r_p13b'))?.header?.projectNumber).toBe('11-111')
+  await page2.close()
+
+  await expect(stale).toBeVisible()
+  await expect(head.getByRole('button', { name: /Udostępnij/ })).toHaveCount(0)
+  await head.getByRole('button', { name: /Odśwież podgląd/ }).click()
+  await expect(stale).toHaveCount(0, { timeout: 60_000 })
+  await expect.poll(() => page.evaluate(() => window.__pdfReads.length), { timeout: 60_000 }).toBe(2)
+  expect(await page.evaluate(() => window.__shared)).toBeNull()
+
+  await head.getByRole('button', { name: /Udostępnij/ }).click()
+  const reads = await page.evaluate(() => window.__pdfReads.slice())
+  expect(reads[1]).not.toBe(reads[0])
+  await expect.poll(() => page.evaluate(() => window.__shared?.hash ?? null), { timeout: 30_000 }).toBe(reads[1])
+})

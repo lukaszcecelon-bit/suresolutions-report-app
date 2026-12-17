@@ -236,13 +236,16 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
 
   // Podgląd PDF w aplikacji — BEZ bramki walidacji (można podejrzeć też szkic).
   // Buduje ten sam PDF co wysyłka i przekazuje go do <PdfPreview>.
+  // P13 (D27, v1.41): podgląd pamięta wersję raportu, z której powstał (`source`).
+  // Raport zmienia się tylko przez setReport (edycja, wersja z innej karty), więc
+  // to samo odniesienie = ten sam stan danych.
   const openPreview = async () => {
     const builder = buildPdf || buildPackage
     if (!builder) return
     setPreviewing(true)
     try {
       const artifact = await builder(report)
-      setPreview(artifact)
+      setPreview({ ...artifact, source: report })
       warnMissing(artifact)
     } catch (e) {
       toast.error('Błąd podglądu: ' + (e.message || e))
@@ -251,6 +254,35 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
     }
   }
   const closePreview = () => setPreview(null)
+  const previewStale = !!preview && preview.source !== report
+
+  // P13: przyciski okna podglądu wysyłają DOKŁADNIE obejrzany plik — bez
+  // ponownego generowania (wcześniej druga budowa mogła dać inny PDF niż ten
+  // sprawdzony, a na iPhonie długie generowanie gasiło aktywację okna
+  // udostępniania). Bramka braków krytycznych zostaje. Raport zmienił się od
+  // podglądu → nic nie wychodzi: podgląd budujemy od nowa, do ponownego obejrzenia.
+  const sendFromPreview = async (share) => {
+    if (!preview) return
+    if (previewStale) {
+      toast.info('Raport zmienił się od otwarcia podglądu — podgląd odświeżony. Sprawdź go i wyślij ponownie.', { duration: 6000 })
+      await openPreview()
+      return
+    }
+    if (!(await ensureValidOrConfirm(report, confirm))) return
+    const { blob, filename } = preview
+    try {
+      if (share) {
+        if (await shareFileOrDownload(blob, filename, 'application/pdf')) toast.success('Udostępniono')
+      } else {
+        downloadBlob(blob, filename)
+        toast.success('PDF pobrany')
+      }
+    } catch (e) {
+      toast.error('Błąd: ' + (e.message || e))
+    }
+  }
+  const sharePreview = () => sendFromPreview(true)
+  const downloadPreview = () => sendFromPreview(false)
 
   return {
     toast, confirm, savedAt, saveFailed, unsaved, discardDraft, saveAndExit,
@@ -258,6 +290,6 @@ export function useReportPage({ report, setReport, buildPackage, buildPdf, lockO
     downloading, sending, previewing, preview,
     locked, unlock,
     finishReport, sendToDevice, downloadPdf, downloadPackage, sharePdf, sharePackage,
-    emailReport, openPreview, closePreview,
+    emailReport, openPreview, closePreview, previewStale, sharePreview, downloadPreview,
   }
 }

@@ -135,8 +135,10 @@ export default function ReportActionBar({ page, status, navigate, showFinish = t
           blob={page.preview.blob}
           filename={page.preview.filename}
           canShare={canShare}
-          onShare={page.sharePdf}
-          onDownload={page.downloadPdf}
+          stale={page.previewStale}
+          refreshing={page.previewing}
+          onShare={page.sharePreview}
+          onDownload={page.downloadPreview}
           onClose={page.closePreview}
         />
       )}

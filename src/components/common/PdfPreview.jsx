@@ -6,7 +6,10 @@ import { loadPdfjs } from '../../utils/pdfjs'
 // bywa pusty). pdf.js + worker ładowane LENIWIE (dynamiczny import) — nie
 // obciążają startu apki. Strony renderowane są na żądanie (IntersectionObserver),
 // więc pamięć na telefonie nie rośnie liniowo z liczbą stron przy długim raporcie.
-export default function PdfPreview({ blob, filename, canShare, onShare, onDownload, onClose }) {
+// P13 (v1.41): „Udostępnij”/„Pobierz” wysyłają ten sam plik, który tu widać.
+// `stale` — raport zmienił się od zbudowania podglądu (np. zapis z innej karty):
+// przycisk zamiast wysłać odświeża podgląd, żeby wyszło to, co obejrzane.
+export default function PdfPreview({ blob, filename, canShare, stale = false, refreshing = false, onShare, onDownload, onClose }) {
   const [status, setStatus] = useState('loading') // loading | ready | error
   const [pageCount, setPageCount] = useState(0)
   const scrollRef = useRef(null)   // element przewijany = root IntersectionObservera
@@ -91,9 +94,11 @@ export default function PdfPreview({ blob, filename, canShare, onShare, onDownlo
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {canShare
-            ? <button onClick={onShare} className="btn-sm bg-sure-blue text-white hover:bg-blue-700">📲 Udostępnij</button>
-            : <button onClick={onDownload} className="btn-sm bg-sure-blue text-white hover:bg-blue-700">📄 Pobierz</button>}
+          {stale
+            ? <button onClick={canShare ? onShare : onDownload} disabled={refreshing} className="btn-sm bg-amber-500 text-white hover:bg-amber-600">{refreshing ? '⏳ Odświeżanie…' : '↻ Odśwież podgląd'}</button>
+            : canShare
+              ? <button onClick={onShare} disabled={refreshing} className="btn-sm bg-sure-blue text-white hover:bg-blue-700">📲 Udostępnij</button>
+              : <button onClick={onDownload} disabled={refreshing} className="btn-sm bg-sure-blue text-white hover:bg-blue-700">📄 Pobierz</button>}
           <button
             onClick={onClose}
             className="text-gray-500 dark:text-gray-300 hover:text-sure-dark dark:hover:text-white w-9 h-9 rounded-full border border-gray-300 dark:border-gray-600 flex items-center justify-center text-lg leading-none"
@@ -103,6 +108,12 @@ export default function PdfPreview({ blob, filename, canShare, onShare, onDownlo
           </button>
         </div>
       </header>
+
+      {stale && (
+        <div role="status" className="px-4 py-2 text-sm bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100 border-b border-amber-200 dark:border-amber-700 shrink-0">
+          Raport zmienił się od otwarcia podglądu — ten podgląd jest nieaktualny. Odśwież go przed wysłaniem.
+        </div>
+      )}
 
       <div ref={scrollRef} className="flex-1 overflow-auto bg-gray-200 dark:bg-gray-900">
         {status === 'loading' && (
