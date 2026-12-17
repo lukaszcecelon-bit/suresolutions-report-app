@@ -3558,6 +3558,8 @@ test('P6 + Z35: dotknięcie miniatury otwiera edytor; każdy przycisk edytora �
 test('audyt-D9: przewodnik — okno dialogowe, „Dalej” w tym samym miejscu w krokach 1 i 2, Escape = Pomiń (v1.39)', async ({ page }) => {
   // beforeEach chowa przewodnik — tu ma się pokazać.
   await page.addInitScript(() => { try { localStorage.removeItem('suresolutions.onboarding.v2.dismissed') } catch {} })
+  // Wąski ekran: tekst kroków łamie się na różną liczbę linii (tak padło w CI na Linuksie).
+  await page.setViewportSize({ width: 360, height: 640 })
   await page.goto('/')
   await expect(page.getByRole('dialog', { name: 'Witaj w Raporty SURE' })).toHaveAttribute('aria-modal', 'true')
   const next = page.getByRole('button', { name: 'Dalej →' })
@@ -3569,6 +3571,13 @@ test('audyt-D9: przewodnik — okno dialogowe, „Dalej” w tym samym miejscu w
   await expect(page.getByRole('button', { name: '← Wstecz' })).toBeVisible()
   // E12: v1.38 — „Dalej” zwężał się do połowy i przesuwał w prawo, gdy pojawiał się „Wstecz”.
   expect(await next.boundingBox()).toEqual(b1)
+  // Dalsze kroki mają dłuższy tekst — okno nie rośnie, przycisk stoi (krok 5 to „Zaczynamy!”).
+  const primary = page.getByRole('button', { name: /^(Dalej →|Zaczynamy!)$/ })
+  for (let i = 3; i <= 5; i++) {
+    await primary.click()
+    await expect(page.getByText(`${i} / 5`)).toBeVisible()
+    expect(await primary.boundingBox()).toEqual(b1)
+  }
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('suresolutions.onboarding.v2.dismissed'))).toBe('1')

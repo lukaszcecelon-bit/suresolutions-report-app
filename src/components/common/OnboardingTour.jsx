@@ -83,7 +83,6 @@ export default function OnboardingTour() {
 
   if (!show) return null
 
-  const s = STEPS[step]
   const isLast = step === STEPS.length - 1
 
   return (
@@ -109,10 +108,17 @@ export default function OnboardingTour() {
           </button>
         </div>
 
-        <div className="text-center py-2">
-          <div className="text-6xl mb-3 leading-none" aria-hidden="true">{s.icon}</div>
-          <h2 id="onboarding-title" className="text-xl font-bold text-sure-dark dark:text-gray-100 mb-2">{s.title}</h2>
-          <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">{s.body}</p>
+        {/* E12: wszystkie kroki w jednej komórce siatki (niewidoczne poza
+            bieżącym) — okno ma zawsze wysokość najdłuższego kroku, więc
+            przyciski nie skaczą też w pionie, gdy tekst ma więcej linii. */}
+        <div className="grid text-center py-2">
+          {STEPS.map((st, i) => (
+            <div key={i} className={'col-start-1 row-start-1' + (i === step ? '' : ' invisible')}>
+              <div className="text-6xl mb-3 leading-none" aria-hidden="true">{st.icon}</div>
+              <h2 id={i === step ? 'onboarding-title' : undefined} className="text-xl font-bold text-sure-dark dark:text-gray-100 mb-2">{st.title}</h2>
+              <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">{st.body}</p>
+            </div>
+          ))}
         </div>
 
         {/* Dots indicator */}
