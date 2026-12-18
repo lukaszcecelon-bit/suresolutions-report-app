@@ -830,7 +830,7 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
     const capH = (labelLines.length + descLines.length) * CAP_LH
     const maxH = Math.max(MIN_H, Math.min(MAX_H, slot - TOP - capH - CAP_GAP - legendH))
     const [dw, dh] = fitBox(p._w, p._h, contentW, maxH)
-    return { labelLines, descLines, legend, dw, dh, need: TOP + capH + CAP_GAP + dh + legendH }
+    return { labelLines, descLines, legend, legendH, dw, dh, need: TOP + capH + CAP_GAP + dh + legendH }
   }
   // Nagłówek nie zostaje sam na dole strony: trzyma miejsce na pierwsze dostępne
   // zdjęcie i notki o brakach przed nim (8,4 mm każda).
@@ -852,8 +852,10 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
       return
     }
     let m = measure(p, i, slot)
-    if (ensureSpace(ctx, m.need)) { slot = SLOT_H; m = measure(p, i, slot) }
-    const { labelLines, descLines, legend, dw, dh } = m
+    // Drugie zdjęcie potrzebuje dokładnie reszty strony; tolerancja 0,01 mm chroni
+    // przed błędem zaokrąglenia sumy (v1.43: 281,00000000000006 > 281 łamało stronę).
+    if (ensureSpace(ctx, m.need - 0.01)) { slot = SLOT_H; m = measure(p, i, slot) }
+    const { labelLines, descLines, legend, legendH, dw, dh } = m
     let cy = ctx.y + TOP
     doc.setFont('Roboto', 'bold'); doc.setFontSize(7.5); setInk(doc, MUT)
     labelLines.forEach((l) => { doc.text(l, margin.l, cy); cy += CAP_LH })
@@ -886,7 +888,7 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
         doc.setFont('Roboto', 'normal')
         e.lines.forEach((l) => { doc.text(l, margin.l + LEG_IND, ly); ly += CAP_LH })
       })
-      ctx.y = ly - 2.6
+      ctx.y += legendH // tyle, ile policzył measure — bez dryfu z ly
     }
     ctx.y += GAP
   })

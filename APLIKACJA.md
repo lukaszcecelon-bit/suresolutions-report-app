@@ -845,7 +845,10 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.42.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.43.** Skrót ostatnich zmian:
+- **v1.43** — poprawka v1.42: zdjęcie z legendą znaczników na stronie z
+  nagłówkiem załącznika wypychało drugie zdjęcie na następną stronę (błąd
+  zaokrąglenia rzędu 10⁻¹³ mm) — pół strony zostawało puste. Znów zawsze 2 na stronę (D29).
 - **v1.42** — audyt v1.29, zakres D27: P2 (ostatnia pozycja). Edytor zdjęcia
   ma numerowane znaczniki („① Numer”) z opisem; w załączniku PDF pod zdjęciem
   legenda „1. opis” (tylko znaczniki z opisem). Numeracja z kolejności — po

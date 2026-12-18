@@ -1,12 +1,12 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: render strony PDF z legendą (oględziny); potem decyzja człowieka o dalszym zakresie | model: Sonnet medium | Codex: brak (oględziny — w wątku)
-Postęp: zakres D27 13/13 pozycji audytu (v1.36–v1.42), wszystkie na produkcji
+Następna partia: push v1.43 do `main` (za zgodą człowieka) i sprawdzenie CI; potem decyzja człowieka o dalszym zakresie | model: Sonnet medium | Codex: brak (wdrożenie — w wątku)
+Postęp: zakres D27 13/13 pozycji audytu (v1.36–v1.42 na produkcji); poprawka v1.43 lokalnie
 
-## Stan (2026-12-18, partia 15)
-- v1.42 na produkcji (push do `main` 2026-12-18 za zgodą człowieka). Pierwszy przebieg CI padł na P6+Z35 (7 narzędzi nie mieściło się na 375 px z czcionką Linuksa) → podpis „Prostokąt” → „Ramka” (c1dc40a, wersja bez zmiany, bo v1.42 nie była wydana); drugi przebieg OK.
-- P2 (D33): narzędzie „① Numer” w edytorze zdjęcia — kółko z numerem + opis do legendy; w załączniku PDF pod zdjęciem legenda „N. opis”. Numeracja z kolejności (`src/utils/photoMarkers.js`).
-- Testy: nowy E2E P2 (usunięcie/cofnij/ponów, ponowna edycja, tekst legendy w PDF) przechodzi; pełny zestaw 117/117, build OK. Pasek narzędzi obejrzany na 375 px (7 narzędzi się mieści).
-- Nie sprawdzone wzrokowo: wygląd legendy na stronie PDF (render strony) — partia zamknięta progiem kontekstu; tekst legendy pilnuje test.
+## Stan (2026-12-18, partia 16)
+- v1.42 (P2, D33) na produkcji. Legenda w PDF obejrzana wzrokowo (render stron): numery i polskie znaki czytelne, długi opis zawija się pod tekstem, nie pod numerem.
+- Oględziny wykryły błąd v1.42: na stronie z nagłówkiem załącznika zdjęcie z legendą wypychało drugie zdjęcie na następną stronę (y po legendzie z błędem 6e-14 mm, a drugie zdjęcie potrzebuje dokładnie reszty strony) — łamało D29.
+- v1.43 (lokalnie, niewypchnięte): `drawPhotoAppendix` kończy legendę na `y + legendH`, sprawdzenie miejsca z tolerancją 0,01 mm. Nowy E2E „P2-D29” (pada na v1.42), pełny zestaw 118/118, build OK.
+- Render stron: jednorazowy skrypt poza repo (Playwright Chromium + `pdfjs-dist` legacy; `@napi-rs/canvas` w Node pada access violation).
 - Otwarte: na iPhonie v1.31–v1.42 niesprawdzone (VoiceOver, pasek edytora, udostępnianie z podglądu, znaczniki). Okna PdfPreview, LoadingOverlay, Reports, CommissioningReport bez `useModalFocus` — poza Z34.
 - Otwarte (świadomie): notki „niedostępne” na stronie z nagłówkiem załącznika zabierają miejsce — przy brakach drugie zdjęcie może przejść na następną stronę.
 - Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu.

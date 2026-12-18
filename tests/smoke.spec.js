@@ -3811,3 +3811,33 @@ test('P2: znaczniki numerowane z kolejności — po usunięciu i cofnięciu cią
   expect(a).toBeGreaterThan(-1)
   expect(b).toBeGreaterThan(a)
 })
+
+// =====================================================================
+// v1.43 — legenda P2 a „zawsze 2 na stronę” (D29). Pada na v1.42: po legendzie
+// pozycja y miała błąd zaokrąglenia 6e-14 mm i drugie zdjęcie (potrzebuje dokładnie
+// reszty strony) przechodziło na następną — pół strony załącznika zostawało puste.
+// =====================================================================
+
+test('P2-D29: zdjęcie z długą legendą nie wypycha drugiego zdjęcia ze strony (v1.43)', async ({ page }) => {
+  const jpg = (r, g, b) => sharp({ create: { width: 1200, height: 900, channels: 3, background: { r, g, b } } }).jpeg().toBuffer().then((x) => 'data:image/jpeg;base64,' + x.toString('base64'))
+  const mk = (labels) => labels.map((label, i) => ({ id: 's' + i, type: 'marker', x: 100 + i * 80, y: 100, label }))
+  const long = 'Pęknięta osłona przekładni po stronie napędu, widoczne ślady oleju na obudowie i na posadzce pod maszyną — do wymiany przy najbliższym postoju linii'
+  await seedReports(page, [serviceReport('r_p2d29', {
+    actions: [{ id: 'a1', description: 'Wymiana', media: [
+      { id: 'm1', kind: 'image', photoId: 'p1', dataUrl: await jpg(40, 90, 200), filename: 'a.jpg', description: 'Widok ogólny', shapes: mk(['Wyciek oleju', long, '', 'Luźna śruba M8', 'Brak osłony', 'Przetarty przewód', 'Uszkodzona etykieta']) },
+      { id: 'm2', kind: 'image', photoId: 'p2', dataUrl: await jpg(30, 140, 80), filename: 'b.jpg', description: '', shapes: mk(['Czujnik', 'Złącze']) },
+      { id: 'm3', kind: 'image', photoId: 'p3', dataUrl: await jpg(180, 90, 40), filename: 'c.jpg', description: '' },
+    ] }],
+  })])
+  await page.goto('/#/service/r_p2d29')
+  const dl = await savePdf(page)
+  const parser = new PDFParse({ data: new Uint8Array(await fs.readFile(await dl.path())) })
+  const { pages } = await parser.getText()
+  await parser.destroy()
+  const pageOf = (re) => pages.findIndex((p) => re.test(p.text))
+  expect(pageOf(/Zdjęcie 1 \/ 3/)).toBeGreaterThan(-1)
+  expect(pageOf(/postoju linii/)).toBe(pageOf(/Zdjęcie 1 \/ 3/))
+  expect(pageOf(/Zdjęcie 2 \/ 3/)).toBe(pageOf(/Zdjęcie 1 \/ 3/))
+  expect(pageOf(/2\.\s*Złącze/)).toBe(pageOf(/Zdjęcie 2 \/ 3/))
+  expect(pageOf(/Zdjęcie 3 \/ 3/)).toBe(pageOf(/Zdjęcie 1 \/ 3/) + 1)
+})
