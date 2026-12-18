@@ -1,9 +1,9 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: deploy v1.42 (za zgodą człowieka) + render strony PDF z legendą; potem decyzja człowieka o dalszym zakresie | model: Sonnet medium | Codex: brak (wdrożenie i oględziny — w wątku)
-Postęp: zakres D27 13/13 pozycji audytu (v1.36–v1.41; v1.42: P2) — v1.42 niewdrożona
+Następna partia: render strony PDF z legendą (oględziny); potem decyzja człowieka o dalszym zakresie | model: Sonnet medium | Codex: brak (oględziny — w wątku)
+Postęp: zakres D27 13/13 pozycji audytu (v1.36–v1.42), wszystkie na produkcji
 
 ## Stan (2026-12-18, partia 15)
-- v1.42 gotowa na gałęzi `fix/partia-2-pdf-data` (commit partii 15), **nie wdrożona** — deploy (push do `main`) za zgodą człowieka. Produkcja: v1.41.
+- v1.42 na produkcji (push do `main` 2026-12-18 za zgodą człowieka). Pierwszy przebieg CI padł na P6+Z35 (7 narzędzi nie mieściło się na 375 px z czcionką Linuksa) → podpis „Prostokąt” → „Ramka” (c1dc40a, wersja bez zmiany, bo v1.42 nie była wydana); drugi przebieg OK.
 - P2 (D33): narzędzie „① Numer” w edytorze zdjęcia — kółko z numerem + opis do legendy; w załączniku PDF pod zdjęciem legenda „N. opis”. Numeracja z kolejności (`src/utils/photoMarkers.js`).
 - Testy: nowy E2E P2 (usunięcie/cofnij/ponów, ponowna edycja, tekst legendy w PDF) przechodzi; pełny zestaw 117/117, build OK. Pasek narzędzi obejrzany na 375 px (7 narzędzi się mieści).
 - Nie sprawdzone wzrokowo: wygląd legendy na stronie PDF (render strony) — partia zamknięta progiem kontekstu; tekst legendy pilnuje test.
