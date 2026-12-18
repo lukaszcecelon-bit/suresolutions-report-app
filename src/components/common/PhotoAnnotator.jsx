@@ -52,7 +52,7 @@ function haloColor(color) {
 const TOOLS = [
   { key: 'arrow',    label: 'Strzałka',  icon: '➤' },
   { key: 'circle',   label: 'Kółko',     icon: '○' },
-  { key: 'rect',     label: 'Prostokąt', icon: '▭' },
+  { key: 'rect',     label: 'Ramka',     icon: '▭' },
   { key: 'freehand', label: 'Rysuj',     icon: '✎' },
   { key: 'text',     label: 'Tekst',     icon: 'A' },
   { key: 'marker',   label: 'Numer',     icon: '①' },
