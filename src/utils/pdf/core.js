@@ -10,6 +10,7 @@ import logoUrl from '../../assets/logo.png'
 import { getImages, getVideos, getOriginals, getMediums, putMedium, mediumIsCurrent } from '../imageStore.js'
 import { downsampleBlobToDataUrl } from '../imageScale.js'
 import { slugify } from '../text.js'
+import { markerLegend } from '../photoMarkers.js'
 
 export { logoUrl }
 // Re-eksport wspólnego slugify — moduły pdf/* importują go z core.js.
@@ -813,7 +814,7 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
   const list = photos || []
   if (!list.length) return
   const { doc, margin, contentW } = ctx
-  const CAP_LH = 3.4, TOP = 3, CAP_GAP = 1.5, GAP = 5, MAX_H = 118, MIN_H = 60
+  const CAP_LH = 3.4, TOP = 3, CAP_GAP = 1.5, GAP = 5, MAX_H = 118, MIN_H = 60, LEG_IND = 6
   const bottom = ctx.pageH - margin.b
   const SLOT_H = (bottom - margin.t - GAP) / 2
   // Podpis i wymiary zdjęcia; `need` = wysokość bez odstępu pod zdjęciem.
@@ -822,10 +823,14 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
     const label = `Zdjęcie ${i + 1} / ${list.length}${p._ctxLabel ? ' · ' + p._ctxLabel : ''}`
     const labelLines = doc.splitTextToSize(label, contentW)
     const descLines = p.description ? doc.splitTextToSize(p.description, contentW) : []
+    // P2 (v1.42): legenda numerowanych znaczników pod zdjęciem — numer w kolumnie,
+    // opis zawinięty obok. Wysokość wliczona w miejsce zdjęcia (zdjęcie się zmniejsza).
+    const legend = markerLegend(p.shapes).map((e) => ({ n: `${e.n}.`, lines: doc.splitTextToSize(e.label, contentW - LEG_IND) }))
+    const legendH = legend.length ? CAP_GAP + legend.reduce((h, e) => h + e.lines.length, 0) * CAP_LH : 0
     const capH = (labelLines.length + descLines.length) * CAP_LH
-    const maxH = Math.max(MIN_H, Math.min(MAX_H, slot - TOP - capH - CAP_GAP))
+    const maxH = Math.max(MIN_H, Math.min(MAX_H, slot - TOP - capH - CAP_GAP - legendH))
     const [dw, dh] = fitBox(p._w, p._h, contentW, maxH)
-    return { labelLines, descLines, dw, dh, need: TOP + capH + CAP_GAP + dh }
+    return { labelLines, descLines, legend, dw, dh, need: TOP + capH + CAP_GAP + dh + legendH }
   }
   // Nagłówek nie zostaje sam na dole strony: trzyma miejsce na pierwsze dostępne
   // zdjęcie i notki o brakach przed nim (8,4 mm każda).
@@ -848,7 +853,7 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
     }
     let m = measure(p, i, slot)
     if (ensureSpace(ctx, m.need)) { slot = SLOT_H; m = measure(p, i, slot) }
-    const { labelLines, descLines, dw, dh } = m
+    const { labelLines, descLines, legend, dw, dh } = m
     let cy = ctx.y + TOP
     doc.setFont('Roboto', 'bold'); doc.setFontSize(7.5); setInk(doc, MUT)
     labelLines.forEach((l) => { doc.text(l, margin.l, cy); cy += CAP_LH })
@@ -872,7 +877,18 @@ export function drawPhotoAppendix(ctx, photos, { title = 'Załącznik — wszyst
     }
     setDraw(doc, BORDER); doc.setLineWidth(0.2); doc.rect(x, ctx.y, dw, dh)
     // (bez hiperłącza — zdjęcia w PDF nie są klikalne)
-    ctx.y += dh + GAP
+    ctx.y += dh
+    if (legend.length) {
+      doc.setFontSize(7.5); setInk(doc, INK)
+      let ly = ctx.y + CAP_GAP + 2.6
+      legend.forEach((e) => {
+        doc.setFont('Roboto', 'bold'); doc.text(e.n, margin.l, ly)
+        doc.setFont('Roboto', 'normal')
+        e.lines.forEach((l) => { doc.text(l, margin.l + LEG_IND, ly); ly += CAP_LH })
+      })
+      ctx.y = ly - 2.6
+    }
+    ctx.y += GAP
   })
   doc.setFont('Roboto', 'normal'); doc.setFontSize(BODY_FS); setInk(doc, INK)
 }

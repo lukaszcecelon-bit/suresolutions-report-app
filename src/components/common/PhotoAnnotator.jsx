@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { useToast, useConfirm } from './Toast.jsx'
 import { releaseCanvas, releaseImage } from '../../utils/imageScale.js'
 import { useModalFocus } from '../../utils/useModalFocus.js'
+import { isMarker, markerNumbers } from '../../utils/photoMarkers.js'
 
 // `label` — nazwa dla czytnika ekranu (E10 / audyt-D9, v1.39: było „red”).
 const COLORS = [
@@ -54,8 +55,12 @@ const TOOLS = [
   { key: 'rect',     label: 'Prostokąt', icon: '▭' },
   { key: 'freehand', label: 'Rysuj',     icon: '✎' },
   { key: 'text',     label: 'Tekst',     icon: 'A' },
+  { key: 'marker',   label: 'Numer',     icon: '①' },
   { key: 'pan',      label: 'Przesuń',   icon: '🖐' },
 ]
+// P2 (v1.42): promień znacznika z numerem — z grubości (px obrazu), więc
+// „Cienka/Średnia/Gruba” zmienia też wielkość znacznika.
+const markerRadius = (s) => (s.w || 12) * 1.8
 
 const newShapeId = () => Math.random().toString(36).slice(2, 11)
 const SELECTION_BLUE = '#3D70B2'
@@ -384,8 +389,10 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   }
 
   // ---------- Shape drawing (pure image space) ----------
-  function drawShape(ctx, s) {
+  // `nums` — numery znaczników dla CAŁEJ rysowanej listy (markerNumbers).
+  function drawShape(ctx, s, nums) {
     if (s.type === 'text') { drawText(ctx, s); return }
+    if (isMarker(s)) { drawMarker(ctx, s, nums?.get(s.id) || 0); return }
     // P7: najpierw obwódka — ten sam kształt, szerszy o 2 × o, w kolorze
     // kontrastowym — potem kształt w swoim kolorze na wierzchu.
     if (s.o > 0) strokeFigure(ctx, s, haloColor(s.color), s.o)
@@ -441,6 +448,27 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     ctx.restore()
   }
 
+  // P2: koło w kolorze kształtu z numerem w kolorze kontrastowym (jak obwódka P7);
+  // obwódka `o` = pierścień w tym samym kontrastowym kolorze.
+  function drawMarker(ctx, s, n) {
+    const r = markerRadius(s)
+    const halo = haloColor(s.color)
+    ctx.save()
+    if (s.o > 0) {
+      ctx.beginPath(); ctx.arc(s.x1, s.y1, r + s.o, 0, Math.PI * 2)
+      ctx.fillStyle = halo; ctx.fill()
+    }
+    ctx.beginPath(); ctx.arc(s.x1, s.y1, r, 0, Math.PI * 2)
+    ctx.fillStyle = s.color; ctx.fill()
+    const label = String(n || '?')
+    ctx.font = textFontStr(r * (label.length > 1 ? 0.95 : 1.2))
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = halo
+    ctx.fillText(label, s.x1, s.y1 + r * 0.06)
+    ctx.restore()
+  }
+
   function drawArrow(ctx, x1, y1, x2, y2, w, ext = 0) {
     const dx = x2 - x1, dy = y2 - y1
     const len = Math.hypot(dx, dy)
@@ -491,6 +519,10 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     if (s.type === 'text') {
       const { w, h } = measureTextShape(s)
       return { minX: s.x1, minY: s.y1, maxX: s.x1 + w, maxY: s.y1 + h }
+    }
+    if (isMarker(s)) {
+      const r = markerRadius(s) + (s.o > 0 ? s.o : 0)
+      return { minX: s.x1 - r, minY: s.y1 - r, maxX: s.x1 + r, maxY: s.y1 + r }
     }
     return null
   }
@@ -556,6 +588,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       const { w, h } = measureTextShape(s)
       return p.x >= s.x1 - tol && p.x <= s.x1 + w + tol && p.y >= s.y1 - tol && p.y <= s.y1 + h + tol
     }
+    if (isMarker(s)) return Math.hypot(p.x - s.x1, p.y - s.y1) <= markerRadius(s) + tol
     return false
   }
   function hitHandle(s, p, tol) {
@@ -566,7 +599,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   // ---------- Mutations ----------
   function moveShape(s, dx, dy) {
     if (s.type === 'freehand') return { ...s, points: s.points.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })) }
-    if (s.type === 'text') return { ...s, x1: s.x1 + dx, y1: s.y1 + dy }
+    if (s.type === 'text' || isMarker(s)) return { ...s, x1: s.x1 + dx, y1: s.y1 + dy }
     return { ...s, x1: s.x1 + dx, y1: s.y1 + dy, x2: s.x2 + dx, y2: s.y2 + dy }
   }
   // A7 (Z23/E1): kształt nie może wyjść poza zdjęcie — w edytorze był widoczny
@@ -645,7 +678,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     ctx.drawImage(base, 0, 0, baseSize.w, baseSize.h)
 
     const list = drawing ? [...shapes, drawing] : shapes
-    for (const s of list) drawShape(ctx, s)
+    const nums = markerNumbers(list)
+    for (const s of list) drawShape(ctx, s, nums)
     ctx.restore()
 
     if (mode === 'draw' && selectedId) {
@@ -802,12 +836,15 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     }
     if (selectedId) setSelectedId(null)
     if (candidate) {
-      if (tool === 'text') { setSelectedId(candidate.id); return }
+      if (tool === 'text' || tool === 'marker') { setSelectedId(candidate.id); return }
       dragRef.current = { kind: 'pending', candidate, startScreen: p, startImg: cp }
       return
     }
     // Empty area — start a new shape
     if (tool === 'text') { openTextEditor(null, cp); return }
+    // P2: znacznik stawiamy po puszczeniu palca bez ruchu — drugi palec (pinch)
+    // albo przesunięcie anuluje wstawienie.
+    if (tool === 'marker') { dragRef.current = { kind: 'place', startScreen: p, startImg: cp }; return }
     startDrawing(cp)
   }
 
@@ -843,6 +880,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
           dragRef.current = null
           startDrawing(d.startImg, clampToImage(ip))
         }
+      } else if (d.kind === 'place') {
+        if (Math.hypot(p.x - d.startScreen.x, p.y - d.startScreen.y) >= DRAG_START_PX) dragRef.current = null
       } else if (d.kind === 'pan') {
         const dx = p.x - d.startP.x, dy = p.y - d.startP.y
         setView(clampView({ scale: d.startView.scale, tx: d.startView.tx + dx, ty: d.startView.ty + dy }))
@@ -882,6 +921,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     if (d) {
       dragRef.current = null
       if (d.kind === 'pending') { setSelectedId(d.candidate.id); return } // krótkie dotknięcie = zaznacz
+      if (d.kind === 'place') { placeMarker(d.startImg); return }
       if ((d.kind === 'move' || d.kind === 'handle') && d.moved) {
         dispatch({ type: 'COMMIT_FROM', origin: d.origin })
       }
@@ -985,7 +1025,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     // Translate shapes into the new origin; drop those fully outside the crop.
     const shift = (s) => {
       if (s.type === 'freehand') return { ...s, points: s.points.map((p) => ({ x: p.x - cx, y: p.y - cy })) }
-      if (s.type === 'text') return { ...s, x1: s.x1 - cx, y1: s.y1 - cy }
+      if (s.type === 'text' || isMarker(s)) return { ...s, x1: s.x1 - cx, y1: s.y1 - cy }
       return { ...s, x1: s.x1 - cx, y1: s.y1 - cy, x2: s.x2 - cx, y2: s.y2 - cy }
     }
     const inside = (s) => {
@@ -998,7 +1038,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     // Napis częściowo poza kadrem dociągamy do środka (A7) — inne kształty
     // przycina sam kadr, ale ucięty napis jest nieczytelny.
     const size = { w: cw, h: ch }
-    const next = list.map(shift).filter(inside).map((s) => (s.type === 'text' ? fitInside(s, size) : s))
+    // P2: znacznik też — przycięte kółko z numerem byłoby nieczytelne.
+    const next = list.map(shift).filter(inside).map((s) => (s.type === 'text' || isMarker(s) ? fitInside(s, size) : s))
     dispatch({ type: 'RESET', shapes: next })
     setSelectedId(null)
     setBaseSize({ w: cw, h: ch })
@@ -1027,7 +1068,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const rp = (x, y) => ({ x: B.h - y, y: x })
     const rot = (s) => {
       if (s.type === 'freehand') return { ...s, points: s.points.map((p) => rp(p.x, p.y)) }
-      if (s.type === 'text') { const q = rp(s.x1, s.y1); return { ...s, x1: q.x, y1: q.y } }
+      if (s.type === 'text' || isMarker(s)) { const q = rp(s.x1, s.y1); return { ...s, x1: q.x, y1: q.y } }
       const a = rp(s.x1, s.y1), b = rp(s.x2, s.y2)
       return { ...s, x1: a.x, y1: a.y, x2: b.x, y2: b.y }
     }
@@ -1043,10 +1084,14 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   }
 
   // ---------- Text editor overlay ----------
-  function openTextEditor(id, ip) {
+  // `list` — kształty, gdy stan jeszcze ich nie ma (znacznik wstawiony przed chwilą).
+  // P2: dla znacznika edytujemy opis do legendy (`label`), nie napis na zdjęciu.
+  function openTextEditor(id, ip, list = shapes) {
     if (id) {
-      const s = shapes.find((x) => x.id === id)
-      setTextEditor({ id, ix: s.x1, iy: s.y1, value: s.text || '' })
+      const s = list.find((x) => x.id === id)
+      if (!s) return
+      if (isMarker(s)) setTextEditor({ id, ix: s.x1, iy: s.y1 + markerRadius(s), value: s.label || '', marker: true })
+      else setTextEditor({ id, ix: s.x1, iy: s.y1, value: s.text || '' })
     } else {
       setTextEditor({ id: null, ix: ip.x, iy: ip.y, value: '' })
     }
@@ -1058,6 +1103,16 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     const te = textEditor
     if (!te) return shapes
     setTextEditor(null)
+    if (te.marker) {
+      // Pusty opis zostawia znacznik (numer bez pozycji w legendzie). Legenda
+      // to jedna linia na znacznik — znaki nowej linii zamieniamy na spacje.
+      const label = String(te.value || '').replace(/\s+/g, ' ').trim()
+      const cur = shapes.find((s) => s.id === te.id)
+      if (!cur || (cur.label || '') === label) return shapes
+      const next = shapes.map((s) => (s.id === te.id ? { ...s, label } : s))
+      dispatch({ type: 'COMMIT', shapes: next })
+      return next
+    }
     const val = (te.value || '').replace(/\s+$/,'')
     let next = null
     let select = selectedId
@@ -1081,6 +1136,17 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
   }
   const cancelText = () => setTextEditor(null)
 
+  // P2: nowy znacznik w punkcie `ip` (px obrazu) — numer z kolejności, potem
+  // od razu pole opisu do legendy (opcjonalne).
+  const placeMarker = (ip) => {
+    const fs = fitScale() || 1
+    const shape = fitInside({ id: newShapeId(), type: 'marker', x1: ip.x, y1: ip.y, color, w: width / fs, o: outline / fs, label: '' })
+    const next = [...shapes, shape]
+    dispatch({ type: 'COMMIT', shapes: next })
+    setSelectedId(shape.id)
+    openTextEditor(shape.id, null, next)
+  }
+
   // ---------- Toolbar actions ----------
   const canUndo = hist.past.length > 0
   const canRedo = hist.future.length > 0
@@ -1103,6 +1169,7 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
     // Większy font napisu nie może wypchnąć go poza zdjęcie (A7).
     const apply = (s) => {
       const n = { ...s, ...patch }
+      if (isMarker(n) && ('w' in patch || 'o' in patch)) return fitInside(n)
       return n.type === 'text' && 'w' in patch ? fitInside(capTextToImage(n)) : n
     }
     dispatch({ type: 'COMMIT', shapes: shapes.map((s) => (s.id === selectedId ? apply(s) : s)) })
@@ -1188,7 +1255,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
       const octx = out.getContext('2d')
       if (!octx) { releaseCanvas(out); fail(); return }
       octx.drawImage(base, 0, 0, B.w, B.h)
-      for (const s of list) drawShape(octx, s)
+      const nums = markerNumbers(list)
+      for (const s of list) drawShape(octx, s, nums)
 
       const emit = (flatBlob) => {
         releaseCanvas(out)
@@ -1227,6 +1295,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
 
   const zoomPct = baseSize.w ? Math.round((view.scale / (fitScale() || 1)) * 100) : 100
   const textScreen = textEditor ? toScreen(textEditor.ix, textEditor.iy) : null
+  const nums = markerNumbers(shapes)
+  const editedMarkerNo = textEditor?.marker ? nums.get(textEditor.id) : null
 
   // P6 (audyt v1.29, v1.39): każdy cel dotykowy ≥ 44 × 44 px (HIG, jak .btn-icon),
   // paski omijają wcięcia ekranu (safe-area: wycięcie, pasek gestów iPhone'a).
@@ -1313,8 +1383,8 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitText() }
                 if (e.key === 'Escape') { e.preventDefault(); cancelText() }
               }}
-              placeholder="Wpisz tekst…"
-              aria-label="Tekst adnotacji"
+              placeholder={textEditor.marker ? `Opis do legendy (nr ${editedMarkerNo})…` : 'Wpisz tekst…'}
+              aria-label={textEditor.marker ? `Opis znacznika ${editedMarkerNo}` : 'Tekst adnotacji'}
               rows={2}
               className="w-52 text-sm rounded-lg border-2 border-sure-blue bg-white text-gray-900 px-2 py-1.5 shadow-xl resize-none focus:outline-none"
             />
@@ -1424,6 +1494,11 @@ export default function PhotoAnnotator({ source, onSave, onCancel, mimeType = ''
               <div className="text-[10px] uppercase tracking-wider text-sky-300 mr-1">Zaznaczone</div>
               {selectedShape.type === 'text' && (
                 <button onClick={() => openTextEditor(selectedShape.id)} className={btn + 'px-3 text-xs bg-sky-700 hover:bg-sky-600'}><span aria-hidden="true">✎ </span>Edytuj tekst</button>
+              )}
+              {isMarker(selectedShape) && (
+                <button onClick={() => openTextEditor(selectedShape.id)} className={btn + 'px-3 text-xs whitespace-nowrap bg-sky-700 hover:bg-sky-600'} aria-label={`Opis znacznika ${nums.get(selectedShape.id)}`}>
+                  <span aria-hidden="true">✎ </span>Opis nr {nums.get(selectedShape.id)}
+                </button>
               )}
               <button onClick={() => setSelectedId(null)} className={btn + 'px-3 text-xs bg-white/10 hover:bg-white/20'}>Odznacz</button>
               <button onClick={deleteSelected} className={btn + 'ml-auto px-3 text-xs bg-red-600 hover:bg-red-700 font-medium'}><span aria-hidden="true">🗑 </span>Usuń zaznaczony</button>

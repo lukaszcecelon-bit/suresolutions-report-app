@@ -1,17 +1,16 @@
 # NEXT — Raporty SURE (SureSolutions_ReportApp)
-Następna partia: v1.42 — P2: numerowane znaczniki z legendą (D27) | model: Opus high | Codex: brak (każda poprawka z testem E2E — w wątku)
-Postęp: zakres D27 12/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: C5, E6, P7; v1.38: C4; v1.39: audyt-D9, P6; v1.40: P14; v1.41: P13)
+Następna partia: deploy v1.42 (za zgodą człowieka) + render strony PDF z legendą; potem decyzja człowieka o dalszym zakresie | model: Sonnet medium | Codex: brak (wdrożenie i oględziny — w wątku)
+Postęp: zakres D27 13/13 pozycji audytu (v1.36–v1.41; v1.42: P2) — v1.42 niewdrożona
 
-## Stan (2026-12-17, partia 14)
-- v1.41 na produkcji (`main` = 9925a16, CI z E2E i deploy OK, strona serwuje v1.41). Deploy (push do `main`) — za zgodą człowieka.
-- P13 (D32): „Udostępnij”/„Pobierz” w oknie podglądu wysyłają zapamiętany plik podglądu (`sharePreview`/`downloadPreview` w `useReportPage`), z bramką braków; raport zmieniony od podglądu (`previewStale`) → baner „podgląd nieaktualny”, przycisk „↻ Odśwież podgląd” buduje go od nowa, nic nie wychodzi.
-- Testy: 2 nowe E2E P13 (na v1.40 padają: ponowne generowanie daje inny skrót pliku; brak banera). Pełny zestaw 116/116, build OK. Baner obejrzany w podglądzie 375 px (tryb ciemny).
-- Otwarte: na iPhonie v1.31–v1.41 niesprawdzone (w tym udostępnianie z podglądu bez ponownego generowania) (VoiceOver, pasek edytora). Pozostałe okna (PdfPreview, LoadingOverlay, Reports, CommissioningReport — w tym okno zatrzymania) bez `useModalFocus` — poza Z34.
-- Otwarte (świadomie): notki „niedostępne” na stronie z nagłówkiem załącznika PDF zabierają miejsce — przy brakach drugie zdjęcie może przejść na następną stronę.
-- Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu — przy konflikcie kart edycja nadal ginie tą drogą.
-- Opisy: `AUDYT-2026-12-16.md` (pakiety C, D); propozycje P — `docs/AUDYT-2026-12-16-codex.md` (wpisy `id: P2/P6/P13/P14`).
-- Nazwy: P7 z D8 to inny przegląd (pamięć podglądu PDF); P7 z D27 = obwódka kształtów (zrobione). Pozycje audytu D6–D9 piszemy „audyt-D6…”, żeby nie myliły się z decyzjami.
-- Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
+## Stan (2026-12-18, partia 15)
+- v1.42 gotowa na gałęzi `fix/partia-2-pdf-data` (commit partii 15), **nie wdrożona** — deploy (push do `main`) za zgodą człowieka. Produkcja: v1.41.
+- P2 (D33): narzędzie „① Numer” w edytorze zdjęcia — kółko z numerem + opis do legendy; w załączniku PDF pod zdjęciem legenda „N. opis”. Numeracja z kolejności (`src/utils/photoMarkers.js`).
+- Testy: nowy E2E P2 (usunięcie/cofnij/ponów, ponowna edycja, tekst legendy w PDF) przechodzi; pełny zestaw 117/117, build OK. Pasek narzędzi obejrzany na 375 px (7 narzędzi się mieści).
+- Nie sprawdzone wzrokowo: wygląd legendy na stronie PDF (render strony) — partia zamknięta progiem kontekstu; tekst legendy pilnuje test.
+- Otwarte: na iPhonie v1.31–v1.42 niesprawdzone (VoiceOver, pasek edytora, udostępnianie z podglądu, znaczniki). Okna PdfPreview, LoadingOverlay, Reports, CommissioningReport bez `useModalFocus` — poza Z34.
+- Otwarte (świadomie): notki „niedostępne” na stronie z nagłówkiem załącznika zabierają miejsce — przy brakach drugie zdjęcie może przejść na następną stronę.
+- Otwarte z D6 (poza Z9, do decyzji): logo w nagłówku i „wstecz” przeglądarki wychodzą bez bramki zapisu.
+- Opisy: `AUDYT-2026-12-16.md`, propozycje P — `docs/AUDYT-2026-12-16-codex.md`. Poza Gitem: notatki SharePoint (4 pliki .md) i `.claude/` (D3).
 
 ## Obowiązujące decyzje
 | # | decyzja | uzasadnienie (1 linia) |
@@ -29,13 +28,13 @@ Postęp: zakres D27 12/13 pozycji audytu (v1.36: C2, audyt-D6, -D7, -D8; v1.37: 
 | D17 | `xlsx` tylko z CDN SheetJS (tarball w `package.json`), nigdy `npm install xlsx` | npm kończy się na 0.18.5 z lukami; test pilnuje |
 | D18 | `overrides`: `workbox-build` → `glob` ^15; usunąć, gdy workbox-build sam przejdzie na glob ≥ 15 | luki glob/minimatch tylko w buildzie; lista precache sprawdzona bez zmian |
 | D19 | Nie robimy: React 19, Tailwind 4, `@vitejs/plugin-react` 6, odpięcie `ubuntu-24.04` w CI — nie proponować bez nowego powodu (luka, koniec wsparcia, wymóg biblioteki) | człowiek 2026-12-16: „Nie robimy nic z powyższych” |
-| D27 | Zakres po D25 = cała reszta audytu, kolejność błędy → drobne → średnie: v1.36 C2, audyt-D6, -D7, -D8; v1.37 C5, reszta E6, P7; v1.38 C4; v1.39 audyt-D9 + P6; potem P14, P13, P2 — każda osobno | człowiek 2026-12-16: zaznaczył wszystkie 4 grupy; podział na partie i kolejność — domyślne wykonawcy |
 | D23 | Zdjęcia > 16 MP: zostaje pomniejszenie do ~16 MP przy edycji, nie trzymamy oryginału 48 MP (A19 nie robimy) | człowiek 2026-12-16: „4. A” |
 | D29 | Załącznik zdjęć PDF: zawsze 2 na stronę, bez ustawienia „1 albo 2” | człowiek 2026-12-16: „Zawsze 2” (wariant z opcją w Ustawieniach odrzucony) |
 | D30 | Escape w edytorze zdjęcia nie zamyka edytora: kadr → rysowanie, zaznaczenie → brak; zamyka tylko „Anuluj”/„Zapisz”. Inne okna: Escape = zamknij (import — nie w trakcie wczytywania/importu) | „Anuluj” porzuca adnotacje bez pytania; domyślne wykonawcy v1.39 |
 | D31 | Zatrzymanie na żywo: „Maszyna ruszyła” nie wymaga powodu; powód nadal wymagany przy zapisie; „Zapisz i wznów” bez wcześniejszego „Maszyna ruszyła” = koniec w chwili zapisu (jak dawniej); faza `stopped` z `activeStop.endAt` = maszyna pracuje, czeka opis | koniec przestoju ma być chwilą ruszenia, nie zapisu; domyślne wykonawcy v1.40 |
 | D32 | Podgląd PDF pamięta wersję raportu (`source`); „aktualny” = to samo odniesienie `report`. Nieaktualny → tylko odświeżenie, bez wysyłki. Ostrzeżenie o brakujących zdjęciach tylko przy otwarciu podglądu, nie drugi raz przy wysyłce | wychodzi to, co obejrzane; raport zmienia się wyłącznie przez setReport; domyślne wykonawcy v1.41 |
 | D28 | Obwódka P7 tylko dla kształtów z polem `o` (px obrazu); kształty sprzed v1.37 bez obwódki; nowe domyślnie „Cienka”; kolor obwódki = biały albo ciemny, ten z większym kontrastem do koloru kształtu; tekst zostaje z własnym obrysem | ponowny zapis starego zdjęcia nie może zmienić jego wyglądu; szczegóły — domyślne wykonawcy |
+| D33 | Znacznik P2: numer nie jest zapisany — wynika z kolejności znaczników na liście kształtów; legenda w PDF tylko dla znaczników z opisem; opis jednolinijkowy; wielkość z „Grubości”, pierścień z „Obwódki” | numeracja zawsze ciągła po usunięciu/cofnięciu, obraz i legenda liczą ją z tej samej listy; domyślne wykonawcy v1.42 |
 
 ## Cel i środowisko
 PWA klient-only (React 18 + Vite 8, localStorage + IndexedDB), deploy GitHub Actions (Node 24) → Pages po pushu do `main`.
@@ -44,4 +43,4 @@ Porównanie PDF: `PDF_DUMP_DIR=<katalog> npm run test:e2e` przed i po zmianie, p
 Audyt v1.29: `AUDYT-2026-12-16.md` (lista poprawek, pakiety A–D). Wykonane decyzje: `docs/DECYZJE.md`.
 
 ## Kolejne partie
-- Po v1.42 zakres D27 zamknięty → do decyzji człowieka: sprawdzenie na iPhonie v1.31+, otwarte z D6 (logo, „wstecz”) | model: —
+- Zakres D27 zamknięty → do decyzji człowieka: sprawdzenie na iPhonie v1.31+, otwarte z D6 (logo, „wstecz”) | model: —

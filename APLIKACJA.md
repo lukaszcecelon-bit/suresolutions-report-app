@@ -679,6 +679,12 @@ wartości osiadał w bazie na stałe. Lista zapełniała się szkicami-widmami.
   Edytor jest oknem dialogowym (`role="dialog"`, `aria-modal`): fokus zostaje
   w nim, Escape cofa krok (kadr → rysowanie, zaznaczenie → brak), ale edytora
   nie zamyka — „Anuluj” porzuca adnotacje bez pytania.
+  **v1.42 (P2) — numerowane znaczniki:** narzędzie „① Numer” stawia kółko
+  z numerem (dotknięcie bez ruchu; przesunięcie albo drugi palec anuluje)
+  i od razu pyta o opis do legendy (opcjonalny; „✎ Opis nr N” przy zaznaczonym).
+  Numer nie jest zapisany — wynika z kolejności znaczników (`src/utils/photoMarkers.js`),
+  więc po usunięciu i cofnięciu numeracja jest ciągła, a obraz i legenda liczą
+  ją z tej samej listy. Wielkość z „Grubości”, pierścień z „Obwódki”.
 - **Okna dialogowe** (`useModalFocus`, v1.39) — potwierdzenia, edytor zdjęcia,
   import paczki i przewodnik: fokus wchodzi do okna, Tab krąży po jego
   kontrolkach, Escape zamyka (import — nie w trakcie wczytywania), fokus wraca
@@ -839,7 +845,11 @@ w `src/App.jsx`) **oraz** w `package.json`. Numer pokazuje `VersionBadge` w
 nagłówku; służy użytkownikowi do potwierdzenia, że PWA pobrała aktualizację, a
 eksport analityczny stempluje nim pliki.
 
-**Aktualna wersja: v1.41.** Skrót ostatnich zmian:
+**Aktualna wersja: v1.42.** Skrót ostatnich zmian:
+- **v1.42** — audyt v1.29, zakres D27: P2 (ostatnia pozycja). Edytor zdjęcia
+  ma numerowane znaczniki („① Numer”) z opisem; w załączniku PDF pod zdjęciem
+  legenda „1. opis” (tylko znaczniki z opisem). Numeracja z kolejności — po
+  usunięciu, cofnięciu i ponownej edycji zawsze 1, 2, 3…
 - **v1.41** — audyt v1.29, zakres D27: P13. „Udostępnij”/„Pobierz” w oknie
   podglądu PDF wysyłają dokładnie obejrzany plik, bez ponownego generowania.
   Raport zmieniony od otwarcia podglądu (np. w innej karcie) → podgląd

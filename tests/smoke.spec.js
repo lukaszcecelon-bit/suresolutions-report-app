@@ -3744,3 +3744,70 @@ test('P13: raport zmieniony w innej karcie przy otwartym podglądzie — podglą
   expect(reads[1]).not.toBe(reads[0])
   await expect.poll(() => page.evaluate(() => window.__shared?.hash ?? null), { timeout: 30_000 }).toBe(reads[1])
 })
+
+// =====================================================================
+// v1.42 — audyt v1.29, zakres D27: P2 (numerowane znaczniki z legendą). Pada na v1.41.
+// =====================================================================
+
+test('P2: znaczniki numerowane z kolejności — po usunięciu i cofnięciu ciągłe; legenda w PDF tylko z opisami (v1.42)', async ({ page }) => {
+  await seedReports(page, [serviceReport('r_p2m')])
+  await addPhoto(page, 'r_p2m', await bluePhoto(1000, 800))
+  await openAnnotator(page)
+  await tool(page, 'Numer').click()
+  // Pasek „Zaznaczone” zmienia wysokość płótna — pozycję liczymy przed każdym dotknięciem.
+  const tap = async (x, y) => { const at = await imgToScreen(page, 1000, 800); await page.mouse.click(at(x, y).x, at(x, y).y) }
+  const put = async (x, y, desc) => {
+    await tap(x, y)
+    const box = page.getByPlaceholder(/Opis do legendy/)
+    await expect(box).toBeVisible()
+    if (desc) await box.fill(desc)
+    await box.press('Enter')
+    await expect(box).toHaveCount(0)
+  }
+  await put(200, 200, 'Wyciek oleju')
+  await put(500, 400, '')
+  await put(800, 600, 'Luźna śruba')
+  // Przesunięcie palca narzędziem „Numer” nie stawia znacznika (sprawdza liczba kształtów niżej).
+  await page.getByRole('button', { name: 'Odznacz' }).click()
+  const at = await imgToScreen(page, 1000, 800)
+  await dragMouse(page, at(150, 650), at(350, 700))
+  await expect(page.getByPlaceholder(/Opis do legendy/)).toHaveCount(0)
+
+  // Usunięcie nr 1 → dawne 2 i 3 to teraz 1 i 2; cofnij/ponów trzyma numerację.
+  await tap(200, 200)
+  await expect(page.getByRole('button', { name: 'Opis znacznika 1' })).toBeVisible()
+  await page.getByRole('button', { name: /Usuń zaznaczony/ }).click()
+  await page.getByRole('button', { name: 'Cofnij' }).click()
+  await tap(800, 600)
+  await expect(page.getByRole('button', { name: 'Opis znacznika 3' })).toBeVisible()
+  await page.getByRole('button', { name: 'Ponów' }).click()
+  await tap(800, 600)
+  await expect(page.getByRole('button', { name: 'Opis znacznika 2' })).toBeVisible()
+  await saveAnnotator(page)
+
+  await expect.poll(async () => (await savedShapes(page, 'r_p2m')).length).toBe(2)
+  const shapes = await savedShapes(page, 'r_p2m')
+  expect(shapes.map((s) => [s.type, s.label])).toEqual([['marker', ''], ['marker', 'Luźna śruba']])
+  const red = async (x, y) => idb(page, 'red', { store: 'originals', key: firstImage(await readReport(page, 'r_p2m')).originalId, box: { x: x - 20, y: y - 20, w: 40, h: 40 } })
+  expect(await red(200, 200)).toBe(0)
+  expect(await red(500, 400)).toBeGreaterThan(100)
+  expect(await red(800, 600)).toBeGreaterThan(100)
+
+  let text = await pdfText(await savePdf(page))
+  expect(text).toMatch(/2\.\s*Luźna śruba/)
+  expect(text).not.toContain('Wyciek oleju')
+
+  // Ponowna edycja: opis znacznika nr 1 dopisany później trafia do legendy przed nr 2.
+  await openAnnotator(page)
+  await tap(500, 400)
+  await page.getByRole('button', { name: 'Opis znacznika 1' }).click()
+  await page.getByPlaceholder(/Opis do legendy/).fill('Pęknięta osłona')
+  await page.getByRole('button', { name: 'Gotowe' }).click()
+  await saveAnnotator(page)
+  await expect.poll(async () => (await savedShapes(page, 'r_p2m'))[0]?.label).toBe('Pęknięta osłona')
+
+  text = await pdfText(await savePdf(page))
+  const a = text.search(/1\.\s*Pęknięta osłona/), b = text.search(/2\.\s*Luźna śruba/)
+  expect(a).toBeGreaterThan(-1)
+  expect(b).toBeGreaterThan(a)
+})
